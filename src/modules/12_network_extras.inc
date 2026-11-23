@@ -1356,6 +1356,263 @@ static void nx_tool_wifi(HWND w)
 }
 
 /* ------------------------------------------------------------------ */
+/* Ferramenta 11: certificado TLS (validade, emissor, protocolo)       */
+/* ------------------------------------------------------------------ */
+
+/* Junta as linhas "CN=..\r\nO=.." numa so linha. */
+static void nx_oneline(char *s)
+{
+    char *r = s, *o = s;
+
+    for (; *r; r++)
+    {
+        if (*r == '\r')
+            continue;
+        if (*r == '\n')
+        {
+            *o++ = ';';
+            *o++ = ' ';
+        }
+        else
+            *o++ = *r;
+    }
+    *o = 0;
+}
+
+/* 1 = certificado obtido. lenient=1 ignora data/CA/nome invalidos para ainda o poder mostrar. */
+static int nx_cert_query(const WCHAR *host, INTERNET_PORT port, int lenient,
+                         WINHTTP_CERTIFICATE_INFO *ci, DWORD *err)
+{
+    HINTERNET ses, con = NULL, req = NULL;
+    DWORD sz = sizeof *ci;
+    DWORD fl = SECURITY_FLAG_IGNORE_UNKNOWN_CA | SECURITY_FLAG_IGNORE_CERT_DATE_INVALID |
+               SECURITY_FLAG_IGNORE_CERT_CN_INVALID | SECURITY_FLAG_IGNORE_CERT_WRONG_USAGE;
+    int ok = 0;
+
+    ZeroMemory(ci, sizeof *ci);
+    ses = WinHttpOpen(L"WinMon/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!ses)
+        goto done;
+    WinHttpSetTimeouts(ses, 5000, 5000, 5000, 8000);
+    con = WinHttpConnect(ses, host, port, 0);
+    if (!con)
+        goto done;
+    req = WinHttpOpenRequest(con, L"HEAD", L"/", NULL, WINHTTP_NO_REFERER,
+                             WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+    if (!req)
+        goto done;
+    if (lenient)
+        WinHttpSetOption(req, WINHTTP_OPTION_SECURITY_FLAGS, &fl, sizeof fl);
+    /* O handshake TLS acontece no SendRequest; o certificado ja fica disponivel. */
+    if (!WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0))
+        goto done;
+    ok = WinHttpQueryOption(req, WINHTTP_OPTION_SECURITY_CERTIFICATE_STRUCT, ci, &sz) ? 1 : 0;
+done:
+    *err = ok ? 0 : GetLastError();
+    if (req)
+        WinHttpCloseHandle(req);
+    if (con)
+        WinHttpCloseHandle(con);
+    if (ses)
+        WinHttpCloseHandle(ses);
+    return ok;
+}
+
+static void nx_tool_cert(HWND w, const char *arg)
+{
+    char buf[1024];
+    WCHAR url[512], host[256];
+    URL_COMPONENTS uc;
+    WINHTTP_CERTIFICATE_INFO ci;
+    DWORD err = 0;
+    int trusted = 1;
+    ULARGE_INTEGER ex, now;
+    FILETIME ftNow;
+    SYSTEMTIME st;
+    LONGLONG dias;
+    char tmp[600];
+
+    while (arg && *arg == ' ')
+        arg++;
+    if (!arg || !*arg)
+    {
+        nx_post(w, "Indica um host ou URL, por exemplo: example.com  ou  example.com:8443  ou  https://example.com/");
+        return;
+    }
+    /* Sem esquema => assume HTTPS. */
+    if (strstr(arg, "://"))
+        snprintf(buf, sizeof buf, "%s", arg);
+    else
+        snprintf(buf, sizeof buf, "https://%s", arg);
+    if (!MultiByteToWideChar(CP_ACP, 0, buf, -1, url, (int)(sizeof url / sizeof url[0])))
+    {
+        nx_post(w, "Host demasiado longo ou com codificacao invalida.");
+        return;
+    }
+    ZeroMemory(&uc, sizeof uc);
+    uc.dwStructSize = sizeof uc;
+    uc.lpszHostName = host;
+    uc.dwHostNameLength = (DWORD)(sizeof host / sizeof host[0]);
+    if (!WinHttpCrackUrl(url, 0, 0, &uc) || uc.nScheme != INTERNET_SCHEME_HTTPS ||
+        uc.dwHostNameLength == 0 || uc.dwHostNameLength >= sizeof host / sizeof host[0])
+    {
+        nx_post(w, "Destino invalido: so HTTPS (ex.: example.com ou example.com:8443).");
+        return;
+    }
+    host[uc.dwHostNameLength] = 0;
+
+    nx_post(w, "A obter o certificado de %s:%u ...", buf + (strstr(buf, "://") ? strstr(buf, "://") - buf + 3 : 0), (unsigned)uc.nPort);
+    if (!nx_cert_query(host, uc.nPort, 0, &ci, &err))
+    {
+        DWORD e1 = err;
+        /* O Windows recusou (data, CA ou nome). Repete sem validacao so para mostrar o certificado. */
+        trusted = 0;
+        if (e1 != ERROR_WINHTTP_SECURE_FAILURE || !nx_cert_query(host, uc.nPort, 1, &ci, &err))
+        {
+            nx_post(w, "Falha ao obter o certificado (erro WinHTTP %lu). Verifica o host, a porta, DNS, proxy e firewall.",
+                    (unsigned long)(e1 == ERROR_WINHTTP_SECURE_FAILURE ? err : e1));
+            return;
+        }
+    }
+
+    nx_w2a(ci.lpszSubjectInfo, tmp, sizeof tmp);
+    nx_oneline(tmp);
+    nx_post(w, "Sujeito  : %s", tmp);
+    nx_w2a(ci.lpszIssuerInfo, tmp, sizeof tmp);
+    nx_oneline(tmp);
+    nx_post(w, "Emissor  : %s", tmp);
+
+    FileTimeToSystemTime(&ci.ftStart, &st);
+    nx_post(w, "Valido de: %04u-%02u-%02u", st.wYear, st.wMonth, st.wDay);
+    FileTimeToSystemTime(&ci.ftExpiry, &st);
+    nx_post(w, "Expira em: %04u-%02u-%02u", st.wYear, st.wMonth, st.wDay);
+
+    GetSystemTimeAsFileTime(&ftNow);
+    now.LowPart = ftNow.dwLowDateTime;
+    now.HighPart = ftNow.dwHighDateTime;
+    ex.LowPart = ci.ftExpiry.dwLowDateTime;
+    ex.HighPart = ci.ftExpiry.dwHighDateTime;
+    dias = ((LONGLONG)ex.QuadPart - (LONGLONG)now.QuadPart) / (10000000LL * 86400LL);
+    if ((LONGLONG)ex.QuadPart < (LONGLONG)now.QuadPart)
+        nx_post(w, "Estado   : EXPIRADO ha %lld dia(s)", -dias);
+    else if (dias <= 14)
+        nx_post(w, "Estado   : atencao - expira em %lld dia(s)", dias);
+    else
+        nx_post(w, "Estado   : %lld dia(s) restantes", dias);
+
+    nx_w2a(ci.lpszProtocolName, tmp, sizeof tmp);
+    {
+        char sig[128], enc[128];
+        nx_w2a(ci.lpszSignatureAlgName, sig, sizeof sig);
+        nx_w2a(ci.lpszEncryptionAlgName, enc, sizeof enc);
+        nx_post(w, "Protocolo: %s | assinatura: %s | cifra: %s | chave: %lu bits", tmp[0] ? tmp : "?",
+                sig[0] ? sig : "?", enc[0] ? enc : "?", (unsigned long)ci.dwKeySize);
+    }
+    nx_post(w, "Confianca: %s", trusted ? "o Windows validou a cadeia, o nome e as datas"
+                                         : "NAO validada (data, CA desconhecida ou nome nao corresponde)");
+
+    if (ci.lpszSubjectInfo)
+        LocalFree(ci.lpszSubjectInfo);
+    if (ci.lpszIssuerInfo)
+        LocalFree(ci.lpszIssuerInfo);
+    if (ci.lpszProtocolName)
+        LocalFree(ci.lpszProtocolName);
+    if (ci.lpszSignatureAlgName)
+        LocalFree(ci.lpszSignatureAlgName);
+    if (ci.lpszEncryptionAlgName)
+        LocalFree(ci.lpszEncryptionAlgName);
+}
+
+/* ------------------------------------------------------------------ */
+/* Ferramenta 12: saude das interfaces (erros, descartes, debito)      */
+/* ------------------------------------------------------------------ */
+static const char *nx_oper_name(IF_OPER_STATUS s)
+{
+    switch (s)
+    {
+    case IfOperStatusUp:
+        return "ligada";
+    case IfOperStatusDown:
+        return "desligada";
+    case IfOperStatusDormant:
+        return "em espera";
+    case IfOperStatusNotPresent:
+        return "ausente";
+    default:
+        return "desconhecido";
+    }
+}
+
+static void nx_tool_ifhealth(HWND w)
+{
+    MIB_IF_TABLE2 *a = NULL, *b = NULL;
+    ULONG i, j;
+    int shown = 0, k;
+
+    if (GetIfTable2(&a) != NO_ERROR || !a)
+    {
+        nx_post(w, "Nao foi possivel ler a tabela de interfaces.");
+        return;
+    }
+    nx_post(w, "A medir durante 2 s ...");
+    for (k = 0; k < 20 && !nxCancel; k++)
+        Sleep(100);
+    if (nxCancel || GetIfTable2(&b) != NO_ERROR || !b)
+    {
+        FreeMibTable(a);
+        if (b)
+            FreeMibTable(b);
+        return;
+    }
+    for (i = 0; i < a->NumEntries; i++)
+    {
+        const MIB_IF_ROW2 *r0 = &a->Table[i], *r1 = NULL;
+        char nome[300], rx[40], tx[40];
+        ULONG64 pk, er, ds, dpk;
+        double secs = 2.0;
+
+        if (r0->Type == IF_TYPE_SOFTWARE_LOOPBACK || !r0->InterfaceAndOperStatusFlags.HardwareInterface)
+            continue;
+        for (j = 0; j < b->NumEntries; j++)
+            if (b->Table[j].InterfaceLuid.Value == r0->InterfaceLuid.Value)
+            {
+                r1 = &b->Table[j];
+                break;
+            }
+        if (!r1)
+            continue;
+        nx_w2a(r1->Alias, nome, sizeof nome);
+        pk = r1->InUcastPkts + r1->InNUcastPkts + r1->OutUcastPkts + r1->OutNUcastPkts;
+        er = r1->InErrors + r1->OutErrors;
+        ds = r1->InDiscards + r1->OutDiscards;
+        dpk = (r1->InUcastPkts + r1->InNUcastPkts + r1->OutUcastPkts + r1->OutNUcastPkts) -
+              (r0->InUcastPkts + r0->InNUcastPkts + r0->OutUcastPkts + r0->OutNUcastPkts);
+        nx_fmt_bytes((double)(r1->InOctets - r0->InOctets) / secs, rx, sizeof rx);
+        nx_fmt_bytes((double)(r1->OutOctets - r0->OutOctets) / secs, tx, sizeof tx);
+        nx_post(w, "%s (%s, %s)", nome, nx_if_type(r1->Type), nx_oper_name(r1->OperStatus));
+        nx_post(w, "  Velocidade : %llu / %llu Mbps (rx/tx)",
+                (unsigned long long)(r1->ReceiveLinkSpeed / 1000000ULL),
+                (unsigned long long)(r1->TransmitLinkSpeed / 1000000ULL));
+        nx_post(w, "  Debito agora: %s/s receb. | %s/s env. | %llu pacotes/s", rx, tx,
+                (unsigned long long)(dpk / 2));
+        nx_post(w, "  Acumulado  : %llu pacotes | erros %llu | descartes %llu | protocolo desconhecido %llu",
+                (unsigned long long)pk, (unsigned long long)er, (unsigned long long)ds,
+                (unsigned long long)r1->InUnknownProtos);
+        if (pk > 1000 && (er + ds) * 1000ULL > pk)
+            nx_post(w, "  >> Mais de 0,1%% de erros/descartes: verifica cabo, sinal Wi-Fi, driver ou congestionamento.");
+        if (er > r0->InErrors + r0->OutErrors)
+            nx_post(w, "  >> Surgiram novos erros durante a medicao.");
+        nx_post(w, "");
+        shown++;
+    }
+    if (!shown)
+        nx_post(w, "Nenhuma interface fisica encontrada.");
+    FreeMibTable(a);
+    FreeMibTable(b);
+}
+
+/* ------------------------------------------------------------------ */
 /* Thread de trabalho                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -1398,7 +1655,13 @@ static DWORD WINAPI nx_thread(LPVOID p)
             break;
         case 10:
             nx_tool_wifi(w);
-            break;     
+            break;
+        case 11:
+            nx_tool_cert(w, j->arg);
+            break;
+        case 12:
+            nx_tool_ifhealth(w);
+            break;
         default:
             break;
         }
@@ -1430,13 +1693,15 @@ static void nx_update_hint(void)
         "Sem argumentos: rotas IPv4/IPv6 com proximo salto, metrica e interface.",
         "URL HTTP/HTTPS, ex.: https://example.com/health. Mede o tempo ate resposta e mostra o estado HTTP.",
         "Nome ou IP para consultar A/AAAA e tentar resolucao inversa PTR.",
-        "Sem argumentos: SSID, sinal, tipo PHY, velocidades, BSSID e seguranca das interfaces Wi-Fi."};
+        "Sem argumentos: SSID, sinal, tipo PHY, velocidades, BSSID e seguranca das interfaces Wi-Fi.",
+        "Host ou URL HTTPS, ex.: example.com ou example.com:8443. Mostra validade, emissor, protocolo TLS e dias ate expirar.",
+        "Sem argumentos: mede 2 s e mostra debito, erros e descartes de cada interface fisica."};
     int t = (int)SendMessageA(nxTool, CB_GETCURSEL, 0, 0);
 
-    if (t < 0 || t > 10)
+    if (t < 0 || t > 12)
         t = 0;
     SetWindowTextA(nxHint, hints[t]);
-    EnableWindow(nxArg, t == 1 || t == 2 || t == 5 || t == 6 || t == 8 || t == 9);
+    EnableWindow(nxArg, t == 1 || t == 2 || t == 5 || t == 6 || t == 8 || t == 9 || t == 11);
 }
 
 static void nx_run(HWND hwnd)
@@ -1495,7 +1760,8 @@ static LRESULT CALLBACK nx_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         HFONT fUi = hFontUI ? hFontUI : (HFONT)GetStockObject(DEFAULT_GUI_FONT);
         HFONT fMono = hFontMonitor ? hFontMonitor : (HFONT)GetStockObject(ANSI_FIXED_FONT);
         static const char *nomes[] = {"Adaptadores", "Latencia / jitter / perda", "Scan de portas", "Consumo de dados",
-                              "Estatisticas de protocolo", "Wake-on-LAN", "MTU do caminho", "Tabela de rotas", "Teste HTTP/HTTPS", "Consulta DNS", "Detalhes Wi-Fi"};
+                              "Estatisticas de protocolo", "Wake-on-LAN", "MTU do caminho", "Tabela de rotas", "Teste HTTP/HTTPS", "Consulta DNS", "Detalhes Wi-Fi",
+                              "Certificado TLS", "Saude das interfaces"};
         int i;
 
         nxTool = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
@@ -1510,7 +1776,7 @@ static LRESULT CALLBACK nx_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE |
                                     ES_READONLY | ES_AUTOVSCROLL | ES_AUTOHSCROLL,
                                 0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NX_OUT, hi, NULL);
-        for (i = 0; i < 11; i++)
+        for (i = 0; i < 13; i++)
             SendMessageA(nxTool, CB_ADDSTRING, 0, (LPARAM)nomes[i]);
         SendMessageA(nxTool, CB_SETCURSEL, 0, 0);
         SendMessageA(nxOut, EM_SETLIMITTEXT, 2000000, 0);
