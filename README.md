@@ -52,6 +52,9 @@ Esta versão corresponde ao ficheiro original `main(4).c`, separado em ficheiros
 | **Qualidade da ligação** | Latência, jitter, perda de pacotes e tempos mínimo/médio/máximo por destino (Ferramentas de rede → Latência / jitter / perda) |
 | **Diagnóstico HTTP/HTTPS** | Teste de URL com código HTTP, tempo até resposta e suporte de TLS/proxy do Windows |
 | **Consulta DNS** | Resolução IPv4 (A), IPv6 (AAAA) e tentativa de DNS inverso (PTR) |
+| **Calculadora IPv4/CIDR** | Máscara, endereço de rede, broadcast e intervalo de endereços utilizáveis |
+| **Tabela ARP/Neighbor** | Consulta dos vizinhos IPv4/IPv6 conhecidos pelo cache local do Windows |
+| **Monitor contínuo de host** | 60 amostras de disponibilidade/latência, resumo de perda e registo CSV |
 | **Wi-Fi** | SSID, qualidade do sinal, tipo PHY, velocidades de receção/emissão, BSSID e algoritmo de autenticação |
 | **Bateria** | Carga, alimentação AC/bateria, estado de carga e autonomia estimada |
 | **Ventoinhas** | Consulta de ventoinhas e velocidade desejada via WMI, quando o fabricante/driver expõe `Win32_Fan` |
@@ -111,7 +114,7 @@ WinMon-modular/
 | `08_sessions_logging_alerts.inc` | Sessões, CSV e alertas |
 | `09_style_dialogs.inc` | Diálogos de estilo e personalização |
 | `10_overlay.inc` | Overlay, perfis e desenho do overlay |
-| `12_network_extras.inc` | Ferramentas de rede: adaptadores, latência/jitter/perda, scan TCP local, consumo, estatísticas, Wake-on-LAN, MTU, rotas, teste HTTP/HTTPS, consulta DNS e detalhes Wi-Fi |
+| `12_network_extras.inc` | Ferramentas de rede: adaptadores, latência/jitter/perda, scan TCP local, consumo, estatísticas, Wake-on-LAN, MTU, rotas, teste HTTP/HTTPS, consulta DNS, detalhes Wi-Fi, calculadora IPv4/CIDR, tabela ARP/Neighbor e monitor contínuo de host |
 | `13_services.inc` | Monitorização de serviços Windows |
 | `14_hardware_extras.inc` | Monitorização da bateria e consulta WMI de ventoinhas |
 | `15_system_info.inc` | Aba Sistema: consultas WMI (SO, BIOS, placa-mãe, CPU, RAM, GPU) numa thread própria |
@@ -189,6 +192,9 @@ Se o linker indicar uma biblioteca em falta, confirme que o Windows SDK está in
 - **Temperatura, GPU e RPM das ventoinhas** podem não estar disponíveis: dependem do hardware, dos drivers e dos fornecedores WMI. A página Ventoinhas indica quando `Win32_Fan` não é exposto.
 - A API nativa de energia do Windows fornece carga e autonomia estimada, mas não uma medição universal da saúde/capacidade máxima da bateria.
 - Para testar a qualidade da ligação, abra **Rede Local → Ferramentas de rede** e selecione **Latência / jitter / perda**. O teste envia 10 pedidos ICMP por destino; firewalls ou destinos que bloqueiem ICMP podem produzir perda aparente. Os resultados são acrescentados a `winmon_rede.csv`, junto ao executável.
+- Para acompanhar um destino durante um minuto, use **Monitor contínuo de host**. Cada amostra é registada no mesmo CSV; a monitorização pode ser interrompida pelo botão **Parar**.
+- A **Tabela ARP / vizinhos** mostra apenas entradas que o Windows já conhece; não efetua descoberta ativa de todos os equipamentos da rede.
+- A **Calculadora IPv4/CIDR** aceita, por exemplo, `192.168.1.25/24` e calcula os parâmetros da sub-rede sem alterar a configuração de rede.
 
 ### Problemas comuns
 

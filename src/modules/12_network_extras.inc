@@ -25,7 +25,7 @@
  */
 
 #include <netioapi.h>
-
+#include <stdint.h>
 #define NX_CLASS "WinMonNetExtrasClass"
 #define NX_REG_KEY "Software\\WinMon\\NetExtras"
 
@@ -1613,6 +1613,128 @@ static void nx_tool_ifhealth(HWND w)
 }
 
 /* ------------------------------------------------------------------ */
+/* Ferramenta 13: calculadora IPv4/CIDR                               */
+/* ------------------------------------------------------------------ */
+static void nx_tool_subnet(HWND w, const char *arg)
+{
+    char input[128], *slash;
+    struct in_addr addr;
+    unsigned prefix = 32;
+    uint32_t ip, mask, network, broadcast, first, last;
+    unsigned long long hosts;
+    char a[INET_ADDRSTRLEN], m[INET_ADDRSTRLEN], n[INET_ADDRSTRLEN];
+    char b[INET_ADDRSTRLEN], f[INET_ADDRSTRLEN], l[INET_ADDRSTRLEN];
+
+    if (!arg || !*arg) {
+        nx_post(w, "Formato: IPv4/CIDR  (ex.: 192.168.1.25/24)");
+        return;
+    }
+    strncpy(input, arg, sizeof(input)-1); input[sizeof(input)-1] = 0;
+    slash = strchr(input, '/');
+    if (slash) {
+        char *end; unsigned long v;
+        *slash++ = 0; v = strtoul(slash, &end, 10);
+        if (*slash == 0 || *end || v > 32) {
+            nx_post(w, "Prefixo CIDR invalido. Usa um valor entre 0 e 32."); return;
+        }
+        prefix = (unsigned)v;
+    }
+    if (inet_pton(AF_INET, input, &addr) != 1) {
+        nx_post(w, "Endereco IPv4 invalido. Exemplo: 192.168.1.25/24"); return;
+    }
+    ip = ntohl(addr.s_addr);
+    mask = prefix == 0 ? 0U : (uint32_t)(0xFFFFFFFFU << (32-prefix));
+    network = ip & mask; broadcast = network | ~mask;
+    first = prefix >= 31 ? network : network + 1;
+    last = prefix >= 31 ? broadcast : broadcast - 1;
+    hosts = prefix == 32 ? 1ULL : prefix == 31 ? 2ULL : ((1ULL << (32-prefix)) - 2ULL);
+#define NX_IPSTR(v,out) do { struct in_addr _x; _x.s_addr=htonl((v)); inet_ntop(AF_INET,&_x,(out),INET_ADDRSTRLEN); } while(0)
+    NX_IPSTR(ip,a); NX_IPSTR(mask,m); NX_IPSTR(network,n); NX_IPSTR(broadcast,b);
+    NX_IPSTR(first,f); NX_IPSTR(last,l);
+    nx_post(w, "Calculadora IPv4 — %s/%u", a, prefix);
+    nx_post(w, "Mascara             : %s", m);
+    nx_post(w, "Endereco de rede    : %s", n);
+    nx_post(w, "Broadcast           : %s", b);
+    nx_post(w, "Primeiro endereco  : %s", f);
+    nx_post(w, "Ultimo endereco    : %s", l);
+    nx_post(w, "Enderecos utilizaveis: %llu", hosts);
+#undef NX_IPSTR
+}
+
+/* ------------------------------------------------------------------ */
+/* Ferramenta 14: tabela ARP                                          */
+/* ------------------------------------------------------------------ */
+static void nx_tool_arp(HWND w)
+{
+    PMIB_IPNET_TABLE2 t = NULL;
+    ULONG i; int shown = 0;
+    DWORD rc = GetIpNetTable2(AF_UNSPEC, &t);
+    if (rc != NO_ERROR || !t) {
+        nx_post(w, "Nao foi possivel consultar a tabela ARP/Neighbor (erro %lu).", rc);
+        return;
+    }
+    nx_post(w, "Tabela de vizinhos IPv4/IPv6 (cache local do Windows):");
+    for (i=0; i<t->NumEntries; ++i) {
+        MIB_IPNET_ROW2 *r = &t->Table[i];
+        char ip[INET6_ADDRSTRLEN], mac[64] = "-";
+        unsigned j; size_t off=0;
+        if (!nx_inet_text(&r->Address, ip, sizeof(ip))) continue;
+        if (r->PhysicalAddressLength) {
+            for (j=0; j<r->PhysicalAddressLength && off+4<sizeof(mac); ++j)
+                off += (size_t)snprintf(mac+off, sizeof(mac)-off, j ? ":%02X" : "%02X", r->PhysicalAddress[j]);
+        }
+        nx_post(w, "%-40s  MAC %-24s  interface %lu  estado %d", ip, mac, r->InterfaceIndex, (int)r->State);
+        shown++;
+    }
+    if (!shown) nx_post(w, "A tabela nao contem entradas neste momento.");
+    nx_post(w, "Nota: a tabela apresenta vizinhos ja conhecidos pelo sistema; nao faz um scan da rede.");
+    FreeMibTable(t);
+}
+
+/* ------------------------------------------------------------------ */
+/* Ferramenta 15: monitor continuo de disponibilidade (60 amostras)   */
+/* ------------------------------------------------------------------ */
+static void nx_tool_watch(HWND w, const char *arg)
+{
+    struct in_addr ia; char ip[INET_ADDRSTRLEN];
+    unsigned char payload[32];
+    DWORD rsz=(DWORD)(sizeof(ICMP_ECHO_REPLY)+sizeof(payload)+8);
+    unsigned char *reply; HANDLE icmp; int i, ok=0; double sum=0, mn=1e9, mx=0;
+    char host[64];
+    if (arg && *arg) { strncpy(host,arg,sizeof(host)-1); host[sizeof(host)-1]=0; }
+    else if (!nx_default_gateway(host,sizeof(host))) strcpy(host,"1.1.1.1");
+    if (!nx_resolve_v4(host,&ia)) { nx_post(w,"Nao foi possivel resolver o destino IPv4: %s",host); return; }
+    inet_ntop(AF_INET,&ia,ip,sizeof(ip));
+    icmp=IcmpCreateFile();
+    if (icmp==INVALID_HANDLE_VALUE) { nx_post(w,"IcmpCreateFile falhou (erro %lu).",GetLastError()); return; }
+    reply=(unsigned char*)malloc(rsz);
+    if (!reply) { IcmpCloseHandle(icmp); return; }
+    memset(payload,'w',sizeof(payload));
+    nx_post(w,"Monitorizacao de %s (%s): 60 amostras, intervalo de 1 segundo.",host,ip);
+    nx_post(w,"Podes interromper com o botao Parar. Cada amostra e guardada em winmon_rede.csv.");
+    for (i=0;i<60 && !nxCancel;i++) {
+        SYSTEMTIME st; DWORD n; double ms=-1;
+        n=IcmpSendEcho(icmp,ia.s_addr,payload,(WORD)sizeof(payload),NULL,reply,rsz,900);
+        if (n>0 && ((ICMP_ECHO_REPLY*)reply)->Status==IP_SUCCESS) {
+            ms=(double)((ICMP_ECHO_REPLY*)reply)->RoundTripTime; ok++; sum+=ms;
+            if(ms<mn)mn=ms; if(ms>mx)mx=ms;
+        }
+        GetLocalTime(&st);
+        if(ms>=0) {
+            nx_post(w,"%02u:%02u:%02u  DISPONIVEL  %.0f ms",st.wHour,st.wMinute,st.wSecond,ms);
+            nx_log_ping(host,ip,1,1,ms,ms,ms,0.0);
+        } else {
+            nx_post(w,"%02u:%02u:%02u  SEM RESPOSTA",st.wHour,st.wMinute,st.wSecond);
+            nx_log_ping(host,ip,1,0,-1,-1,-1,-1);
+        }
+        if (i<59 && !nxCancel) Sleep(1000);
+    }
+    nx_post(w,"Resumo: %d/%d respostas; perda %.1f%%.",ok,i,i?100.0*(i-ok)/i:0.0);
+    if(ok) nx_post(w,"Latencia min/media/max: %.0f / %.1f / %.0f ms.",mn,sum/ok,mx);
+    free(reply); IcmpCloseHandle(icmp);
+}
+
+/* ------------------------------------------------------------------ */
 /* Thread de trabalho                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -1662,6 +1784,15 @@ static DWORD WINAPI nx_thread(LPVOID p)
         case 12:
             nx_tool_ifhealth(w);
             break;
+        case 13:
+            nx_tool_subnet(w, j->arg);
+            break;
+        case 14:
+            nx_tool_arp(w);
+            break;
+        case 15:
+            nx_tool_watch(w, j->arg);
+            break;
         default:
             break;
         }
@@ -1695,13 +1826,16 @@ static void nx_update_hint(void)
         "Nome ou IP para consultar A/AAAA e tentar resolucao inversa PTR.",
         "Sem argumentos: SSID, sinal, tipo PHY, velocidades, BSSID e seguranca das interfaces Wi-Fi.",
         "Host ou URL HTTPS, ex.: example.com ou example.com:8443. Mostra validade, emissor, protocolo TLS e dias ate expirar.",
-        "Sem argumentos: mede 2 s e mostra debito, erros e descartes de cada interface fisica."};
+        "Sem argumentos: mede 2 s e mostra debito, erros e descartes de cada interface fisica.",
+        "IPv4/CIDR, ex.: 192.168.1.25/24. Mostra mascara, rede, broadcast e intervalo de hosts.",
+        "Sem argumentos: apresenta os vizinhos IPv4/IPv6 conhecidos pelo cache ARP/Neighbor do Windows.",
+        "Host IPv4 ou nome DNS. Monitoriza durante 60 s, regista cada amostra e calcula perda/latencia."};
     int t = (int)SendMessageA(nxTool, CB_GETCURSEL, 0, 0);
 
-    if (t < 0 || t > 12)
+    if (t < 0 || t > 15)
         t = 0;
     SetWindowTextA(nxHint, hints[t]);
-    EnableWindow(nxArg, t == 1 || t == 2 || t == 5 || t == 6 || t == 8 || t == 9 || t == 11);
+    EnableWindow(nxArg, t == 1 || t == 2 || t == 5 || t == 6 || t == 8 || t == 9 || t == 11 || t == 13 || t == 15);
 }
 
 static void nx_run(HWND hwnd)
@@ -1761,7 +1895,7 @@ static LRESULT CALLBACK nx_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         HFONT fMono = hFontMonitor ? hFontMonitor : (HFONT)GetStockObject(ANSI_FIXED_FONT);
         static const char *nomes[] = {"Adaptadores", "Latencia / jitter / perda", "Scan de portas", "Consumo de dados",
                               "Estatisticas de protocolo", "Wake-on-LAN", "MTU do caminho", "Tabela de rotas", "Teste HTTP/HTTPS", "Consulta DNS", "Detalhes Wi-Fi",
-                              "Certificado TLS", "Saude das interfaces"};
+                              "Certificado TLS", "Saude das interfaces", "Calculadora IPv4/CIDR", "Tabela ARP / vizinhos", "Monitor continuo de host"};
         int i;
 
         nxTool = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
@@ -1776,7 +1910,7 @@ static LRESULT CALLBACK nx_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE |
                                     ES_READONLY | ES_AUTOVSCROLL | ES_AUTOHSCROLL,
                                 0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NX_OUT, hi, NULL);
-        for (i = 0; i < 13; i++)
+        for (i = 0; i < 16; i++)
             SendMessageA(nxTool, CB_ADDSTRING, 0, (LPARAM)nomes[i]);
         SendMessageA(nxTool, CB_SETCURSEL, 0, 0);
         SendMessageA(nxOut, EM_SETLIMITTEXT, 2000000, 0);
