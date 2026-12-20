@@ -436,7 +436,7 @@ static int SettingsSectionActionCount(int sec)
     case 2: return 3;
     case 3: return 1;
     case 4: return 4;
-    default: return 3;
+    default: return 4;
     }
 }
 
@@ -518,7 +518,8 @@ static void AtualizarDefinicoesVisibilidade(void)
     if (hSettingsActions[4][3]) SetWindowTextA(hSettingsActions[4][3], UiTr("Atalhos e ajuda", "Shortcuts & help", "Atajos y ayuda"));
     if (hSettingsActions[5][0]) SetWindowTextA(hSettingsActions[5][0], TtsEstaAtivo() ? UiTr("Desativar sintese por voz", "Disable voice synthesis", "Desactivar sintesis por voz") : UiTr("Ativar sintese por voz", "Enable voice synthesis", "Activar sintesis por voz"));
     if (hSettingsActions[5][1]) SetWindowTextA(hSettingsActions[5][1], UiTr("Ler resumo agora [Ctrl+R]", "Read summary now [Ctrl+R]", "Leer resumen ahora [Ctrl+R]"));
-    if (hSettingsActions[5][2]) SetWindowTextA(hSettingsActions[5][2], UiTr("Configurar voz e idioma...", "Voice & language setup...", "Configurar voz e idioma..."));
+    if (hSettingsActions[5][2]) SetWindowTextA(hSettingsActions[5][2], UiTr("Trocar voz (proxima)", "Switch voice (next)", "Cambiar voz (siguiente)"));
+    if (hSettingsActions[5][3]) SetWindowTextA(hSettingsActions[5][3], UiTr("Configurar voz e idioma...", "Voice & language setup...", "Configurar voz e idioma..."));
 }
 
 static void RedimensionarDefinicoes(const RECT *content)
@@ -602,7 +603,7 @@ static void CriarPainelDefinicoes(HWND hwndPai)
         {"Configurar overlay", "Ativar overlay", "Modo compacto", NULL},
         {"Personalizar icone da bandeja", NULL, NULL, NULL},
         {"Mudar intervalo", "Iniciar/parar log CSV", "Exportar snapshot", "Atalhos e ajuda"},
-        {"Ativar sintese por voz", "Ler resumo agora [Ctrl+R]", "Configurar voz...", NULL}};
+        {"Ativar sintese por voz", "Ler resumo agora [Ctrl+R]", "Trocar voz (proxima)", "Configurar voz e idioma..."}};
     const int headerIds[SETTINGS_SECTIONS] = {
         IDC_SETTINGS_HDR_ALERT, IDC_SETTINGS_HDR_APAR, IDC_SETTINGS_HDR_OVER,
         IDC_SETTINGS_HDR_TRAY, IDC_SETTINGS_HDR_DADOS, IDC_SETTINGS_HDR_VOZ};
@@ -612,7 +613,7 @@ static void CriarPainelDefinicoes(HWND hwndPai)
         {IDC_SETTINGS_OV_CFG, IDC_SETTINGS_OV_TOGGLE, IDC_SETTINGS_COMPACT, 0},
         {IDC_SETTINGS_TRAY, 0, 0, 0},
         {IDC_SETTINGS_INTERVAL, IDC_SETTINGS_LOG, IDC_SETTINGS_SNAPSHOT, ID_SETTINGS_HELP},
-        {IDC_SETTINGS_VOZ_TOGGLE, IDC_SETTINGS_VOZ_READ, IDC_SETTINGS_VOZ_CFG, 0}};
+        {IDC_SETTINGS_VOZ_TOGGLE, IDC_SETTINGS_VOZ_READ, IDC_SETTINGS_VOZ_NEXT, IDC_SETTINGS_VOZ_CFG}};
     const char *themeNames[4] = {"Tema: Escuro", "Tema: Claro", "Tema: OLED", "Tema: Sistema"};
     const int themeIds[4] = {
         IDC_SETTINGS_THEME_DARK, IDC_SETTINGS_THEME_LIGHT,

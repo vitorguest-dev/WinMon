@@ -1,4 +1,4 @@
-/* 17 voice tts: sintese por voz nativa Windows SAPI 5 (assincrona, multi-idioma e seletor de voz) */
+/* 17 voice tts: sintese por voz nativa Windows SAPI 5 + OneCore (assincrona, multi-idioma, pitch e seletor rapido) */
 
 #include <sapi.h>
 
@@ -11,7 +11,12 @@ static const CLSID LOCAL_CLSID_SpObjectTokenCategory =
 static const IID LOCAL_IID_ISpObjectTokenCategory =
     {0x2d3d3845, 0x39af, 0x4850, {0xbb, 0xf9, 0x40, 0xb4, 0x97, 0x80, 0x01, 0x1d}};
 
-#define TTS_MAX_VOICES 32
+#define TTS_MAX_VOICES 48
+
+static const wchar_t *kTtsVoiceCategories[2] = {
+    L"HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech\\Voices",
+    L"HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices"
+};
 
 typedef struct
 {
@@ -19,6 +24,7 @@ typedef struct
     int falarAlertas;
     int anunciarAbas;
     int velocidade;       /* -5 a +5 */
+    int tom;              /* -5 a +5 (pitch) */
     int volume;           /* 0 a 100 */
     int resumoIntervaloS; /* 0 = desligado; ex.: 60s */
     char vozNome[128];    /* vazio = voz padrao do Windows */
@@ -29,6 +35,7 @@ static VoiceConfig g_voiceConfig = {
     1,  /* falarAlertas */
     0,  /* anunciarAbas */
     1,  /* velocidade */
+    0,  /* tom (pitch) */
     85, /* volume */
     60, /* resumoIntervaloS */
     ""  /* vozNome */
@@ -40,7 +47,7 @@ static HANDLE g_ttsThread = NULL;
 static HANDLE g_ttsEvent = NULL;
 static volatile LONG g_ttsStop = 0;
 
-static char g_ttsPendingText[512] = {0};
+static char g_ttsPendingText[768] = {0};
 static int g_ttsPendingUrgent = 0;
 static int g_ttsHasPending = 0;
 static int g_ttsPendingSilence = 0;
@@ -48,11 +55,10 @@ static int g_ttsPendingSilence = 0;
 static ULONGLONG g_ttsLastSummaryTick = 0;
 static ULONGLONG g_ttsLastAlertTick = 0;
 
-/* Aplica a voz escolhida (ou NULL para a voz padrao do Windows). */
+/* Procura e aplica a voz nas categorias Desktop e OneCore (ou NULL para padrao). */
 static void TtsAplicarVozNoObjeto(ISpVoice *pVoice, const char *vozAlvo)
 {
-    ISpObjectTokenCategory *pCat = NULL;
-    IEnumSpObjectTokens *pEnum = NULL;
+    int catIdx;
 
     if (!pVoice)
         return;
@@ -63,83 +69,106 @@ static void TtsAplicarVozNoObjeto(ISpVoice *pVoice, const char *vozAlvo)
         return;
     }
 
-    if (SUCCEEDED(CoCreateInstance(&LOCAL_CLSID_SpObjectTokenCategory, NULL, CLSCTX_ALL,
-                                   &LOCAL_IID_ISpObjectTokenCategory, (void **)&pCat)) &&
-        pCat)
+    for (catIdx = 0; catIdx < 2; catIdx++)
     {
-        if (SUCCEEDED(pCat->lpVtbl->SetId(pCat, L"HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech\\Voices", FALSE)) &&
-            SUCCEEDED(pCat->lpVtbl->EnumTokens(pCat, NULL, NULL, &pEnum)) && pEnum)
+        ISpObjectTokenCategory *pCat = NULL;
+        IEnumSpObjectTokens *pEnum = NULL;
+        int found = 0;
+
+        if (SUCCEEDED(CoCreateInstance(&LOCAL_CLSID_SpObjectTokenCategory, NULL, CLSCTX_ALL,
+                                       &LOCAL_IID_ISpObjectTokenCategory, (void **)&pCat)) &&
+            pCat)
         {
-            ISpObjectToken *pTok = NULL;
-            ULONG fetched = 0;
-            while (pEnum->lpVtbl->Next(pEnum, 1, &pTok, &fetched) == S_OK && fetched == 1 && pTok)
+            if (SUCCEEDED(pCat->lpVtbl->SetId(pCat, kTtsVoiceCategories[catIdx], FALSE)) &&
+                SUCCEEDED(pCat->lpVtbl->EnumTokens(pCat, NULL, NULL, &pEnum)) && pEnum)
             {
-                LPWSTR wDesc = NULL;
-                int matched = 0;
-                if (SUCCEEDED(pTok->lpVtbl->GetStringValue(pTok, NULL, &wDesc)) && wDesc)
+                ISpObjectToken *pTok = NULL;
+                ULONG fetched = 0;
+                while (pEnum->lpVtbl->Next(pEnum, 1, &pTok, &fetched) == S_OK && fetched == 1 && pTok)
                 {
-                    char desc[128];
-                    if (WideCharToMultiByte(CP_ACP, 0, wDesc, -1, desc, sizeof(desc), NULL, NULL) > 0)
+                    LPWSTR wDesc = NULL;
+                    int matched = 0;
+                    if (SUCCEEDED(pTok->lpVtbl->GetStringValue(pTok, NULL, &wDesc)) && wDesc)
                     {
-                        if (_stricmp(desc, vozAlvo) == 0)
-                            matched = 1;
+                        char desc[128];
+                        if (WideCharToMultiByte(CP_ACP, 0, wDesc, -1, desc, sizeof(desc), NULL, NULL) > 0)
+                        {
+                            if (_stricmp(desc, vozAlvo) == 0)
+                                matched = 1;
+                        }
+                        CoTaskMemFree(wDesc);
                     }
-                    CoTaskMemFree(wDesc);
-                }
-                if (matched)
-                {
-                    pVoice->lpVtbl->SetVoice(pVoice, pTok);
+                    if (matched)
+                    {
+                        pVoice->lpVtbl->SetVoice(pVoice, pTok);
+                        pTok->lpVtbl->Release(pTok);
+                        found = 1;
+                        break;
+                    }
                     pTok->lpVtbl->Release(pTok);
-                    break;
                 }
-                pTok->lpVtbl->Release(pTok);
+                pEnum->lpVtbl->Release(pEnum);
             }
-            pEnum->lpVtbl->Release(pEnum);
+            pCat->lpVtbl->Release(pCat);
         }
-        pCat->lpVtbl->Release(pCat);
+        if (found)
+            return;
     }
 }
 
-/* Enumera nomes amigaveis das vozes SAPI 5 instaladas no Windows. */
+/* Enumera todas as vozes SAPI 5 (Desktop + Windows 10/11 OneCore), sem duplicados. */
 static int TtsEnumerarVozes(char nomes[][128], int maxVozes)
 {
     HRESULT hrCo;
-    ISpObjectTokenCategory *pCat = NULL;
-    IEnumSpObjectTokens *pEnum = NULL;
     int count = 0;
+    int catIdx;
 
     if (!nomes || maxVozes <= 0)
         return 0;
 
     hrCo = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
 
-    if (SUCCEEDED(CoCreateInstance(&LOCAL_CLSID_SpObjectTokenCategory, NULL, CLSCTX_ALL,
-                                   &LOCAL_IID_ISpObjectTokenCategory, (void **)&pCat)) &&
-        pCat)
+    for (catIdx = 0; catIdx < 2 && count < maxVozes; catIdx++)
     {
-        if (SUCCEEDED(pCat->lpVtbl->SetId(pCat, L"HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech\\Voices", FALSE)) &&
-            SUCCEEDED(pCat->lpVtbl->EnumTokens(pCat, NULL, NULL, &pEnum)) && pEnum)
+        ISpObjectTokenCategory *pCat = NULL;
+        IEnumSpObjectTokens *pEnum = NULL;
+
+        if (SUCCEEDED(CoCreateInstance(&LOCAL_CLSID_SpObjectTokenCategory, NULL, CLSCTX_ALL,
+                                       &LOCAL_IID_ISpObjectTokenCategory, (void **)&pCat)) &&
+            pCat)
         {
-            ISpObjectToken *pTok = NULL;
-            ULONG fetched = 0;
-            while (count < maxVozes &&
-                   pEnum->lpVtbl->Next(pEnum, 1, &pTok, &fetched) == S_OK && fetched == 1 && pTok)
+            if (SUCCEEDED(pCat->lpVtbl->SetId(pCat, kTtsVoiceCategories[catIdx], FALSE)) &&
+                SUCCEEDED(pCat->lpVtbl->EnumTokens(pCat, NULL, NULL, &pEnum)) && pEnum)
             {
-                LPWSTR wDesc = NULL;
-                if (SUCCEEDED(pTok->lpVtbl->GetStringValue(pTok, NULL, &wDesc)) && wDesc)
+                ISpObjectToken *pTok = NULL;
+                ULONG fetched = 0;
+                while (count < maxVozes &&
+                       pEnum->lpVtbl->Next(pEnum, 1, &pTok, &fetched) == S_OK && fetched == 1 && pTok)
                 {
-                    if (WideCharToMultiByte(CP_ACP, 0, wDesc, -1, nomes[count], 128, NULL, NULL) > 0 &&
-                        nomes[count][0])
+                    LPWSTR wDesc = NULL;
+                    if (SUCCEEDED(pTok->lpVtbl->GetStringValue(pTok, NULL, &wDesc)) && wDesc)
                     {
-                        count++;
+                        char desc[128];
+                        if (WideCharToMultiByte(CP_ACP, 0, wDesc, -1, desc, sizeof(desc), NULL, NULL) > 0 &&
+                            desc[0])
+                        {
+                            int dup = 0, k;
+                            for (k = 0; k < count; k++)
+                                if (_stricmp(nomes[k], desc) == 0) { dup = 1; break; }
+                            if (!dup)
+                            {
+                                strncpy_s(nomes[count], 128, desc, _TRUNCATE);
+                                count++;
+                            }
+                        }
+                        CoTaskMemFree(wDesc);
                     }
-                    CoTaskMemFree(wDesc);
+                    pTok->lpVtbl->Release(pTok);
                 }
-                pTok->lpVtbl->Release(pTok);
+                pEnum->lpVtbl->Release(pEnum);
             }
-            pEnum->lpVtbl->Release(pEnum);
+            pCat->lpVtbl->Release(pCat);
         }
-        pCat->lpVtbl->Release(pCat);
     }
 
     if (SUCCEEDED(hrCo))
@@ -151,7 +180,7 @@ static DWORD WINAPI TtsWorkerThread(LPVOID arg)
 {
     HRESULT hrCo;
     ISpVoice *pVoice = NULL;
-    char lastVoiceName[128] = "\x01"; /* forca aplicar na 1a fala */
+    char lastVoiceName[128] = "\x01";
     (void)arg;
 
     hrCo = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
@@ -161,12 +190,12 @@ static DWORD WINAPI TtsWorkerThread(LPVOID arg)
     {
         for (;;)
         {
-            char localText[512];
+            char localText[768];
             char localVoice[128];
             int urgent = 0;
             int hasText = 0;
             int doSilence = 0;
-            int rate, vol;
+            int rate, pitch, vol;
 
             WaitForSingleObject(g_ttsEvent, INFINITE);
             if (InterlockedCompareExchange(&g_ttsStop, 0, 0))
@@ -184,6 +213,7 @@ static DWORD WINAPI TtsWorkerThread(LPVOID arg)
             }
             strncpy_s(localVoice, sizeof(localVoice), g_voiceConfig.vozNome, _TRUNCATE);
             rate = g_voiceConfig.velocidade;
+            pitch = g_voiceConfig.tom;
             vol = g_voiceConfig.volume;
             LeaveCriticalSection(&g_ttsLock);
 
@@ -195,7 +225,7 @@ static DWORD WINAPI TtsWorkerThread(LPVOID arg)
 
             if (hasText && localText[0])
             {
-                WCHAR wbuf[512];
+                WCHAR wbuf[1024];
                 if (strcmp(lastVoiceName, localVoice) != 0)
                 {
                     TtsAplicarVozNoObjeto(pVoice, localVoice);
@@ -204,13 +234,28 @@ static DWORD WINAPI TtsWorkerThread(LPVOID arg)
 
                 if (rate < -10) rate = -10;
                 if (rate > 10)  rate = 10;
+                if (pitch < -5) pitch = -5;
+                if (pitch > 5)  pitch = 5;
                 if (vol < 0)    vol = 0;
                 if (vol > 100)  vol = 100;
 
                 pVoice->lpVtbl->SetRate(pVoice, (long)rate);
                 pVoice->lpVtbl->SetVolume(pVoice, (USHORT)vol);
 
-                if (MultiByteToWideChar(CP_ACP, 0, localText, -1, wbuf, 512) > 0)
+                if (pitch != 0)
+                {
+                    char xmlBuf[1024];
+                    snprintf(xmlBuf, sizeof(xmlBuf), "<pitch absmiddle=\"%d\">%s</pitch>",
+                             pitch * 2, localText);
+                    if (MultiByteToWideChar(CP_ACP, 0, xmlBuf, -1, wbuf, 1024) > 0)
+                    {
+                        DWORD flags = SPF_ASYNC | SPF_IS_XML;
+                        if (urgent)
+                            flags |= SPF_PURGEBEFORESPEAK;
+                        pVoice->lpVtbl->Speak(pVoice, wbuf, flags, NULL);
+                    }
+                }
+                else if (MultiByteToWideChar(CP_ACP, 0, localText, -1, wbuf, 1024) > 0)
                 {
                     DWORD flags = SPF_ASYNC | SPF_IS_NOT_XML;
                     if (urgent)
@@ -327,6 +372,8 @@ static void TtsCarregarConfig(void)
     g_voiceConfig.anunciarAbas = atoi(val) != 0;
     GetPrivateProfileStringA("Voz", "Velocidade", "1", val, sizeof(val), INI_FICHEIRO);
     g_voiceConfig.velocidade = atoi(val);
+    GetPrivateProfileStringA("Voz", "Tom", "0", val, sizeof(val), INI_FICHEIRO);
+    g_voiceConfig.tom = atoi(val);
     GetPrivateProfileStringA("Voz", "Volume", "85", val, sizeof(val), INI_FICHEIRO);
     g_voiceConfig.volume = atoi(val);
     GetPrivateProfileStringA("Voz", "ResumoIntervaloS", "60", val, sizeof(val), INI_FICHEIRO);
@@ -335,6 +382,8 @@ static void TtsCarregarConfig(void)
 
     if (g_voiceConfig.velocidade < -5) g_voiceConfig.velocidade = -5;
     if (g_voiceConfig.velocidade > 5)  g_voiceConfig.velocidade = 5;
+    if (g_voiceConfig.tom < -5)        g_voiceConfig.tom = -5;
+    if (g_voiceConfig.tom > 5)         g_voiceConfig.tom = 5;
     if (g_voiceConfig.volume < 0)      g_voiceConfig.volume = 0;
     if (g_voiceConfig.volume > 100)    g_voiceConfig.volume = 100;
     if (g_voiceConfig.resumoIntervaloS < 0) g_voiceConfig.resumoIntervaloS = 0;
@@ -357,65 +406,240 @@ static void TtsGravarConfig(void)
     WVZ("Alertas", g_voiceConfig.falarAlertas);
     WVZ("AnunciarAbas", g_voiceConfig.anunciarAbas);
     WVZ("Velocidade", g_voiceConfig.velocidade);
+    WVZ("Tom", g_voiceConfig.tom);
     WVZ("Volume", g_voiceConfig.volume);
     WVZ("ResumoIntervaloS", g_voiceConfig.resumoIntervaloS);
     WritePrivateProfileStringA("Voz", "VozNome", g_voiceConfig.vozNome, INI_FICHEIRO);
 #undef WVZ
 }
 
+/* Diagnostico detalhado falado (CPU+clock, RAM, GPU+VRAM, Temp, Disco, Rede, Processo lider e Bateria) */
 static void TtsLerResumoAgora(void)
 {
-    char frase[480];
+    char frase[740];
+    char parte[180];
     double temp = ObterTemperaturaMaxima();
     double discoMB = (ultimoDiskRead + ultimoDiskWrite) / 1048576.0;
     double redeMB = (ultimoNetDown + ultimoNetUp) / 1048576.0;
+    SYSTEM_POWER_STATUS pwr;
+
+    frase[0] = '\0';
 
     if (g_uiLang == UI_LANG_EN)
     {
+        snprintf(frase, sizeof(frase),
+                 "%s. CPU %.0f percent",
+                 alertaGlobalAtivo ? "Alert active" : "System normal",
+                 ultimoCpuPercent);
+        if (ultimoCpuFreqMHz > 0.0)
+        {
+            snprintf(parte, sizeof(parte), " at %.2f gigahertz", ultimoCpuFreqMHz / 1000.0);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        snprintf(parte, sizeof(parte), ". Memory %.0f percent. GPU %.0f percent",
+                 ultimoRamPercent, ultimoGpuPercent);
+        strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
         if (temp > 0.5)
-            snprintf(frase, sizeof(frase),
-                     "System summary. CPU at %.0f percent. Memory at %.0f percent. "
-                     "GPU at %.0f percent. Temperature at %.0f degrees. "
-                     "Disk at %.1f megabytes per second. Network at %.1f megabytes per second.",
-                     ultimoCpuPercent, ultimoRamPercent, ultimoGpuPercent, temp, discoMB, redeMB);
-        else
-            snprintf(frase, sizeof(frase),
-                     "System summary. CPU at %.0f percent. Memory at %.0f percent. "
-                     "GPU at %.0f percent. Disk at %.1f megabytes per second. "
-                     "Network at %.1f megabytes per second.",
-                     ultimoCpuPercent, ultimoRamPercent, ultimoGpuPercent, discoMB, redeMB);
+        {
+            snprintf(parte, sizeof(parte), ". Temperature %.0f degrees", temp);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        snprintf(parte, sizeof(parte), ". Disk %.1f and network %.1f megabytes per second",
+                 discoMB, redeMB);
+        strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        if (totalListaProcessos > 0 && processoCpuAtual >= 1.0 && listaProcessos[0].exeFile[0])
+        {
+            snprintf(parte, sizeof(parte), ". Top process %s at %.0f percent",
+                     listaProcessos[0].exeFile, processoCpuAtual);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        if (GetSystemPowerStatus(&pwr) && pwr.BatteryFlag != 128 && pwr.BatteryLifePercent <= 100)
+        {
+            snprintf(parte, sizeof(parte), ". Battery %u percent", (unsigned)pwr.BatteryLifePercent);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
     }
     else if (g_uiLang == UI_LANG_ES)
     {
+        snprintf(frase, sizeof(frase),
+                 "%s. CPU al %.0f por ciento",
+                 alertaGlobalAtivo ? "Alerta activa" : "Sistema normal",
+                 ultimoCpuPercent);
+        if (ultimoCpuFreqMHz > 0.0)
+        {
+            snprintf(parte, sizeof(parte), " a %.2f gigahercios", ultimoCpuFreqMHz / 1000.0);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        snprintf(parte, sizeof(parte), ". Memoria al %.0f por ciento. GPU al %.0f por ciento",
+                 ultimoRamPercent, ultimoGpuPercent);
+        strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
         if (temp > 0.5)
-            snprintf(frase, sizeof(frase),
-                     "Resumen del sistema. CPU al %.0f por ciento. Memoria RAM al %.0f por ciento. "
-                     "GPU al %.0f por ciento. Temperatura en %.0f grados. "
-                     "Disco a %.1f megabytes por segundo. Red a %.1f megabytes por segundo.",
-                     ultimoCpuPercent, ultimoRamPercent, ultimoGpuPercent, temp, discoMB, redeMB);
-        else
-            snprintf(frase, sizeof(frase),
-                     "Resumen del sistema. CPU al %.0f por ciento. Memoria RAM al %.0f por ciento. "
-                     "GPU al %.0f por ciento. Disco a %.1f megabytes por segundo. "
-                     "Red a %.1f megabytes por segundo.",
-                     ultimoCpuPercent, ultimoRamPercent, ultimoGpuPercent, discoMB, redeMB);
+        {
+            snprintf(parte, sizeof(parte), ". Temperatura en %.0f grados", temp);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        snprintf(parte, sizeof(parte), ". Disco %.1f y red %.1f megabytes por segundo",
+                 discoMB, redeMB);
+        strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        if (totalListaProcessos > 0 && processoCpuAtual >= 1.0 && listaProcessos[0].exeFile[0])
+        {
+            snprintf(parte, sizeof(parte), ". Proceso principal %s al %.0f por ciento",
+                     listaProcessos[0].exeFile, processoCpuAtual);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        if (GetSystemPowerStatus(&pwr) && pwr.BatteryFlag != 128 && pwr.BatteryLifePercent <= 100)
+        {
+            snprintf(parte, sizeof(parte), ". Bateria al %u por ciento", (unsigned)pwr.BatteryLifePercent);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
     }
     else
     {
+        snprintf(frase, sizeof(frase),
+                 "%s. CPU em %.0f por cento",
+                 alertaGlobalAtivo ? "Alerta ativo" : "Sistema normal",
+                 ultimoCpuPercent);
+        if (ultimoCpuFreqMHz > 0.0)
+        {
+            snprintf(parte, sizeof(parte), " a %.2f gigahertz", ultimoCpuFreqMHz / 1000.0);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        snprintf(parte, sizeof(parte), ". Memoria RAM em %.0f por cento. GPU em %.0f por cento",
+                 ultimoRamPercent, ultimoGpuPercent);
+        strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
         if (temp > 0.5)
-            snprintf(frase, sizeof(frase),
-                     "Resumo do sistema. CPU em %.0f por cento. Memoria RAM em %.0f por cento. "
-                     "GPU em %.0f por cento. Temperatura em %.0f graus. "
-                     "Disco em %.1f megabytes por segundo. Rede em %.1f megabytes por segundo.",
-                     ultimoCpuPercent, ultimoRamPercent, ultimoGpuPercent, temp, discoMB, redeMB);
-        else
-            snprintf(frase, sizeof(frase),
-                     "Resumo do sistema. CPU em %.0f por cento. Memoria RAM em %.0f por cento. "
-                     "GPU em %.0f por cento. Disco em %.1f megabytes por segundo. "
-                     "Rede em %.1f megabytes por segundo.",
-                     ultimoCpuPercent, ultimoRamPercent, ultimoGpuPercent, discoMB, redeMB);
+        {
+            snprintf(parte, sizeof(parte), ". Temperatura em %.0f graus", temp);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        snprintf(parte, sizeof(parte), ". Disco em %.1f e rede em %.1f megabytes por segundo",
+                 discoMB, redeMB);
+        strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        if (totalListaProcessos > 0 && processoCpuAtual >= 1.0 && listaProcessos[0].exeFile[0])
+        {
+            snprintf(parte, sizeof(parte), ". Processo lider %s com %.0f por cento",
+                     listaProcessos[0].exeFile, processoCpuAtual);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        if (GetSystemPowerStatus(&pwr) && pwr.BatteryFlag != 128 && pwr.BatteryLifePercent <= 100)
+        {
+            snprintf(parte, sizeof(parte), ". Bateria em %u por cento", (unsigned)pwr.BatteryLifePercent);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
     }
+
     TtsFalar(frase, 1);
+}
+
+static void TtsProximaVoz(void)
+{
+    char vozes[TTS_MAX_VOICES][128];
+    int total = TtsEnumerarVozes(vozes, TTS_MAX_VOICES);
+    int atual = -1, prox, i;
+    char msg[220];
+
+    if (total <= 0)
+        return;
+
+    for (i = 0; i < total; i++)
+    {
+        if (g_voiceConfig.vozNome[0] && _stricmp(vozes[i], g_voiceConfig.vozNome) == 0)
+        {
+            atual = i;
+            break;
+        }
+    }
+
+    prox = (atual + 1) % total;
+    strncpy_s(g_voiceConfig.vozNome, sizeof(g_voiceConfig.vozNome), vozes[prox], _TRUNCATE);
+    TtsGravarConfig();
+    TtsIniciar();
+
+    snprintf(msg, sizeof(msg),
+             UiTr("Voz alterada para %s.", "Voice switched to %s.", "Voz cambiada a %s."),
+             g_voiceConfig.vozNome);
+    TtsFalar(msg, 1);
+}
+
+static void TtsMostrarMenuVozes(HWND hwndPai)
+{
+    char vozes[TTS_MAX_VOICES][128];
+    int total = TtsEnumerarVozes(vozes, TTS_MAX_VOICES);
+    HMENU hMenu = CreatePopupMenu();
+    POINT pt;
+    UINT cmd;
+    int i;
+
+    if (!hMenu)
+        return;
+
+    AppendMenuA(hMenu, MF_STRING | (g_voiceConfig.ativo ? MF_CHECKED : MF_UNCHECKED),
+                1, UiTr("Ativar sintese por voz [Ctrl+Shift+V]",
+                        "Enable voice synthesis [Ctrl+Shift+V]",
+                        "Activar sintesis por voz [Ctrl+Shift+V]"));
+    AppendMenuA(hMenu, MF_STRING, 2,
+                UiTr("Ler diagnostico agora [Ctrl+R]",
+                     "Read diagnostics now [Ctrl+R]",
+                     "Leer diagnostico ahora [Ctrl+R]"));
+    AppendMenuA(hMenu, MF_STRING, 3,
+                UiTr("Configurar voz e idioma...",
+                     "Voice & language settings...",
+                     "Configurar voz e idioma..."));
+    AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
+
+    AppendMenuA(hMenu, MF_STRING | (!g_voiceConfig.vozNome[0] ? MF_CHECKED : MF_UNCHECKED),
+                100, UiTr("(Padrao do Windows)", "(Windows Default)", "(Predeterminada de Windows)"));
+
+    for (i = 0; i < total; i++)
+    {
+        int sel = (g_voiceConfig.vozNome[0] && _stricmp(vozes[i], g_voiceConfig.vozNome) == 0);
+        AppendMenuA(hMenu, MF_STRING | (sel ? MF_CHECKED : MF_UNCHECKED),
+                    (UINT)(101 + i), vozes[i]);
+    }
+
+    GetCursorPos(&pt);
+    SetForegroundWindow(hwndPai);
+    cmd = (UINT)TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                               pt.x, pt.y, 0, hwndPai, NULL);
+    PostMessageA(hwndPai, WM_NULL, 0, 0);
+    DestroyMenu(hMenu);
+
+    if (cmd == 1)
+    {
+        TtsToggle();
+        AtualizarDefinicoesVisibilidade();
+    }
+    else if (cmd == 2)
+    {
+        TtsIniciar();
+        TtsLerResumoAgora();
+    }
+    else if (cmd == 3)
+    {
+        MostrarDialogoConfigVoz(hwndPai);
+        AtualizarDefinicoesVisibilidade();
+    }
+    else if (cmd == 100)
+    {
+        g_voiceConfig.vozNome[0] = '\0';
+        TtsGravarConfig();
+        TtsIniciar();
+        TtsFalar(UiTr("Voz padrao do Windows selecionada.",
+                      "Windows default voice selected.",
+                      "Voz predeterminada de Windows seleccionada."),
+                 1);
+    }
+    else if (cmd >= 101 && (int)(cmd - 101) < total)
+    {
+        char msg[220];
+        strncpy_s(g_voiceConfig.vozNome, sizeof(g_voiceConfig.vozNome), vozes[cmd - 101], _TRUNCATE);
+        TtsGravarConfig();
+        TtsIniciar();
+        snprintf(msg, sizeof(msg),
+                 UiTr("Voz alterada para %s.", "Voice switched to %s.", "Voz cambiada a %s."),
+                 g_voiceConfig.vozNome);
+        TtsFalar(msg, 1);
+    }
 }
 
 static void TtsToggle(void)
@@ -548,6 +772,7 @@ static void TtsTickMonitor(void)
 #define IDC_VOZ_BTN_TEST     7207
 #define IDC_VOZ_COMBO_VOZ    7208
 #define IDC_VOZ_COMBO_IDIOMA 7209
+#define IDC_VOZ_EDIT_PITCH   7210
 
 static char g_ttsVoicesList[TTS_MAX_VOICES][128];
 static int g_ttsVoicesCount = 0;
@@ -580,6 +805,8 @@ static INT_PTR CALLBACK DialogoConfigVozProc(HWND hDlg, UINT msg, WPARAM wParam,
         CheckDlgButton(hDlg, IDC_VOZ_CHK_ABAS, g_voiceConfig.anunciarAbas ? BST_CHECKED : BST_UNCHECKED);
         snprintf(buf, sizeof(buf), "%d", g_voiceConfig.velocidade);
         SetDlgItemTextA(hDlg, IDC_VOZ_EDIT_RATE, buf);
+        snprintf(buf, sizeof(buf), "%d", g_voiceConfig.tom);
+        SetDlgItemTextA(hDlg, IDC_VOZ_EDIT_PITCH, buf);
         snprintf(buf, sizeof(buf), "%d", g_voiceConfig.volume);
         SetDlgItemTextA(hDlg, IDC_VOZ_EDIT_VOL, buf);
         snprintf(buf, sizeof(buf), "%d", g_voiceConfig.resumoIntervaloS);
@@ -627,6 +854,8 @@ static INT_PTR CALLBACK DialogoConfigVozProc(HWND hDlg, UINT msg, WPARAM wParam,
 
             GetDlgItemTextA(hDlg, IDC_VOZ_EDIT_RATE, buf, sizeof(buf));
             g_voiceConfig.velocidade = atoi(buf);
+            GetDlgItemTextA(hDlg, IDC_VOZ_EDIT_PITCH, buf, sizeof(buf));
+            g_voiceConfig.tom = atoi(buf);
             GetDlgItemTextA(hDlg, IDC_VOZ_EDIT_VOL, buf, sizeof(buf));
             g_voiceConfig.volume = atoi(buf);
             TtsIniciar();
@@ -654,6 +883,10 @@ static INT_PTR CALLBACK DialogoConfigVozProc(HWND hDlg, UINT msg, WPARAM wParam,
             g_voiceConfig.velocidade = atoi(buf);
             if (g_voiceConfig.velocidade < -5) g_voiceConfig.velocidade = -5;
             if (g_voiceConfig.velocidade > 5)  g_voiceConfig.velocidade = 5;
+            GetDlgItemTextA(hDlg, IDC_VOZ_EDIT_PITCH, buf, sizeof(buf));
+            g_voiceConfig.tom = atoi(buf);
+            if (g_voiceConfig.tom < -5) g_voiceConfig.tom = -5;
+            if (g_voiceConfig.tom > 5)  g_voiceConfig.tom = 5;
             GetDlgItemTextA(hDlg, IDC_VOZ_EDIT_VOL, buf, sizeof(buf));
             g_voiceConfig.volume = atoi(buf);
             if (g_voiceConfig.volume < 0)   g_voiceConfig.volume = 0;
@@ -686,7 +919,7 @@ static INT_PTR CALLBACK DialogoConfigVozProc(HWND hDlg, UINT msg, WPARAM wParam,
 
 static void MostrarDialogoConfigVoz(HWND hwndPai)
 {
-    static WORD b[1024];
+    static WORD b[1280];
     WORD *p = b;
 #define WSTR_V(s)                \
     do                           \
@@ -724,40 +957,43 @@ static void MostrarDialogoConfigVoz(HWND hwndPai)
     DLGTEMPLATE *d = (DLGTEMPLATE *)p;
     d->style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER | DS_SETFONT;
     d->dwExtendedStyle = 0;
-    d->cdit = 16;
+    d->cdit = 18;
     d->x = 0;
     d->y = 0;
-    d->cx = 264;
-    d->cy = 205;
+    d->cx = 268;
+    d->cy = 225;
     p += sizeof(DLGTEMPLATE) / sizeof(WORD);
     *p++ = 0;
     *p++ = 0;
-    WSTR_V(L"Sintese por voz e Idioma");
+    WSTR_V(L"Sintese por voz e Idioma (SAPI + OneCore)");
     *p++ = 9;
     WSTR_V(L"Segoe UI");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 10, 240, 12, IDC_VOZ_CHK_ATIVO, 0x0080, L"Ativar sintese por voz / Enable voice");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 26, 240, 12, IDC_VOZ_CHK_ALERTAS, 0x0080, L"Falar alertas (CPU / RAM / Disco)");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 42, 240, 12, IDC_VOZ_CHK_ABAS, 0x0080, L"Anunciar mudanca de aba / Announce tabs");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 10, 244, 12, IDC_VOZ_CHK_ATIVO, 0x0080, L"Ativar sintese por voz / Enable voice");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 26, 244, 12, IDC_VOZ_CHK_ALERTAS, 0x0080, L"Falar alertas (CPU / RAM / Disco)");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 42, 244, 12, IDC_VOZ_CHK_ABAS, 0x0080, L"Anunciar mudanca de aba / Announce tabs");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 62, 84, 12, -1, 0x0082, L"Idioma / Language:");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST, 0, 100, 60, 152, 80, IDC_VOZ_COMBO_IDIOMA, 0x0085, L"");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 62, 86, 12, -1, 0x0082, L"Idioma / Language:");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST, 0, 102, 60, 154, 80, IDC_VOZ_COMBO_IDIOMA, 0x0085, L"");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 84, 84, 12, -1, 0x0082, L"Voz / Voice (SAPI):");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, 0, 100, 82, 152, 100, IDC_VOZ_COMBO_VOZ, 0x0085, L"");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 84, 86, 12, -1, 0x0082, L"Voz / Voice:");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, 0, 102, 82, 154, 110, IDC_VOZ_COMBO_VOZ, 0x0085, L"");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 108, 136, 12, -1, 0x0082, L"Velocidade / Rate (-5 a 5):");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, 0, 160, 106, 55, 13, IDC_VOZ_EDIT_RATE, 0x0081, L"1");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 108, 140, 12, -1, 0x0082, L"Velocidade / Rate (-5 a 5):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, 0, 164, 106, 55, 13, IDC_VOZ_EDIT_RATE, 0x0081, L"1");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 128, 136, 12, -1, 0x0082, L"Volume (0 a 100):");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 160, 126, 55, 13, IDC_VOZ_EDIT_VOL, 0x0081, L"85");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 128, 140, 12, -1, 0x0082, L"Tom / Pitch (-5 a 5):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, 0, 164, 126, 55, 13, IDC_VOZ_EDIT_PITCH, 0x0081, L"0");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 148, 136, 12, -1, 0x0082, L"Resumo / Summary (s, 0=off):");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 160, 146, 55, 13, IDC_VOZ_EDIT_INT, 0x0081, L"60");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 148, 140, 12, -1, 0x0082, L"Volume (0 a 100):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 164, 146, 55, 13, IDC_VOZ_EDIT_VOL, 0x0081, L"85");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 12, 174, 74, 16, IDC_VOZ_BTN_TEST, 0x0080, L"Testar / Test");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 0, 140, 174, 54, 16, IDOK, 0x0080, L"Guardar");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 198, 174, 54, 16, IDCANCEL, 0x0080, L"Cancelar");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 168, 140, 12, -1, 0x0082, L"Resumo / Summary (s, 0=off):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 164, 166, 55, 13, IDC_VOZ_EDIT_INT, 0x0081, L"60");
+
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 12, 194, 74, 16, IDC_VOZ_BTN_TEST, 0x0080, L"Testar / Test");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 0, 144, 194, 54, 16, IDOK, 0x0080, L"Guardar");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 202, 194, 54, 16, IDCANCEL, 0x0080, L"Cancelar");
 
     DialogBoxIndirectA(GetModuleHandle(NULL), (LPDLGTEMPLATE)b, hwndPai, DialogoConfigVozProc);
 #undef WSTR_V

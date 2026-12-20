@@ -392,10 +392,16 @@ static void DrawGraphViewportInfo(HDC hdc, RECT client, RECT graph, GraphType ty
     }
 
     if (secondsSpan >= 60)
-        snprintf(text, sizeof(text), "Janela: %dm %02ds  |  arrastar = navegar  |  roda = zoom  |  duplo-clique = agora",
+        snprintf(text, sizeof(text),
+                 UiTr("Janela: %dm %02ds  |  arrastar = navegar  |  roda = zoom  |  duplo-clique = agora",
+                      "Window: %dm %02ds  |  drag = pan  |  wheel = zoom  |  double-click = live",
+                      "Ventana: %dm %02ds  |  arrastrar = mover  |  rueda = zoom  |  doble clic = ahora"),
                  secondsSpan / 60, secondsSpan % 60);
     else
-        snprintf(text, sizeof(text), "Janela: %ds  |  arrastar = navegar  |  roda = zoom  |  duplo-clique = agora",
+        snprintf(text, sizeof(text),
+                 UiTr("Janela: %ds  |  arrastar = navegar  |  roda = zoom  |  duplo-clique = agora",
+                      "Window: %ds  |  drag = pan  |  wheel = zoom  |  double-click = live",
+                      "Ventana: %ds  |  arrastrar = mover  |  rueda = zoom  |  doble clic = ahora"),
                  secondsSpan);
 
     SetBkMode(hdc, TRANSPARENT);
@@ -533,14 +539,17 @@ static void DrawDashboardCardLively(HDC hdc, RECT rc, const char *label, const c
                                     double maxLim, double sparkScale, int hovered)
 {
     double v = 0.0;
+    double pct = 0.0;
     COLORREF markerColor = accentBase;
     COLORREF cardBg = hovered ? g_ui.bgCardHover : g_ui.bgCard;
     COLORREF borderCol = hovered ? g_ui.borderHover : g_ui.border;
-    RECT labelRect, valueRect, sparkRect, barRect;
+    RECT labelRect, valueRect, sparkRect, barTrack, barFill;
     HFONT oldFont;
 
     if (historico.count > 0 && historyData)
         v = historyData[HistoricoIndex(historico.count - 1)];
+    if (isnan(v) || v < 0.0)
+        v = 0.0;
     if (maxLim > 0.0)
     {
         if (v >= maxLim)
@@ -549,24 +558,44 @@ static void DrawDashboardCardLively(HDC hdc, RECT rc, const char *label, const c
             markerColor = g_ui.warnText;
     }
 
-    UiDrawRoundedRect(hdc, rc, 12, cardBg, borderCol, 1);
+    UiDrawElevatedCard(hdc, rc, 12, cardBg, borderCol, hovered);
 
-    /* Subtle bottom accent bar */
-    barRect.left = rc.left + 12;
-    barRect.right = rc.right - 12;
-    barRect.top = rc.bottom - 4;
-    barRect.bottom = rc.bottom - 1;
-    UiDrawRoundedRect(hdc, barRect, 2, UiBlendColor(markerColor, cardBg, 150), UiBlendColor(markerColor, cardBg, 150), 0);
+    /* Proportional live progress bar at the bottom of the card */
+    if (sparkScale > 0.0)
+        pct = v / sparkScale;
+    else if (maxLim > 0.0)
+        pct = v / maxLim;
+    if (pct < 0.04 && v > 0.0) pct = 0.04;
+    if (pct > 1.0) pct = 1.0;
+
+    barTrack.left = rc.left + 12;
+    barTrack.right = rc.right - 12;
+    barTrack.top = rc.bottom - 6;
+    barTrack.bottom = rc.bottom - 2;
+    {
+        COLORREF trackCol = UiBlendColor(g_ui.border, cardBg, 140);
+        UiDrawRoundedRect(hdc, barTrack, 3, trackCol, trackCol, 0);
+        if (pct > 0.0)
+        {
+            barFill = barTrack;
+            barFill.right = barTrack.left + (int)((barTrack.right - barTrack.left) * pct);
+            if (barFill.right < barFill.left + 4)
+                barFill.right = barFill.left + 4;
+            if (barFill.right > barTrack.right)
+                barFill.right = barTrack.right;
+            UiDrawRoundedRect(hdc, barFill, 3, markerColor, markerColor, 0);
+        }
+    }
 
     /* Mini sparkline on the right side of the card */
     sparkRect.left = rc.left + ((rc.right - rc.left) * 52) / 100;
     sparkRect.right = rc.right - 14;
     sparkRect.top = rc.top + 30;
-    sparkRect.bottom = rc.bottom - 10;
+    sparkRect.bottom = rc.bottom - 12;
     DrawCardSparkline(hdc, sparkRect, historyData, sparkScale, markerColor, cardBg);
 
     labelRect = (RECT){rc.left + 14, rc.top + 9, rc.right - 14, rc.top + 26};
-    valueRect = (RECT){rc.left + 14, rc.top + 30, sparkRect.left - 4, rc.bottom - 10};
+    valueRect = (RECT){rc.left + 14, rc.top + 29, sparkRect.left - 4, rc.bottom - 12};
 
     SetBkMode(hdc, TRANSPARENT);
     oldFont = (HFONT)SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
@@ -724,12 +753,16 @@ static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
                 break;
             case 2:
                 snprintf(value, sizeof(value), "%.1f MB/s", (ultimoDiskRead + ultimoDiskWrite) / 1048576.0);
+                snprintf(g_cardSubTxt, sizeof(g_cardSubTxt), "R %.1f  W %.1f",
+                         ultimoDiskRead / 1048576.0, ultimoDiskWrite / 1048576.0);
                 DrawDashboardCardLively(mem, card, UiTr("Disco I/O", "Disk I/O", "Disco E/S"), value,
                                         g_mainConfig.corGraficoDiscoRead, historico.diskRead,
                                         500.0 * 1048576.0, 0.0, hov);
                 break;
             case 3:
                 snprintf(value, sizeof(value), "%.1f MB/s", (ultimoNetDown + ultimoNetUp) / 1048576.0);
+                snprintf(g_cardSubTxt, sizeof(g_cardSubTxt), "D %.1f  U %.1f",
+                         ultimoNetDown / 1048576.0, ultimoNetUp / 1048576.0);
                 DrawDashboardCardLively(mem, card, UiTr("Rede", "Network", "Red"), value,
                                         g_mainConfig.corGraficoNetDown, historico.netDown,
                                         100.0 * 1048576.0, 0.0, hov);
@@ -1156,13 +1189,13 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
     FillRect(hdc, &client, bg);
     DeleteObject(bg);
 
-    /* Modern elevated rounded chart card container */
+    /* Modern elevated rounded chart card container with Fluent shadow */
     card.left = 12;
     card.top = 10;
     card.right = client.right - 12;
     card.bottom = client.bottom - 12;
     if (card.right > card.left + 40 && card.bottom > card.top + 40)
-        UiDrawRoundedRect(hdc, card, 12, g_mainConfig.corFundoGrafico, g_ui.border, 1);
+        UiDrawElevatedCard(hdc, card, 12, g_mainConfig.corFundoGrafico, g_ui.border, 0);
 
     graph.left = 68;
     graph.top = 66;
@@ -1478,51 +1511,97 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
             int sampleOffset = (int)(ratio * (viewCount - 1));
             int idx = HistoricoIndex(viewStart + sampleOffset);
 
-            char tip[64];
+            char tip[128];
             SYSTEMTIME st = historico.timestamp[idx];
             double val = 0.0;
+            double maxScale = 100.0;
+            COLORREF dotColor = g_ui.accent;
 
             switch (type)
             {
             case GRAPH_CPU:
                 val = historico.cpu[idx];
+                dotColor = g_mainConfig.corGraficoCpu;
+                if (!isnan(historico.cpuFreqMHz[idx]) && historico.cpuFreqMHz[idx] > 0.0)
+                    snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  %.1f%%  |  %.2f GHz",
+                             st.wHour, st.wMinute, st.wSecond, val, historico.cpuFreqMHz[idx] / 1000.0);
+                else
+                    snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  CPU %.1f%%",
+                             st.wHour, st.wMinute, st.wSecond, val);
                 break;
             case GRAPH_RAM:
                 val = historico.ram[idx];
+                dotColor = g_mainConfig.corGraficoRam;
+                snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  RAM %.1f%%",
+                         st.wHour, st.wMinute, st.wSecond, val);
                 break;
             case GRAPH_TEMP:
                 val = historico.temp[idx];
+                dotColor = RGB(245, 158, 11);
+                snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  %.1f C",
+                         st.wHour, st.wMinute, st.wSecond, val);
                 break;
             case GRAPH_DISK:
-                val = (historico.diskRead[idx] + historico.diskWrite[idx]) / 1048576.0;
+                val = historico.diskRead[idx];
+                dotColor = g_mainConfig.corGraficoDiscoRead;
+                maxScale = 0.0;
+                snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  R %.1f  W %.1f MB/s",
+                         st.wHour, st.wMinute, st.wSecond,
+                         historico.diskRead[idx] / 1048576.0,
+                         historico.diskWrite[idx] / 1048576.0);
                 break;
             case GRAPH_NET:
-                val = (historico.netDown[idx] + historico.netUp[idx]) / 1048576.0;
+                val = historico.netDown[idx];
+                dotColor = g_mainConfig.corGraficoNetDown;
+                maxScale = 0.0;
+                snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  D %.1f  U %.1f MB/s",
+                         st.wHour, st.wMinute, st.wSecond,
+                         historico.netDown[idx] / 1048576.0,
+                         historico.netUp[idx] / 1048576.0);
                 break;
             case GRAPH_GPU:
                 val = historico.gpu[idx];
+                dotColor = g_mainConfig.corGraficoGpu;
+                snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  3D %.0f%%  Cp %.0f%%  En %.0f%%",
+                         st.wHour, st.wMinute, st.wSecond,
+                         historico.gpu[idx], historico.gpuCopy[idx], historico.gpuEncode[idx]);
                 break;
             case GRAPH_PROCESS:
                 val = processoCpuTop[idx];
+                dotColor = g_mainConfig.corGraficoProcesso;
+                snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  Top %.1f%%",
+                         st.wHour, st.wMinute, st.wSecond, val);
                 break;
             }
 
-            if (type == GRAPH_CPU && !isnan(historico.cpuFreqMHz[idx]) &&
-                historico.cpuFreqMHz[idx] > 0.0)
-                snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  %.1f%%  |  %.2f GHz",
-                         st.wHour, st.wMinute, st.wSecond, val,
-                         historico.cpuFreqMHz[idx] / 1000.0);
-            else
-                snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  %.1f",
-                         st.wHour, st.wMinute, st.wSecond, val);
+            /* Glowing point marker on the curve for % / temp charts */
+            if (maxScale > 0.0 && !isnan(val))
+            {
+                double clamped = val < 0.0 ? 0.0 : (val > maxScale ? maxScale : val);
+                int py = graph.bottom - (int)((clamped / maxScale) * (graph.bottom - graph.top));
+                HBRUSH ringBr = CreateSolidBrush(UiBlendColor(dotColor, g_mainConfig.corFundoGrafico, 90));
+                HBRUSH dotBr = CreateSolidBrush(dotColor);
+                HPEN ringPen = CreatePen(PS_SOLID, 1, dotColor);
+                HBRUSH ob = (HBRUSH)SelectObject(hdc, ringBr);
+                HPEN op = (HPEN)SelectObject(hdc, GetStockObject(NULL_PEN));
+                Ellipse(hdc, view->hoverX - 7, py - 7, view->hoverX + 7, py + 7);
+                SelectObject(hdc, dotBr);
+                SelectObject(hdc, ringPen);
+                Ellipse(hdc, view->hoverX - 4, py - 4, view->hoverX + 4, py + 4);
+                SelectObject(hdc, ob);
+                SelectObject(hdc, op);
+                DeleteObject(ringBr);
+                DeleteObject(dotBr);
+                DeleteObject(ringPen);
+            }
 
-            RECT tipRect = {view->hoverX + 10, graph.top + 10, view->hoverX + 230, graph.top + 36};
+            RECT tipRect = {view->hoverX + 12, graph.top + 10, view->hoverX + 260, graph.top + 38};
             if (tipRect.right > client.right - 16)
             {
-                tipRect.left = view->hoverX - 230;
-                tipRect.right = view->hoverX - 10;
+                tipRect.left = view->hoverX - 260;
+                tipRect.right = view->hoverX - 12;
             }
-            UiDrawRoundedRect(hdc, tipRect, 8, g_ui.tooltipBg, g_ui.tooltipBorder, 1);
+            UiDrawElevatedCard(hdc, tipRect, 8, g_ui.tooltipBg, g_ui.tooltipBorder, 1);
             {
                 HFONT oldF = (HFONT)SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
                 SetBkMode(hdc, TRANSPARENT);

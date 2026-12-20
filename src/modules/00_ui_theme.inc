@@ -5,6 +5,7 @@
 #define ID_TOGGLE_VOICE 1018
 #define ID_CONFIG_VOICE 1019
 #define ID_VOICE_READ_NOW 1020
+#define ID_VOICE_NEXT     1021
 #define IDC_SETTINGS_THEME_DARK   8040
 #define IDC_SETTINGS_THEME_LIGHT  8041
 #define IDC_SETTINGS_THEME_OLED   8042
@@ -13,6 +14,7 @@
 #define IDC_SETTINGS_VOZ_TOGGLE   8050
 #define IDC_SETTINGS_VOZ_READ     8051
 #define IDC_SETTINGS_VOZ_CFG      8052
+#define IDC_SETTINGS_VOZ_NEXT     8053
 #define IDC_SETTINGS_LANG_PT      8055
 #define IDC_SETTINGS_LANG_EN      8056
 #define IDC_SETTINGS_LANG_ES      8057
@@ -504,6 +506,38 @@ static void UiDrawRoundedRect(HDC hdc, RECT rc, int radius,
         DeleteObject(pen);
 }
 
+/* Fluent-style elevated surface with soft multi-layer drop shadow + subtle top specular edge */
+static void UiDrawElevatedCard(HDC hdc, RECT rc, int radius,
+                               COLORREF fill, COLORREF border, int elevated)
+{
+    COLORREF shadowBase = g_ui.isDark ? RGB(4, 6, 10) : RGB(148, 163, 184);
+    int layers = elevated ? 3 : 2;
+    int k;
+
+    for (k = layers; k >= 1; k--)
+    {
+        RECT sr = {rc.left - k + 1, rc.top + k, rc.right + k - 1, rc.bottom + k + 1};
+        int alpha = g_ui.isDark ? (elevated ? 54 / k : 38 / k) : (elevated ? 44 / k : 28 / k);
+        COLORREF sc = UiBlendColor(shadowBase, g_ui.bgWindow, alpha);
+        UiDrawRoundedRect(hdc, sr, radius + k, sc, sc, 0);
+    }
+
+    UiDrawRoundedRect(hdc, rc, radius, fill, border, 1);
+
+    /* Subtle top inner specular highlight for Fluent depth */
+    {
+        COLORREF hiCol = g_ui.isDark
+                             ? UiBlendColor(RGB(255, 255, 255), fill, elevated ? 26 : 16)
+                             : UiBlendColor(RGB(255, 255, 255), fill, 90);
+        HPEN hiPen = CreatePen(PS_SOLID, 1, hiCol);
+        HPEN oldPen = (HPEN)SelectObject(hdc, hiPen);
+        MoveToEx(hdc, rc.left + radius / 2 + 1, rc.top + 1, NULL);
+        LineTo(hdc, rc.right - radius / 2 - 1, rc.top + 1);
+        SelectObject(hdc, oldPen);
+        DeleteObject(hiPen);
+    }
+}
+
 /* Hover tracking subclass for owner-drawn buttons */
 static LRESULT CALLBACK UiHoverBtnSubclass(HWND hwnd, UINT msg, WPARAM wParam,
                                            LPARAM lParam, UINT_PTR uIdSubclass,
@@ -534,6 +568,13 @@ static LRESULT CALLBACK UiHoverBtnSubclass(HWND hwnd, UINT msg, WPARAM wParam,
     case WM_SETCURSOR:
         SetCursor(LoadCursor(NULL, IDC_HAND));
         return TRUE;
+    case WM_RBUTTONUP:
+        if (hwnd == hBtnVoice)
+        {
+            TtsMostrarMenuVozes(GetParent(hwnd));
+            return 0;
+        }
+        break;
     case WM_NCDESTROY:
         RemovePropA(hwnd, "WmHover");
         RemoveWindowSubclass(hwnd, UiHoverBtnSubclass, uIdSubclass);

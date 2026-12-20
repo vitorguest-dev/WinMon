@@ -347,7 +347,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                 return TRUE;
             }
             if ((dis->CtlID >= IDC_SETTINGS_ALERT && dis->CtlID <= IDC_SETTINGS_ALERT_HISTORY) ||
-                (dis->CtlID >= IDC_SETTINGS_VOZ_TOGGLE && dis->CtlID <= IDC_SETTINGS_VOZ_CFG) ||
+                (dis->CtlID >= IDC_SETTINGS_VOZ_TOGGLE && dis->CtlID <= IDC_SETTINGS_VOZ_NEXT) ||
                 dis->CtlID == ID_SETTINGS_HELP)
             {
                 int isAccent = (dis->CtlID == IDC_SETTINGS_OV_TOGGLE && overlayAtivo) ||
@@ -790,6 +790,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         {
             TtsIniciar();
             TtsLerResumoAgora();
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_VOICE_NEXT || LOWORD(wParam) == IDC_SETTINGS_VOZ_NEXT)
+        {
+            TtsProximaVoz();
             return 0;
         }
         if (LOWORD(wParam) == ID_CONFIG_VOICE || LOWORD(wParam) == IDC_SETTINGS_VOZ_CFG)

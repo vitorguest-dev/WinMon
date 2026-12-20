@@ -665,6 +665,8 @@ static void TtsLerResumoAgora(void);
 static void TtsAnunciarAba(int indice);
 static void TtsTickMonitor(void);
 static void TtsAtualizarBotaoUI(void);
+static void TtsProximaVoz(void);
+static void TtsMostrarMenuVozes(HWND hwndPai);
 static const char *UiNomeAbaLocalizado(int indice);
 static void MostrarDialogoConfigVoz(HWND hwndPai);
 static void AplicarIdiomaInterface(void);
