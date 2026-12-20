@@ -2,10 +2,37 @@
 
 #define HEADER_ALTURA 48
 #define ID_CYCLE_THEME 1017
+#define ID_TOGGLE_VOICE 1018
+#define ID_CONFIG_VOICE 1019
+#define ID_VOICE_READ_NOW 1020
 #define IDC_SETTINGS_THEME_DARK   8040
 #define IDC_SETTINGS_THEME_LIGHT  8041
 #define IDC_SETTINGS_THEME_OLED   8042
 #define IDC_SETTINGS_THEME_SYS    8043
+#define IDC_SETTINGS_HDR_VOZ      8006
+#define IDC_SETTINGS_VOZ_TOGGLE   8050
+#define IDC_SETTINGS_VOZ_READ     8051
+#define IDC_SETTINGS_VOZ_CFG      8052
+#define IDC_SETTINGS_LANG_PT      8055
+#define IDC_SETTINGS_LANG_EN      8056
+#define IDC_SETTINGS_LANG_ES      8057
+
+enum
+{
+    UI_LANG_PT = 0,
+    UI_LANG_EN = 1,
+    UI_LANG_ES = 2,
+    UI_LANG_COUNT = 3
+};
+
+static int g_uiLang = UI_LANG_PT;
+
+static const char *UiTr(const char *pt, const char *en, const char *es)
+{
+    if (g_uiLang == UI_LANG_EN) return en ? en : pt;
+    if (g_uiLang == UI_LANG_ES) return es ? es : pt;
+    return pt;
+}
 
 enum
 {
@@ -68,6 +95,58 @@ static HBRUSH g_brInput = NULL;
 
 static HWND hBtnTheme = NULL;
 static HWND hBtnCfgOverlay = NULL;
+static HWND hBtnVoice = NULL;
+
+typedef struct
+{
+    HDC dc;
+    HBITMAP bmp;
+    HBITMAP oldBmp;
+    int w;
+    int h;
+} UiBackBuffer;
+
+static HDC UiBackBufferBegin(UiBackBuffer *bb, HDC target, int w, int h)
+{
+    if (!bb || w <= 0 || h <= 0)
+        return NULL;
+    if (!bb->dc || !bb->bmp || bb->w != w || bb->h != h)
+    {
+        if (bb->dc && bb->oldBmp)
+            SelectObject(bb->dc, bb->oldBmp);
+        if (bb->bmp)
+            DeleteObject(bb->bmp);
+        if (bb->dc)
+            DeleteDC(bb->dc);
+        bb->dc = CreateCompatibleDC(target);
+        bb->bmp = bb->dc ? CreateCompatibleBitmap(target, w, h) : NULL;
+        bb->oldBmp = (bb->dc && bb->bmp) ? (HBITMAP)SelectObject(bb->dc, bb->bmp) : NULL;
+        bb->w = (bb->dc && bb->bmp) ? w : 0;
+        bb->h = (bb->dc && bb->bmp) ? h : 0;
+    }
+    return bb->dc;
+}
+
+static void UiBackBufferFree(UiBackBuffer *bb)
+{
+    if (!bb)
+        return;
+    if (bb->dc && bb->oldBmp)
+        SelectObject(bb->dc, bb->oldBmp);
+    if (bb->bmp)
+        DeleteObject(bb->bmp);
+    if (bb->dc)
+        DeleteDC(bb->dc);
+    bb->dc = NULL;
+    bb->bmp = NULL;
+    bb->oldBmp = NULL;
+    bb->w = 0;
+    bb->h = 0;
+}
+
+static UiBackBuffer g_uiBtnBB = {0};
+static UiBackBuffer g_uiDashBB = {0};
+static UiBackBuffer g_uiGraphBB = {0};
 
 static COLORREF UiBlendColor(COLORREF fg, COLORREF bg, int alpha255)
 {
@@ -101,10 +180,10 @@ static const char *UiThemeName(int mode)
 {
     switch (mode)
     {
-    case UI_THEME_LIGHT:  return "Claro";
-    case UI_THEME_SYSTEM: return "Sistema";
+    case UI_THEME_LIGHT:  return UiTr("Claro", "Light", "Claro");
+    case UI_THEME_SYSTEM: return UiTr("Sistema", "System", "Sistema");
     case UI_THEME_OLED:   return "OLED";
-    default:              return "Escuro";
+    default:              return UiTr("Escuro", "Dark", "Oscuro");
     }
 }
 
@@ -137,6 +216,10 @@ static void UiDestroyResources(void)
     if (g_fontBody)       { DeleteObject(g_fontBody);       g_fontBody = NULL; }
     if (g_fontSmall)      { DeleteObject(g_fontSmall);      g_fontSmall = NULL; }
     if (g_fontMetric)     { DeleteObject(g_fontMetric);     g_fontMetric = NULL; }
+
+    UiBackBufferFree(&g_uiBtnBB);
+    UiBackBufferFree(&g_uiDashBB);
+    UiBackBufferFree(&g_uiGraphBB);
 }
 
 static void UiCreateFonts(void)
@@ -346,7 +429,7 @@ static void UiApplyWindowFrame(HWND hwnd)
         tried = 1;
         hDwm = LoadLibraryA("dwmapi.dll");
         if (hDwm)
-            pDwmSetAttr = (HRESULT (WINAPI *)(HWND, DWORD, LPCVOID, DWORD))
+            pDwmSetAttr = (HRESULT (WINAPI *)(HWND, DWORD, LPCVOID, DWORD))(void *)
                 GetProcAddress(hDwm, "DwmSetWindowAttribute");
     }
 
@@ -379,7 +462,7 @@ static void UiApplyControlTheme(HWND hwnd)
         tried = 1;
         hUx = LoadLibraryA("uxtheme.dll");
         if (hUx)
-            pSetTheme = (HRESULT (WINAPI *)(HWND, LPCWSTR, LPCWSTR))
+            pSetTheme = (HRESULT (WINAPI *)(HWND, LPCWSTR, LPCWSTR))(void *)
                 GetProcAddress(hUx, "SetWindowTheme");
     }
 
@@ -429,6 +512,8 @@ static LRESULT CALLBACK UiHoverBtnSubclass(HWND hwnd, UINT msg, WPARAM wParam,
     (void)dwRefData;
     switch (msg)
     {
+    case WM_ERASEBKGND:
+        return 1;
     case WM_MOUSEMOVE:
         if (!GetPropA(hwnd, "WmHover"))
         {
@@ -471,27 +556,39 @@ static int UiIsButtonHovered(HWND hwnd)
 static void UiDrawToolbarButton(const DRAWITEMSTRUCT *dis, int isAccent)
 {
     RECT rc;
+    int w, h;
     int hovered, pressed, disabled;
     COLORREF bg, border, fg;
     char texto[96];
     HFONT font, oldFont;
+    HDC mem;
+    RECT local;
 
     if (!dis || !dis->hwndItem)
         return;
 
     rc = dis->rcItem;
+    w = rc.right - rc.left;
+    h = rc.bottom - rc.top;
+    if (w <= 0 || h <= 0)
+        return;
+
+    mem = UiBackBufferBegin(&g_uiBtnBB, dis->hDC, w, h);
+    if (!mem)
+        mem = dis->hDC;
+    local = (mem == dis->hDC) ? rc : (RECT){0, 0, w, h};
+
     hovered = UiIsButtonHovered(dis->hwndItem);
     pressed = (dis->itemState & ODS_SELECTED) != 0;
     disabled = (dis->itemState & ODS_DISABLED) != 0;
 
-    /* Paint parent header/window background behind rounded corners */
     {
-        HBRUSH outer = (GetDlgCtrlID(dis->hwndItem) >= IDC_SETTINGS_HDR_ALERT &&
-                        GetDlgCtrlID(dis->hwndItem) <= IDC_SETTINGS_THEME_SYS)
+        UINT id = GetDlgCtrlID(dis->hwndItem);
+        HBRUSH outer = (id >= IDC_SETTINGS_HDR_ALERT && id <= IDC_SETTINGS_LANG_ES)
                            ? g_brWindow
                            : g_brHeader;
         if (outer)
-            FillRect(dis->hDC, &rc, outer);
+            FillRect(mem, &local, outer);
     }
 
     if (disabled)
@@ -513,58 +610,76 @@ static void UiDrawToolbarButton(const DRAWITEMSTRUCT *dis, int isAccent)
         fg = g_ui.textPrimary;
     }
 
-    UiDrawRoundedRect(dis->hDC, rc, 8, bg, border, 1);
+    UiDrawRoundedRect(mem, local, 8, bg, border, 1);
 
     GetWindowTextA(dis->hwndItem, texto, sizeof(texto));
-    SetBkMode(dis->hDC, TRANSPARENT);
-    SetTextColor(dis->hDC, fg);
+    SetBkMode(mem, TRANSPARENT);
+    SetTextColor(mem, fg);
     font = g_fontBody ? g_fontBody : (HFONT)GetStockObject(DEFAULT_GUI_FONT);
-    oldFont = (HFONT)SelectObject(dis->hDC, font);
-    DrawTextA(dis->hDC, texto, -1, &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    SelectObject(dis->hDC, oldFont);
+    oldFont = (HFONT)SelectObject(mem, font);
+    DrawTextA(mem, texto, -1, &local, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(mem, oldFont);
+
+    if (mem != dis->hDC)
+        BitBlt(dis->hDC, rc.left, rc.top, w, h, mem, 0, 0, SRCCOPY);
 }
 
 static void UiDrawSettingsSectionHeader(const DRAWITEMSTRUCT *dis, int isOpen)
 {
     RECT rc;
+    int w, h;
     int hovered, pressed;
     COLORREF bg, border;
     char texto[96];
     HFONT font, oldFont;
-    RECT tr, chev;
+    RECT local, tr, chev;
+    HDC mem;
 
     if (!dis || !dis->hwndItem)
         return;
 
     rc = dis->rcItem;
+    w = rc.right - rc.left;
+    h = rc.bottom - rc.top;
+    if (w <= 0 || h <= 0)
+        return;
+
+    mem = UiBackBufferBegin(&g_uiBtnBB, dis->hDC, w, h);
+    if (!mem)
+        mem = dis->hDC;
+    local = (mem == dis->hDC) ? rc : (RECT){0, 0, w, h};
+
     hovered = UiIsButtonHovered(dis->hwndItem);
     pressed = (dis->itemState & ODS_SELECTED) != 0;
 
     if (g_brWindow)
-        FillRect(dis->hDC, &rc, g_brWindow);
+        FillRect(mem, &local, g_brWindow);
 
     bg = pressed ? g_ui.bgBtnPress : (hovered ? g_ui.bgCardHover : g_ui.bgCard);
     border = hovered ? g_ui.borderHover : g_ui.border;
-    UiDrawRoundedRect(dis->hDC, rc, 8, bg, border, 1);
+    UiDrawRoundedRect(mem, local, 8, bg, border, 1);
 
     GetWindowTextA(dis->hwndItem, texto, sizeof(texto));
-    SetBkMode(dis->hDC, TRANSPARENT);
-    SetTextColor(dis->hDC, g_ui.textPrimary);
+    SetBkMode(mem, TRANSPARENT);
+    SetTextColor(mem, g_ui.textPrimary);
     font = g_fontSubheading ? g_fontSubheading : (HFONT)GetStockObject(DEFAULT_GUI_FONT);
-    oldFont = (HFONT)SelectObject(dis->hDC, font);
+    oldFont = (HFONT)SelectObject(mem, font);
 
-    tr = rc;
+    tr = local;
     tr.left += 14;
     tr.right -= 30;
-    DrawTextA(dis->hDC, texto, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    DrawTextA(mem, texto, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
-    chev = rc;
-    chev.left = rc.right - 28;
-    chev.right = rc.right - 10;
-    SetTextColor(dis->hDC, g_ui.textSecondary);
-    DrawTextA(dis->hDC, isOpen ? "v" : ">", -1, &chev, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    chev = local;
+    chev.left = local.right - 28;
+    chev.right = local.right - 10;
+    SetTextColor(mem, g_ui.textSecondary);
+    DrawTextA(mem, isOpen ? "v" : ">", -1, &chev, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
-    SelectObject(dis->hDC, oldFont);
+    SelectObject(mem, oldFont);
+
+    if (mem != dis->hDC)
+        BitBlt(dis->hDC, rc.left, rc.top, w, h, mem, 0, 0, SRCCOPY);
 }
 
 static void UiDrawStatusBadge(HDC hdc, RECT rc, int alertActive)
@@ -601,8 +716,10 @@ static void UiDrawStatusBadge(HDC hdc, RECT rc, int alertActive)
     SetBkMode(hdc, TRANSPARENT);
     SetTextColor(hdc, fg);
     oldFont = (HFONT)SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
-    DrawTextA(hdc, alertActive ? "ALERTA ATIVO" : "Sistema normal", -1, &tr,
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextA(hdc,
+              alertActive ? UiTr("ALERTA ATIVO", "ALERT ACTIVE", "ALERTA ACTIVA")
+                          : UiTr("Sistema normal", "System normal", "Sistema normal"),
+              -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, oldFont);
 }
 
@@ -611,7 +728,9 @@ static void UiUpdateThemeButtonLabel(void)
     if (hBtnTheme)
     {
         char txt[48];
-        snprintf(txt, sizeof(txt), "Tema: %s", UiThemeName(g_uiThemeMode));
+        snprintf(txt, sizeof(txt), "%s: %s",
+                 UiTr("Tema", "Theme", "Tema"),
+                 UiThemeName(g_uiThemeMode));
         SetWindowTextA(hBtnTheme, txt);
         InvalidateRect(hBtnTheme, NULL, FALSE);
     }

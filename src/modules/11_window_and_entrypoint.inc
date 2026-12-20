@@ -155,6 +155,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         CarregarConfigVisual();
         AplicarEstiloJanelaPrincipal();
         CarregarConfigTray();
+        TtsCarregarConfig();
+        AplicarIdiomaInterface();
         AtualizarTextoIntervalo();
 
         ZeroMemory(&nid, sizeof(nid));
@@ -182,6 +184,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         }
         /* Ctrl+Shift+M cria um marcador temporal na sessao. */
         RegisterHotKey(hwnd, HOTKEY_ID_MARKER, HOTKEY_MOD_MARKER, HOTKEY_VK_MARKER);
+        /* Ctrl+Shift+V ativa/desativa a sintese por voz. */
+        RegisterHotKey(hwnd, HOTKEY_ID_VOICE, HOTKEY_MOD_VOICE, HOTKEY_VK_VOICE);
 
         return 0;
     }
@@ -315,13 +319,15 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                 dis->CtlID == ID_CONFIG_OVERLAY ||
                 dis->CtlID == ID_CYCLE_INTERVAL ||
                 dis->CtlID == ID_CYCLE_THEME ||
+                dis->CtlID == ID_TOGGLE_VOICE ||
                 dis->CtlID == ID_EXPORT_GRAPH_PNG)
             {
-                int isAccent = (dis->CtlID == ID_TOGGLE_OVERLAY && overlayAtivo);
+                int isAccent = (dis->CtlID == ID_TOGGLE_OVERLAY && overlayAtivo) ||
+                               (dis->CtlID == ID_TOGGLE_VOICE && TtsEstaAtivo());
                 UiDrawToolbarButton(dis, isAccent);
                 return TRUE;
             }
-            if (dis->CtlID >= IDC_SETTINGS_HDR_ALERT && dis->CtlID <= IDC_SETTINGS_HDR_DADOS)
+            if (dis->CtlID >= IDC_SETTINGS_HDR_ALERT && dis->CtlID <= IDC_SETTINGS_HDR_VOZ)
             {
                 int sec = (int)dis->CtlID - IDC_SETTINGS_HDR_ALERT;
                 UiDrawSettingsSectionHeader(dis, (sec >= 0 && sec < SETTINGS_SECTIONS) ? g_settingsOpen[sec] : 1);
@@ -334,11 +340,19 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                 UiDrawToolbarButton(dis, (idx >= 0 && idx < 4 && g_uiThemeMode == modeMap[idx]));
                 return TRUE;
             }
+            if (dis->CtlID >= IDC_SETTINGS_LANG_PT && dis->CtlID <= IDC_SETTINGS_LANG_ES)
+            {
+                int idx = (int)dis->CtlID - IDC_SETTINGS_LANG_PT;
+                UiDrawToolbarButton(dis, (idx == g_uiLang));
+                return TRUE;
+            }
             if ((dis->CtlID >= IDC_SETTINGS_ALERT && dis->CtlID <= IDC_SETTINGS_ALERT_HISTORY) ||
+                (dis->CtlID >= IDC_SETTINGS_VOZ_TOGGLE && dis->CtlID <= IDC_SETTINGS_VOZ_CFG) ||
                 dis->CtlID == ID_SETTINGS_HELP)
             {
                 int isAccent = (dis->CtlID == IDC_SETTINGS_OV_TOGGLE && overlayAtivo) ||
-                               (dis->CtlID == IDC_SETTINGS_LOG && logAtivo);
+                               (dis->CtlID == IDC_SETTINGS_LOG && logAtivo) ||
+                               (dis->CtlID == IDC_SETTINGS_VOZ_TOGGLE && TtsEstaAtivo());
                 UiDrawToolbarButton(dis, isAccent);
                 return TRUE;
             }
@@ -504,6 +518,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
 
                 AppendMenuA(hMenu, MF_STRING | (overlayAtivo ? MF_CHECKED : MF_UNCHECKED),
                             ID_TOGGLE_OVERLAY, "Overlay [Ctrl+Shift+O]");
+                AppendMenuA(hMenu, MF_STRING | (TtsEstaAtivo() ? MF_CHECKED : MF_UNCHECKED),
+                            ID_TOGGLE_VOICE, "Sintese por voz [Ctrl+Shift+V]");
+                AppendMenuA(hMenu, MF_STRING, ID_VOICE_READ_NOW, "Ler resumo agora [Ctrl+R]");
                 AppendMenuA(hMenu, MF_STRING, ID_CONFIG_ESTILO_MAIN, "Estilo e cores... [Ctrl+E]");
                 AppendMenuA(hMenu, MF_STRING, ID_CONFIG_TRAY, "Configurar tray...");
                 AppendMenuA(hMenu, MF_STRING, ID_CONFIG_SETTINGS, "Definicoes... [Ctrl+D]");
@@ -593,7 +610,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             return 0;
         }
         if (LOWORD(wParam) >= IDC_SETTINGS_HDR_ALERT &&
-            LOWORD(wParam) <= IDC_SETTINGS_HDR_DADOS &&
+            LOWORD(wParam) <= IDC_SETTINGS_HDR_VOZ &&
             HIWORD(wParam) == BN_CLICKED)
         {
             int sec = (int)LOWORD(wParam) - IDC_SETTINGS_HDR_ALERT;
@@ -751,6 +768,36 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             MostrarDialogoConfigTray(hwnd);
             return 0;
         }
+        if (LOWORD(wParam) >= IDC_SETTINGS_LANG_PT &&
+            LOWORD(wParam) <= IDC_SETTINGS_LANG_ES)
+        {
+            int idx = (int)LOWORD(wParam) - IDC_SETTINGS_LANG_PT;
+            if (idx >= 0 && idx < UI_LANG_COUNT)
+            {
+                g_uiLang = idx;
+                GravarConfigVisual();
+                AplicarIdiomaInterface();
+            }
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_TOGGLE_VOICE || LOWORD(wParam) == IDC_SETTINGS_VOZ_TOGGLE)
+        {
+            TtsToggle();
+            AtualizarDefinicoesVisibilidade();
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_VOICE_READ_NOW || LOWORD(wParam) == IDC_SETTINGS_VOZ_READ)
+        {
+            TtsIniciar();
+            TtsLerResumoAgora();
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_CONFIG_VOICE || LOWORD(wParam) == IDC_SETTINGS_VOZ_CFG)
+        {
+            MostrarDialogoConfigVoz(hwnd);
+            AtualizarDefinicoesVisibilidade();
+            return 0;
+        }
         if (LOWORD(wParam) == ID_CYCLE_THEME)
         {
             int nextMode = (g_uiThemeMode + 1) % UI_THEME_COUNT;
@@ -824,6 +871,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             SessaoAdicionarMarcador("Marcador manual");
             EnviarBalloon("WinMon", "Marcador de sessao registado (Ctrl+Shift+M).");
         }
+        else if ((int)wParam == HOTKEY_ID_VOICE)
+        {
+            TtsToggle();
+            AtualizarDefinicoesVisibilidade();
+        }
         return 0;
 
     case WM_TIMER:
@@ -835,6 +887,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         UnregisterHotKey(hwnd, HOTKEY_ID_OVERLAY);
         UnregisterHotKey(hwnd, HOTKEY_ID_COMPACT);
         UnregisterHotKey(hwnd, HOTKEY_ID_MARKER);
+        UnregisterHotKey(hwnd, HOTKEY_ID_VOICE);
+        TtsTerminar();
         KillTimer(hwnd, TIMER_ID);
         /* Nao destruir a lock nem finalizar Winsock enquanto um DNS inverso
            assíncrono ainda estiver em curso. */
@@ -916,6 +970,8 @@ static void AplicarVisibilidadeModoNormal(void)
         ShowWindow(hBtnInterval, SW_SHOW);
     if (hBtnTheme)
         ShowWindow(hBtnTheme, SW_SHOW);
+    if (hBtnVoice)
+        ShowWindow(hBtnVoice, SW_SHOW);
     if (hBtnEstiloMain)
         ShowWindow(hBtnEstiloMain, SW_SHOW);
     if (hBtnGraphPNG)
@@ -1001,6 +1057,8 @@ static void ToggleCompactMode(void)
             ShowWindow(hBtnInterval, SW_HIDE);
         if (hBtnTheme)
             ShowWindow(hBtnTheme, SW_HIDE);
+        if (hBtnVoice)
+            ShowWindow(hBtnVoice, SW_HIDE);
         if (hBtnEstiloMain)
             ShowWindow(hBtnEstiloMain, SW_HIDE);
         if (hBtnGraphPNG)
@@ -1008,6 +1066,9 @@ static void ToggleCompactMode(void)
         for (int i = 0; i < 4; i++)
             if (hSettingsThemeBtns[i])
                 ShowWindow(hSettingsThemeBtns[i], SW_HIDE);
+        for (int i = 0; i < 3; i++)
+            if (hSettingsLangBtns[i])
+                ShowWindow(hSettingsLangBtns[i], SW_HIDE);
         for (int i = 0; i < NUM_ABAS; i++)
             if (hNav[i])
                 ShowWindow(hNav[i], SW_HIDE);
@@ -1331,7 +1392,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         {FVIRTKEY | FCONTROL, 'E', ID_CONFIG_ESTILO_MAIN},
         {FVIRTKEY | FCONTROL, 'O', ID_TOGGLE_OVERLAY},
         {FVIRTKEY | FCONTROL, 'D', ID_CONFIG_SETTINGS},
-        {FVIRTKEY | FCONTROL, 'K', ID_TOGGLE_COMPACT}};
+        {FVIRTKEY | FCONTROL, 'K', ID_TOGGLE_COMPACT},
+        {FVIRTKEY | FCONTROL, 'R', ID_VOICE_READ_NOW}};
     HACCEL hAccel;
     MSG msg;
 
@@ -1432,7 +1494,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         0, CLASS_NAME,
         "Monitor de Hardware & Sistema (Win32) v6",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU |
-            WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME,
+            WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT,
         1180, 780,
         NULL, NULL, hInstance, NULL);
@@ -1440,7 +1502,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     if (!hwnd)
         return 0;
 
-    hAccel = CreateAcceleratorTableA(accels, 7);
+    hAccel = CreateAcceleratorTableA(accels, 8);
 
     ShowWindow(hwnd, nCmdShow);
     UpdateWindow(hwnd);

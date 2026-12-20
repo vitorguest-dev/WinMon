@@ -1242,7 +1242,8 @@ static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg,
                                       WPARAM wParam, LPARAM lParam);
 static void DesenharBotaoNavegacao(const DRAWITEMSTRUCT *dis)
 {
-    RECT rc;
+    RECT rc, local;
+    int w, h;
     COLORREF bgColor;
     COLORREF textColor;
     HFONT font;
@@ -1251,17 +1252,28 @@ static void DesenharBotaoNavegacao(const DRAWITEMSTRUCT *dis)
     int ativo;
     int pressed;
     int hovered;
+    HDC mem;
 
     if (!dis || !dis->hwndItem)
         return;
 
     rc = dis->rcItem;
+    w = rc.right - rc.left;
+    h = rc.bottom - rc.top;
+    if (w <= 0 || h <= 0)
+        return;
+
+    mem = UiBackBufferBegin(&g_uiBtnBB, dis->hDC, w, h);
+    if (!mem)
+        mem = dis->hDC;
+    local = (mem == dis->hDC) ? rc : (RECT){0, 0, w, h};
+
     ativo = GetDlgCtrlID(dis->hwndItem) == TAB_RESUMO + abaAtual;
     pressed = (dis->itemState & ODS_SELECTED) != 0;
     hovered = UiIsButtonHovered(dis->hwndItem);
 
     if (g_brSidebar)
-        FillRect(dis->hDC, &rc, g_brSidebar);
+        FillRect(mem, &local, g_brSidebar);
 
     if (ativo)
     {
@@ -1281,34 +1293,37 @@ static void DesenharBotaoNavegacao(const DRAWITEMSTRUCT *dis)
 
     if (ativo || hovered || pressed)
     {
-        RECT pill = {rc.left + 2, rc.top + 1, rc.right - 2, rc.bottom - 1};
-        UiDrawRoundedRect(dis->hDC, pill, 8, bgColor, bgColor, 0);
+        RECT pill = {local.left + 2, local.top + 1, local.right - 2, local.bottom - 1};
+        UiDrawRoundedRect(mem, pill, 8, bgColor, bgColor, 0);
     }
 
     if (ativo)
     {
-        RECT accent = {rc.left + 5, rc.top + 7, rc.left + 8, rc.bottom - 7};
-        UiDrawRoundedRect(dis->hDC, accent, 3, g_ui.accent, g_ui.accent, 0);
+        RECT accent = {local.left + 5, local.top + 7, local.left + 8, local.bottom - 7};
+        UiDrawRoundedRect(mem, accent, 3, g_ui.accent, g_ui.accent, 0);
     }
 
     GetWindowTextA(dis->hwndItem, texto, sizeof(texto));
-    SetBkMode(dis->hDC, TRANSPARENT);
-    SetTextColor(dis->hDC, textColor);
+    SetBkMode(mem, TRANSPARENT);
+    SetTextColor(mem, textColor);
     font = ativo ? (g_fontSubheading ? g_fontSubheading : hFontUI)
                  : (g_fontBody ? g_fontBody : hFontUI);
     if (!font)
         font = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
-    oldFont = (HFONT)SelectObject(dis->hDC, font);
+    oldFont = (HFONT)SelectObject(mem, font);
 
     {
-        RECT tr = rc;
+        RECT tr = local;
         tr.left += 18;
         tr.right -= 10;
-        DrawTextA(dis->hDC, texto, -1, &tr,
+        DrawTextA(mem, texto, -1, &tr,
                   DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     }
 
-    SelectObject(dis->hDC, oldFont);
+    SelectObject(mem, oldFont);
+
+    if (mem != dis->hDC)
+        BitBlt(dis->hDC, rc.left, rc.top, w, h, mem, 0, 0, SRCCOPY);
 }
 
 static void ObterFaixaGrafico(GraphType type, int *start, int *count);

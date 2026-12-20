@@ -91,6 +91,7 @@ static void AplicarEstiloJanelaPrincipal(void)
     if (hBtnCfgOverlay) InvalidateRect(hBtnCfgOverlay, NULL, FALSE);
     if (hBtnInterval)   InvalidateRect(hBtnInterval, NULL, FALSE);
     if (hBtnTheme)      InvalidateRect(hBtnTheme, NULL, FALSE);
+    if (hBtnVoice)      InvalidateRect(hBtnVoice, NULL, FALSE);
     if (hBtnGraphPNG)   InvalidateRect(hBtnGraphPNG, NULL, FALSE);
 
     if (hGraphCPU)       InvalidateRect(hGraphCPU, NULL, FALSE);
@@ -104,6 +105,48 @@ static void AplicarEstiloJanelaPrincipal(void)
     if (hCompact)        InvalidateRect(hCompact, NULL, FALSE);
     if (hMainWindow)     RedrawWindow(hMainWindow, NULL, NULL,
                                       RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+}
+
+static void AplicarIdiomaInterface(void)
+{
+    int i;
+
+    for (i = 0; i < NUM_ABAS; i++)
+    {
+        if (hNav[i])
+        {
+            SetWindowTextA(hNav[i], UiNomeAbaLocalizado(i));
+            InvalidateRect(hNav[i], NULL, FALSE);
+        }
+    }
+
+    if (hAppSubtitle)
+        SetWindowTextA(hAppSubtitle, UiTr("Monitor de Hardware", "Hardware Monitor", "Monitor de Hardware"));
+    if (hBtnOverlay)
+        SetWindowTextA(hBtnOverlay, UiTr("Overlay [Ctrl+Shift+O]", "Overlay [Ctrl+Shift+O]", "Overlay [Ctrl+Shift+O]"));
+    if (hBtnCfgOverlay)
+        SetWindowTextA(hBtnCfgOverlay, UiTr("Config", "Setup", "Ajustes"));
+    if (hBtnGraphPNG)
+        SetWindowTextA(hBtnGraphPNG, UiTr("Exportar PNG", "Export PNG", "Exportar PNG"));
+    if (hSettingsTitle)
+        SetWindowTextA(hSettingsTitle, UiTr("Definicoes do WinMon", "WinMon Settings", "Ajustes de WinMon"));
+
+    UiUpdateThemeButtonLabel();
+    TtsAtualizarBotaoUI();
+    AtualizarTextoIntervalo();
+    AtualizarDefinicoesVisibilidade();
+    AtualizarTituloJanela();
+
+    if (hDashboard) InvalidateRect(hDashboard, NULL, FALSE);
+    if (hGraphCPU)  InvalidateRect(hGraphCPU, NULL, FALSE);
+    if (hGraphRAM)  InvalidateRect(hGraphRAM, NULL, FALSE);
+    if (hGraphTemp) InvalidateRect(hGraphTemp, NULL, FALSE);
+    if (hGraphDisk) InvalidateRect(hGraphDisk, NULL, FALSE);
+    if (hGraphNet)  InvalidateRect(hGraphNet, NULL, FALSE);
+    if (hGraphGPU)  InvalidateRect(hGraphGPU, NULL, FALSE);
+    if (hCompact)   InvalidateRect(hCompact, NULL, FALSE);
+    if (hMainWindow)
+        RedrawWindow(hMainWindow, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
 
 void AtualizarTituloJanela()
@@ -385,6 +428,7 @@ static void MostrarAba(int indice)
     HWND graficos[] = {
         hGraphCPU, hGraphRAM, hGraphTemp, hGraphDisk, hGraphNet, hGraphGPU};
 
+    int mudou = (abaAtual != indice);
     abaAtual = indice;
 
     for (i = 0; i < NUM_ABAS; i++)
@@ -457,6 +501,8 @@ static void MostrarAba(int indice)
 
     if (indice == 8)
         AtualizarLigacoes(); /* dados frescos ao abrir a aba */
+    if (mudou)
+        TtsAnunciarAba(indice);
 }
 
 
@@ -499,6 +545,12 @@ static void RedimensionarConteudo(HWND hwnd)
     {
         rx -= 104;
         MoveWindow(hBtnTheme, rx, btnY, 104, 28, TRUE);
+        rx -= 8;
+    }
+    if (hBtnVoice)
+    {
+        rx -= 80;
+        MoveWindow(hBtnVoice, rx, btnY, 80, 28, TRUE);
         rx -= 8;
     }
     if (hBtnGraphPNG)

@@ -1640,6 +1640,12 @@ void AtualizarMonitor()
                        alertaGlobalAtivo ? "[!] Alerta ativo" : "[OK] Sistema normal");
     AtualizarTooltipTray();
     VerificarAlertasBalloon();
+    TtsTickMonitor();
+    if (alertaGlobalAtivo != alertaGlobalAnterior && hMainWindow)
+    {
+        RECT badge = {NAV_LARGURA + 12, 0, NAV_LARGURA + 170, HEADER_ALTURA};
+        InvalidateRect(hMainWindow, &badge, TRUE);
+    }
     if (alertaGlobalAtivo && !alertaGlobalAnterior)
         AtivarAlertaOverlay();
     alertaGlobalAnterior = alertaGlobalAtivo;

@@ -465,6 +465,7 @@ static void DrawGraphLegend(HDC hdc, RECT *rc, const char *title,
 static HFONT g_hValueFont = NULL;
 static char g_cardSubTxt[64]; /* sub-valor opcional (canto superior direito do cartao) */
 static int g_dashHoverCard = -1;
+static int g_dashTracking = 0;
 
 static void DrawCardSparkline(HDC hdc, RECT sr, const double *data, double maxScale, COLORREF color, COLORREF cardBg)
 {
@@ -622,8 +623,10 @@ static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
             g_dashHoverCard = hit;
             InvalidateRect(hwnd, NULL, FALSE);
         }
+        if (!g_dashTracking)
         {
             TRACKMOUSEEVENT tme;
+            g_dashTracking = 1;
             tme.cbSize = sizeof(tme);
             tme.dwFlags = TME_LEAVE;
             tme.hwndTrack = hwnd;
@@ -633,6 +636,7 @@ static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         return 0;
     }
     case WM_MOUSELEAVE:
+        g_dashTracking = 0;
         if (g_dashHoverCard != -1)
         {
             g_dashHoverCard = -1;
@@ -661,23 +665,19 @@ static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(hwnd, &ps);
         RECT client;
-        HDC mem = CreateCompatibleDC(dc);
-        HBITMAP bmp, old;
+        HDC mem;
         HBRUSH bg;
         HFONT oldFont;
         int gap = 12, cw, i;
         char value[64];
 
         GetClientRect(hwnd, &client);
-        bmp = CreateCompatibleBitmap(dc, client.right, client.bottom);
-        if (!mem || !bmp)
+        mem = UiBackBufferBegin(&g_uiDashBB, dc, client.right, client.bottom);
+        if (!mem)
         {
-            if (mem) DeleteDC(mem);
-            if (bmp) DeleteObject(bmp);
             EndPaint(hwnd, &ps);
             return 0;
         }
-        old = (HBITMAP)SelectObject(mem, bmp);
 
         bg = CreateSolidBrush(g_ui.bgWindow);
         FillRect(mem, &client, bg);
@@ -688,7 +688,9 @@ static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         SetTextColor(mem, g_ui.textPrimary);
         {
             RECT t = {16, 12, client.right - 16, 38};
-            DrawTextA(mem, "Visao geral do sistema", -1, &t, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            DrawTextA(mem,
+                      UiTr("Visao geral do sistema", "System Overview", "Resumen del sistema"),
+                      -1, &t, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
         }
 
         cw = (client.right - 32 - gap * 2) / 3;
@@ -716,19 +718,19 @@ static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
                 break;
             case 1:
                 snprintf(value, sizeof(value), "%.0f%%", ultimoRamPercent);
-                DrawDashboardCardLively(mem, card, "Memoria RAM", value,
+                DrawDashboardCardLively(mem, card, UiTr("Memoria RAM", "Memory RAM", "Memoria RAM"), value,
                                         g_mainConfig.corGraficoRam, historico.ram,
                                         limiteRamPercent, 100.0, hov);
                 break;
             case 2:
                 snprintf(value, sizeof(value), "%.1f MB/s", (ultimoDiskRead + ultimoDiskWrite) / 1048576.0);
-                DrawDashboardCardLively(mem, card, "Disco I/O", value,
+                DrawDashboardCardLively(mem, card, UiTr("Disco I/O", "Disk I/O", "Disco E/S"), value,
                                         g_mainConfig.corGraficoDiscoRead, historico.diskRead,
                                         500.0 * 1048576.0, 0.0, hov);
                 break;
             case 3:
                 snprintf(value, sizeof(value), "%.1f MB/s", (ultimoNetDown + ultimoNetUp) / 1048576.0);
-                DrawDashboardCardLively(mem, card, "Rede", value,
+                DrawDashboardCardLively(mem, card, UiTr("Rede", "Network", "Red"), value,
                                         g_mainConfig.corGraficoNetDown, historico.netDown,
                                         100.0 * 1048576.0, 0.0, hov);
                 break;
@@ -746,7 +748,7 @@ static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
                 break;
             default:
                 snprintf(value, sizeof(value), "%.1f C", ObterTemperaturaMaxima());
-                DrawDashboardCardLively(mem, card, "Temperatura", value,
+                DrawDashboardCardLively(mem, card, UiTr("Temperatura", "Temperature", "Temperatura"), value,
                                         RGB(245, 158, 11), historico.temp,
                                         85.0, 100.0, hov);
                 break;
@@ -757,7 +759,9 @@ static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
             RECT st = {16, 224, client.right - 16, 256};
             char txt[256];
             snprintf(txt, sizeof(txt),
-                     "Processo lider: %.1f%% CPU   |   Amostras: %d   |   Clique num cartao para abrir o grafico detalhado",
+                     UiTr("Processo lider: %.1f%% CPU   |   Amostras: %d   |   Clique num cartao para abrir o grafico detalhado",
+                          "Top process: %.1f%% CPU   |   Samples: %d   |   Click a card to open the detailed chart",
+                          "Proceso lider: %.1f%% CPU   |   Muestras: %d   |   Haz clic en una tarjeta para abrir el grafico"),
                      processoCpuAtual, historico.count);
             SelectObject(mem, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
             SetTextColor(mem, alertaGlobalAtivo ? g_ui.alertText : g_ui.textMuted);
@@ -766,9 +770,6 @@ static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
 
         SelectObject(mem, oldFont);
         BitBlt(dc, 0, 0, client.right, client.bottom, mem, 0, 0, SRCCOPY);
-        SelectObject(mem, old);
-        DeleteObject(bmp);
-        DeleteDC(mem);
         EndPaint(hwnd, &ps);
         return 0;
     }
@@ -1544,7 +1545,19 @@ LRESULT CALLBACK GraphProc(HWND hwnd, UINT msg,
     {
         PAINTSTRUCT ps;
         HDC hdc = BeginPaint(hwnd, &ps);
-        PaintGraph(hwnd, hdc, type);
+        RECT rc;
+        HDC mem;
+        GetClientRect(hwnd, &rc);
+        mem = UiBackBufferBegin(&g_uiGraphBB, hdc, rc.right, rc.bottom);
+        if (mem)
+        {
+            PaintGraph(hwnd, mem, type);
+            BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+        }
+        else
+        {
+            PaintGraph(hwnd, hdc, type);
+        }
         EndPaint(hwnd, &ps);
         return 0;
     }
@@ -1608,17 +1621,29 @@ LRESULT CALLBACK GraphProc(HWND hwnd, UINT msg,
             }
             else if (historico.count > 0)
             {
-                view->hoverX = GET_X_LPARAM(lParam);
-                view->isHovering = 1;
+                static ULONGLONG lastHoverTick = 0;
+                int newX = GET_X_LPARAM(lParam);
+                int wasHovering = view->isHovering;
+                ULONGLONG now = GetTickCount64();
 
-                TRACKMOUSEEVENT tme;
-                tme.cbSize = sizeof(TRACKMOUSEEVENT);
-                tme.dwFlags = TME_LEAVE;
-                tme.hwndTrack = hwnd;
-                tme.dwHoverTime = 0;
-                TrackMouseEvent(&tme);
+                if (!wasHovering)
+                {
+                    TRACKMOUSEEVENT tme;
+                    view->isHovering = 1;
+                    tme.cbSize = sizeof(TRACKMOUSEEVENT);
+                    tme.dwFlags = TME_LEAVE;
+                    tme.hwndTrack = hwnd;
+                    tme.dwHoverTime = 0;
+                    TrackMouseEvent(&tme);
+                }
 
-                InvalidateRect(hwnd, NULL, FALSE);
+                if (!wasHovering ||
+                    (abs(newX - view->hoverX) >= 2 && (now - lastHoverTick) >= 16))
+                {
+                    view->hoverX = newX;
+                    lastHoverTick = now;
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
             }
         }
         return 0;

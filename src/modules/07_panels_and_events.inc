@@ -425,6 +425,7 @@ static void RedimensionarPainelProcessos(HWND hwndPai)
 }
 
 static HWND hSettingsThemeBtns[4] = {NULL, NULL, NULL, NULL};
+static HWND hSettingsLangBtns[3] = {NULL, NULL, NULL};
 
 static int SettingsSectionActionCount(int sec)
 {
@@ -434,7 +435,8 @@ static int SettingsSectionActionCount(int sec)
     case 1: return 1;
     case 2: return 3;
     case 3: return 1;
-    default: return 4;
+    case 4: return 4;
+    default: return 3;
     }
 }
 
@@ -452,11 +454,12 @@ static void AtualizarDefinicoesVisibilidade(void)
             const char *nome;
             switch (i)
             {
-            case 0: nome = "Alertas e limites"; break;
-            case 1: nome = "Aparencia e tema"; break;
-            case 2: nome = "Overlay e modo compacto"; break;
-            case 3: nome = "Bandeja do sistema (Tray)"; break;
-            default: nome = "Atualizacao e dados"; break;
+            case 0: nome = UiTr("Alertas e limites", "Alerts & thresholds", "Alertas y limites"); break;
+            case 1: nome = UiTr("Aparencia, tema e idioma", "Appearance, theme & language", "Apariencia, tema e idioma"); break;
+            case 2: nome = UiTr("Overlay e modo compacto", "Overlay & compact mode", "Overlay y modo compacto"); break;
+            case 3: nome = UiTr("Bandeja do sistema (Tray)", "System tray", "Bandeja del sistema"); break;
+            case 4: nome = UiTr("Atualizacao e dados", "Refresh & data", "Actualizacion y datos"); break;
+            default: nome = UiTr("Sintese por voz (TTS)", "Voice synthesis (TTS)", "Sintesis por voz (TTS)"); break;
             }
             SetWindowTextA(hSettingsHeaders[i], nome);
             ShowWindow(hSettingsHeaders[i], abaAtual == 9 ? SW_SHOW : SW_HIDE);
@@ -480,21 +483,42 @@ static void AtualizarDefinicoesVisibilidade(void)
     {
         if (hSettingsThemeBtns[i])
         {
+            const char *tNames[4] = {
+                UiTr("Tema: Escuro", "Theme: Dark", "Tema: Oscuro"),
+                UiTr("Tema: Claro", "Theme: Light", "Tema: Claro"),
+                "Tema: OLED",
+                UiTr("Tema: Sistema", "Theme: System", "Tema: Sistema")};
+            SetWindowTextA(hSettingsThemeBtns[i], tNames[i]);
             ShowWindow(hSettingsThemeBtns[i],
                        (abaAtual == 9 && g_settingsOpen[1]) ? SW_SHOW : SW_HIDE);
             InvalidateRect(hSettingsThemeBtns[i], NULL, FALSE);
         }
     }
 
-    if (hSettingsActions[2][1])
-        SetWindowTextA(hSettingsActions[2][1],
-                       overlayAtivo ? "Desativar overlay" : "Ativar overlay");
-    if (hSettingsActions[2][2])
-        SetWindowTextA(hSettingsActions[2][2],
-                       g_compactMode ? "Sair do modo compacto" : "Modo compacto");
-    if (hSettingsActions[4][1])
-        SetWindowTextA(hSettingsActions[4][1],
-                       logAtivo ? "Parar log CSV" : "Iniciar log CSV");
+    for (i = 0; i < 3; i++)
+    {
+        if (hSettingsLangBtns[i])
+        {
+            ShowWindow(hSettingsLangBtns[i],
+                       (abaAtual == 9 && g_settingsOpen[1]) ? SW_SHOW : SW_HIDE);
+            InvalidateRect(hSettingsLangBtns[i], NULL, FALSE);
+        }
+    }
+
+    if (hSettingsActions[0][0]) SetWindowTextA(hSettingsActions[0][0], UiTr("Configurar limites de alerta", "Configure alert thresholds", "Configurar limites de alerta"));
+    if (hSettingsActions[0][1]) SetWindowTextA(hSettingsActions[0][1], UiTr("Historico de alertas", "Alert history", "Historial de alertas"));
+    if (hSettingsActions[1][0]) SetWindowTextA(hSettingsActions[1][0], UiTr("Cores e fontes personalizadas...", "Custom colors & fonts...", "Colores y fuentes personalizadas..."));
+    if (hSettingsActions[2][0]) SetWindowTextA(hSettingsActions[2][0], UiTr("Configurar overlay", "Configure overlay", "Configurar overlay"));
+    if (hSettingsActions[2][1]) SetWindowTextA(hSettingsActions[2][1], overlayAtivo ? UiTr("Desativar overlay", "Disable overlay", "Desactivar overlay") : UiTr("Ativar overlay", "Enable overlay", "Activar overlay"));
+    if (hSettingsActions[2][2]) SetWindowTextA(hSettingsActions[2][2], g_compactMode ? UiTr("Sair do modo compacto", "Exit compact mode", "Salir del modo compacto") : UiTr("Modo compacto", "Compact mode", "Modo compacto"));
+    if (hSettingsActions[3][0]) SetWindowTextA(hSettingsActions[3][0], UiTr("Personalizar icone da bandeja", "Customize tray icon", "Personalizar icono de bandeja"));
+    if (hSettingsActions[4][0]) SetWindowTextA(hSettingsActions[4][0], UiTr("Mudar intervalo", "Change interval", "Cambiar intervalo"));
+    if (hSettingsActions[4][1]) SetWindowTextA(hSettingsActions[4][1], logAtivo ? UiTr("Parar log CSV", "Stop CSV log", "Detener registro CSV") : UiTr("Iniciar log CSV", "Start CSV log", "Iniciar registro CSV"));
+    if (hSettingsActions[4][2]) SetWindowTextA(hSettingsActions[4][2], UiTr("Exportar snapshot", "Export snapshot", "Exportar captura"));
+    if (hSettingsActions[4][3]) SetWindowTextA(hSettingsActions[4][3], UiTr("Atalhos e ajuda", "Shortcuts & help", "Atajos y ayuda"));
+    if (hSettingsActions[5][0]) SetWindowTextA(hSettingsActions[5][0], TtsEstaAtivo() ? UiTr("Desativar sintese por voz", "Disable voice synthesis", "Desactivar sintesis por voz") : UiTr("Ativar sintese por voz", "Enable voice synthesis", "Activar sintesis por voz"));
+    if (hSettingsActions[5][1]) SetWindowTextA(hSettingsActions[5][1], UiTr("Ler resumo agora [Ctrl+R]", "Read summary now [Ctrl+R]", "Leer resumen ahora [Ctrl+R]"));
+    if (hSettingsActions[5][2]) SetWindowTextA(hSettingsActions[5][2], UiTr("Configurar voz e idioma...", "Voice & language setup...", "Configurar voz e idioma..."));
 }
 
 static void RedimensionarDefinicoes(const RECT *content)
@@ -532,7 +556,15 @@ static void RedimensionarDefinicoes(const RECT *content)
                     if (hSettingsThemeBtns[j])
                         MoveWindow(hSettingsThemeBtns[j], x + 16 + j * (tw + 8), y, tw, 28, TRUE);
                 }
-                y += 36;
+                y += 34;
+
+                /* Quick language selector pills row */
+                for (j = 0; j < 3; j++)
+                {
+                    if (hSettingsLangBtns[j])
+                        MoveWindow(hSettingsLangBtns[j], x + 16 + j * 124, y, 116, 28, TRUE);
+                }
+                y += 34;
             }
 
             {
@@ -563,22 +595,24 @@ static void CriarPainelDefinicoes(HWND hwndPai)
     HINSTANCE hInst = GetModuleHandle(NULL);
     const char *headers[SETTINGS_SECTIONS] = {
         "Alertas e limites", "Aparencia e tema", "Overlay e modo compacto",
-        "Bandeja do sistema (Tray)", "Atualizacao e dados"};
+        "Bandeja do sistema (Tray)", "Atualizacao e dados", "Sintese por voz (TTS)"};
     const char *actions[SETTINGS_SECTIONS][4] = {
         {"Configurar limites de alerta", "Historico de alertas", NULL, NULL},
         {"Cores e fontes personalizadas...", NULL, NULL, NULL},
         {"Configurar overlay", "Ativar overlay", "Modo compacto", NULL},
         {"Personalizar icone da bandeja", NULL, NULL, NULL},
-        {"Mudar intervalo", "Iniciar/parar log CSV", "Exportar snapshot", "Atalhos e ajuda"}};
+        {"Mudar intervalo", "Iniciar/parar log CSV", "Exportar snapshot", "Atalhos e ajuda"},
+        {"Ativar sintese por voz", "Ler resumo agora [Ctrl+R]", "Configurar voz...", NULL}};
     const int headerIds[SETTINGS_SECTIONS] = {
         IDC_SETTINGS_HDR_ALERT, IDC_SETTINGS_HDR_APAR, IDC_SETTINGS_HDR_OVER,
-        IDC_SETTINGS_HDR_TRAY, IDC_SETTINGS_HDR_DADOS};
+        IDC_SETTINGS_HDR_TRAY, IDC_SETTINGS_HDR_DADOS, IDC_SETTINGS_HDR_VOZ};
     const int actionIds[SETTINGS_SECTIONS][4] = {
         {IDC_SETTINGS_ALERT, IDC_SETTINGS_ALERT_HISTORY, 0, 0},
         {IDC_SETTINGS_APAR, 0, 0, 0},
         {IDC_SETTINGS_OV_CFG, IDC_SETTINGS_OV_TOGGLE, IDC_SETTINGS_COMPACT, 0},
         {IDC_SETTINGS_TRAY, 0, 0, 0},
-        {IDC_SETTINGS_INTERVAL, IDC_SETTINGS_LOG, IDC_SETTINGS_SNAPSHOT, ID_SETTINGS_HELP}};
+        {IDC_SETTINGS_INTERVAL, IDC_SETTINGS_LOG, IDC_SETTINGS_SNAPSHOT, ID_SETTINGS_HELP},
+        {IDC_SETTINGS_VOZ_TOGGLE, IDC_SETTINGS_VOZ_READ, IDC_SETTINGS_VOZ_CFG, 0}};
     const char *themeNames[4] = {"Tema: Escuro", "Tema: Claro", "Tema: OLED", "Tema: Sistema"};
     const int themeIds[4] = {
         IDC_SETTINGS_THEME_DARK, IDC_SETTINGS_THEME_LIGHT,
@@ -601,6 +635,20 @@ static void CriarPainelDefinicoes(HWND hwndPai)
             0, 0, 120, 28, hwndPai,
             (HMENU)(UINT_PTR)themeIds[i], hInst, NULL);
         UiEnableHoverButton(hSettingsThemeBtns[i]);
+    }
+
+    {
+        const char *langNames[3] = {"Portugues (PT)", "English (EN)", "Espanol (ES)"};
+        const int langIds[3] = {IDC_SETTINGS_LANG_PT, IDC_SETTINGS_LANG_EN, IDC_SETTINGS_LANG_ES};
+        for (i = 0; i < 3; i++)
+        {
+            hSettingsLangBtns[i] = CreateWindowExA(
+                0, "BUTTON", langNames[i],
+                WS_CHILD | BS_PUSHBUTTON | BS_OWNERDRAW,
+                0, 0, 116, 28, hwndPai,
+                (HMENU)(UINT_PTR)langIds[i], hInst, NULL);
+            UiEnableHoverButton(hSettingsLangBtns[i]);
+        }
     }
 
     for (i = 0; i < SETTINGS_SECTIONS; i++)
@@ -755,6 +803,13 @@ static void CriarAbas(HWND hwnd)
         hwnd, (HMENU)(UINT_PTR)ID_CYCLE_THEME,
         GetModuleHandle(NULL), NULL);
 
+    hBtnVoice = CreateWindowExA(
+        0, "BUTTON", "Voz: OFF",
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+        0, 0, 80, 28,
+        hwnd, (HMENU)(UINT_PTR)ID_TOGGLE_VOICE,
+        GetModuleHandle(NULL), NULL);
+
     hBtnGraphPNG = CreateWindowExA(
         0, "BUTTON", "Exportar PNG",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
@@ -772,6 +827,7 @@ static void CriarAbas(HWND hwnd)
     UiEnableHoverButton(hBtnOverlay);
     UiEnableHoverButton(hBtnInterval);
     UiEnableHoverButton(hBtnTheme);
+    UiEnableHoverButton(hBtnVoice);
     UiEnableHoverButton(hBtnGraphPNG);
     UiEnableHoverButton(hBtnCfgOverlay);
 

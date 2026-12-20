@@ -108,7 +108,7 @@ static void SessaoExportarRelatorio(void)
     snprintf(msg,sizeof(msg),"Relatorio HTML exportado para:\n%s",caminho); MessageBoxA(hMainWindow,msg,"WinMon",MB_OK|MB_ICONINFORMATION);
 }
 
-static void SessaoResetar(void){SessaoIniciar();AtualizarDefinicoesVisibilidade();InvalidateRect(hDashboard,NULL,FALSE);}static void MostrarAjudaAtalhos(HWND hwndPai){MessageBoxA(hwndPai,"Ctrl+S  Exportar snapshot\nCtrl+L  Ligar/desligar log CSV\nCtrl+A  Alertas\nCtrl+E  Aparencia\nCtrl+O  Overlay\nCtrl+D  Definicoes\nCtrl+Shift+O  Overlay rapido\nCtrl+Shift+C  Modo compacto\n\nDashboard: clique num cartao para abrir o grafico.\nProcessos: duplo clique abre o historico do processo.\nLigacoes: clique direito numa linha para filtrar, copiar o endereco ou terminar o processo.","Atalhos e ajuda do WinMon",MB_OK|MB_ICONINFORMATION);}
+static void SessaoResetar(void){SessaoIniciar();AtualizarDefinicoesVisibilidade();InvalidateRect(hDashboard,NULL,FALSE);}static void MostrarAjudaAtalhos(HWND hwndPai){MessageBoxA(hwndPai,"Ctrl+S  Exportar snapshot\nCtrl+L  Ligar/desligar log CSV\nCtrl+A  Alertas\nCtrl+E  Aparencia\nCtrl+O  Overlay\nCtrl+D  Definicoes\nCtrl+R  Ler resumo por voz agora\nCtrl+Shift+O  Overlay rapido\nCtrl+Shift+C  Modo compacto\nCtrl+Shift+V  Ativar/desativar sintese por voz\n\nDashboard: clique num cartao para abrir o grafico.\nProcessos: duplo clique abre o historico do processo.\nLigacoes: clique direito numa linha para filtrar, copiar o endereco ou terminar o processo.","Atalhos e ajuda do WinMon",MB_OK|MB_ICONINFORMATION);}
 
 /* ------------------------------------------------------------------------- */
 /* Logging CSV Contínuo                                                      */
@@ -222,17 +222,22 @@ static void EscreverLinhaLog(void)
 
 static void AtualizarTextoIntervalo(void)
 {
-    char texto[32];
+    char texto[40];
 
     if (!hBtnInterval)
         return;
 
     if (intervaloAtualizacaoMs < 1000)
-        snprintf(texto, sizeof(texto), "Atualizacao: %u ms", intervaloAtualizacaoMs);
+        snprintf(texto, sizeof(texto), "%s: %u ms",
+                 UiTr("Atualizacao", "Refresh", "Refresco"),
+                 intervaloAtualizacaoMs);
     else
-        snprintf(texto, sizeof(texto), "Atualizacao: %u s", intervaloAtualizacaoMs / 1000);
+        snprintf(texto, sizeof(texto), "%s: %u s",
+                 UiTr("Atualizacao", "Refresh", "Refresco"),
+                 intervaloAtualizacaoMs / 1000);
 
     SetWindowTextA(hBtnInterval, texto);
+    InvalidateRect(hBtnInterval, NULL, FALSE);
 }
 
 static void CiclarIntervaloAtualizacao(void)
@@ -262,6 +267,13 @@ static void CarregarConfigVisual(void)
 {
     char val[32];
     int tema = UI_THEME_DARK;
+
+    if (GetPrivateProfileStringA("Aparencia", "Idioma", "", val, sizeof(val), INI_FICHEIRO) > 0)
+    {
+        int lang = atoi(val);
+        if (lang >= 0 && lang < UI_LANG_COUNT)
+            g_uiLang = lang;
+    }
 
     if (GetPrivateProfileStringA("Aparencia", "Tema", "", val, sizeof(val), INI_FICHEIRO) > 0)
         tema = atoi(val);
@@ -316,6 +328,7 @@ static void GravarConfigVisual(void)
         snprintf(val, sizeof(val), "%lu", (unsigned long)(v));         \
         WritePrivateProfileStringA("Aparencia", k, val, INI_FICHEIRO); \
     } while (0)
+    WV("Idioma", g_uiLang);
     WV("Tema", g_uiThemeMode);
     WV("FundoEdit", g_mainConfig.corFundoEdit);
     WV("TextoEdit", g_mainConfig.corTextoEdit);

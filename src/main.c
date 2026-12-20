@@ -142,6 +142,9 @@ static const IID LOCAL_IID_IWbemLocator =
 #define HOTKEY_ID_MARKER 3
 #define HOTKEY_MOD_MARKER (MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT)
 #define HOTKEY_VK_MARKER 'M'
+#define HOTKEY_ID_VOICE 4
+#define HOTKEY_MOD_VOICE (MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT)
+#define HOTKEY_VK_VOICE 'V'
 #define SESSION_MAX_SAMPLES 100000
 #define SESSION_MAX_MARKERS 256
 
@@ -409,7 +412,7 @@ HWND hListViewProc = NULL;     /* ListView com todos os processos */
 HWND hEditPesquisaProc = NULL; /* caixa de pesquisa */
 HWND hLabelProcCount = NULL;   /* "N processos" */
 
-#define SETTINGS_SECTIONS 5
+#define SETTINGS_SECTIONS 6
 #define IDC_EDIT_PESQUISA_PROC 6001
 #define IDC_LISTVIEW_PROC 6002
 #define IDC_LABEL_PROC_COUNT 6003
@@ -441,7 +444,7 @@ HWND hLabelProcCount = NULL;   /* "N processos" */
 static HWND hSettingsTitle = NULL;
 static HWND hSettingsHeaders[SETTINGS_SECTIONS] = {NULL};
 static HWND hSettingsActions[SETTINGS_SECTIONS][4] = {{NULL}};
-static int g_settingsOpen[SETTINGS_SECTIONS] = {1, 1, 1, 1, 1};
+static int g_settingsOpen[SETTINGS_SECTIONS] = {1, 1, 1, 1, 1, 1};
 
 static HWND hPainelServicos = NULL;
 static HWND hListViewServicos = NULL;
@@ -652,6 +655,22 @@ static int ProcDefinirPrioridade(DWORD pid, DWORD classe);
 static DWORD ProcClasseDoIndice(int i);
 static void ProcAnexarMenuPrioridade(HMENU sub, DWORD atual, UINT idBase);
 
+/* sintese por voz SAPI 5 (17_voice_tts.inc) */
+static int TtsEstaAtivo(void);
+static void TtsIniciar(void);
+static void TtsTerminar(void);
+static void TtsCarregarConfig(void);
+static void TtsToggle(void);
+static void TtsLerResumoAgora(void);
+static void TtsAnunciarAba(int indice);
+static void TtsTickMonitor(void);
+static void TtsAtualizarBotaoUI(void);
+static const char *UiNomeAbaLocalizado(int indice);
+static void MostrarDialogoConfigVoz(HWND hwndPai);
+static void AplicarIdiomaInterface(void);
+static void AtualizarTextoIntervalo(void);
+void AtualizarTituloJanela(void);
+
 /* Implementacao organizada por areas; compilada como uma unica unidade (ver README). */
 static void MostrarAlertaAbaixoOverlay(const char *titulo, const char *mensagem);
 static void AplicarAtributosOverlay(void);
@@ -673,3 +692,4 @@ static HWND hOverlayToast = NULL;
 #include "modules/14_hardware_extras.inc"
 #include "modules/15_system_info.inc"
 #include "modules/16_process_tools.inc"
+#include "modules/17_voice_tts.inc"
