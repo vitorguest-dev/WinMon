@@ -1,4 +1,16 @@
-/* 17 voice tts: native Windows SAPI 5 + OneCore English voice synthesis (async, pitch, quick selector & greeting) */
+/* 17 voice tts: advanced native Windows SAPI 5 + OneCore English voice assistant
+ *
+ * Features:
+ *   - English-only voice enumeration & automatic English voice fallback
+ *   - Thread-safe priority speech queue (Urgent / Normal / Low) with instant interrupt
+ *   - Safe SSML builder with XML escaping, natural sentence pauses & alert tone
+ *   - Smart process name normalization for natural speech ("chrome.exe" -> "Chrome")
+ *   - Time-of-day greeting with persisted username ("Welcome to WinMon: <username>")
+ *   - Smart alerts with culprit process + hysteresis recovery announcements
+ *   - Power, battery, thermal, network latency/loss & LAN new-device announcements
+ *   - Context-aware diagnostics (Ctrl+R adapts to the active tab)
+ *   - Automatic Fullscreen / Gaming Quiet Mode (SHQueryUserNotificationState)
+ */
 
 #include <sapi.h>
 
@@ -12,6 +24,15 @@ static const IID LOCAL_IID_ISpObjectTokenCategory =
     {0x2d3d3845, 0x39af, 0x4850, {0xbb, 0xf9, 0x40, 0xb4, 0x97, 0x80, 0x01, 0x1d}};
 
 #define TTS_MAX_VOICES 48
+#define TTS_QUEUE_MAX  8
+#define TTS_TEXT_MAX   768
+
+enum
+{
+    TTS_PRIO_LOW    = 0, /* periodic summaries */
+    TTS_PRIO_NORMAL = 1, /* tab announcements, power/network/recovery events */
+    TTS_PRIO_URGENT = 2  /* critical alerts, welcome greeting, manual read */
+};
 
 static const wchar_t *kTtsVoiceCategories[2] = {
     L"HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech\\Voices",
@@ -23,6 +44,11 @@ typedef struct
     int ativo;
     int falarAlertas;
     int anunciarAbas;
+    int falarEventos;     /* power, battery, Wi-Fi, USB drives, services, LAN & actions */
+    int falarProcessos;   /* process started / stopped / restarted */
+    int falarConexoes;    /* new established TCP connections */
+    int falarPesquisas;   /* manual search result counts */
+    int pausarFullscreen; /* suppress periodic chatter during fullscreen / gaming */
     int velocidade;       /* -5 to +5 */
     int tom;              /* -5 to +5 (pitch) */
     int volume;           /* 0 to 100 */
@@ -36,6 +62,11 @@ static VoiceConfig g_voiceConfig = {
     0,  /* ativo */
     1,  /* falarAlertas */
     0,  /* anunciarAbas */
+    1,  /* falarEventos */
+    1,  /* falarProcessos */
+    1,  /* falarConexoes */
+    1,  /* falarPesquisas */
+    1,  /* pausarFullscreen */
     1,  /* velocidade */
     0,  /* tom (pitch) */
     85, /* volume */
@@ -45,19 +76,67 @@ static VoiceConfig g_voiceConfig = {
     0   /* userNameAsked */
 };
 
+typedef struct
+{
+    char text[TTS_TEXT_MAX];
+    int priority;
+    int isAlert;
+} TtsQueueItem;
+
 static CRITICAL_SECTION g_ttsLock;
 static int g_ttsLockReady = 0;
 static HANDLE g_ttsThread = NULL;
 static HANDLE g_ttsEvent = NULL;
 static volatile LONG g_ttsStop = 0;
 
-static char g_ttsPendingText[768] = {0};
-static int g_ttsPendingUrgent = 0;
-static int g_ttsHasPending = 0;
+static TtsQueueItem g_ttsQueue[TTS_QUEUE_MAX];
+static int g_ttsQueueCount = 0;
 static int g_ttsPendingSilence = 0;
+static int g_ttsPendingInterrupt = 0;
 
 static ULONGLONG g_ttsLastSummaryTick = 0;
 static ULONGLONG g_ttsLastAlertTick = 0;
+static ULONGLONG g_ttsLastNetAlertTick = 0;
+
+/* State tracking for hysteresis recovery & hardware/power/network transitions */
+static int g_ttsAlertCpuActive = 0;
+static int g_ttsAlertRamActive = 0;
+static int g_ttsAlertDiskActive = 0;
+static int g_ttsAlertTempActive = 0;
+static int g_ttsNetIssueActive = 0;
+static int g_ttsLastAcLine = -1;
+static int g_ttsBattLowWarned = 0;
+static int g_ttsBattCritWarned = 0;
+static int g_ttsLastWifiConnected = -1;
+static char g_ttsLastWifiSsid[64] = "";
+
+/* Process lifecycle tracking (started / stopped / restarted) */
+typedef struct
+{
+    DWORD pid;
+    char exeFile[MAX_PATH];
+} TtsProcSnap;
+
+typedef struct
+{
+    char exeFile[MAX_PATH];
+    ULONGLONG stopTickMs;
+} TtsRecentStop;
+
+#define TTS_RECENT_STOPS_MAX 64
+static TtsProcSnap g_ttsPrevProcs[MAX_PROCESSES];
+static int g_ttsPrevProcCount = 0;
+static int g_ttsProcInit = 0;
+static TtsRecentStop g_ttsRecentStops[TTS_RECENT_STOPS_MAX];
+static int g_ttsRecentStopCount = 0;
+static ULONGLONG g_ttsLastProcSpeakTick = 0;
+
+/* Connection & search announcement state */
+static ULONGLONG g_ttsLastConnSpeakTick = 0;
+static ULONGLONG g_ttsLastBgConnScanTick = 0;
+static int g_ttsSearchPending = 0;
+static char g_ttsSearchKeyword[128] = "";
+static int g_ttsSearchCount = 0;
 
 static void TtsTrimString(char *s)
 {
@@ -75,6 +154,150 @@ static void TtsTrimString(char *s)
     while (len > 0 && (s[len - 1] == ' ' || s[len - 1] == '\t' ||
                        s[len - 1] == '\r' || s[len - 1] == '\n'))
         s[--len] = '\0';
+}
+
+/* Converts executable names like "chrome.exe" or "svchost.exe" into natural spoken names. */
+static void TtsFormatProcessName(const char *exe, char *out, size_t outSize)
+{
+    static const struct
+    {
+        const char *raw;
+        const char *spoken;
+    } kFriendly[] = {
+        {"svchost",        "Windows Service Host"},
+        {"dwm",            "Desktop Window Manager"},
+        {"msedge",         "Microsoft Edge"},
+        {"msedgewebview2", "Edge WebView"},
+        {"explorer",       "Windows Explorer"},
+        {"csrss",          "Client Server Runtime"},
+        {"lsass",          "Local Security Authority"},
+        {"wininit",        "Windows Initialization"},
+        {"taskmgr",        "Task Manager"},
+        {"audiodg",        "Windows Audio"},
+        {"conhost",        "Console Host"},
+        {"cmd",            "Command Prompt"},
+        {"powershell",     "PowerShell"},
+        {"pwsh",           "PowerShell"},
+        {"wsl",            "Windows Subsystem for Linux"},
+        {"nvcontainer",    "NVIDIA Container"},
+        {"chrome",         "Chrome"},
+        {"firefox",        "Firefox"},
+        {"code",           "VS Code"},
+        {"discord",        "Discord"},
+        {"spotify",        "Spotify"},
+        {"steam",          "Steam"},
+        {"winmon",         "WinMon"}
+    };
+    char base[128];
+    size_t len, i;
+
+    if (!out || outSize == 0)
+        return;
+    out[0] = '\0';
+    if (!exe || !exe[0])
+    {
+        strncpy_s(out, outSize, "unknown process", _TRUNCATE);
+        return;
+    }
+
+    strncpy_s(base, sizeof(base), exe, _TRUNCATE);
+    len = strlen(base);
+    if (len > 4 && _stricmp(base + len - 4, ".exe") == 0)
+        base[len - 4] = '\0';
+
+    for (i = 0; i < sizeof(kFriendly) / sizeof(kFriendly[0]); i++)
+    {
+        if (_stricmp(base, kFriendly[i].raw) == 0)
+        {
+            strncpy_s(out, outSize, kFriendly[i].spoken, _TRUNCATE);
+            return;
+        }
+    }
+
+    for (i = 0; base[i]; i++)
+    {
+        if (base[i] == '_' || base[i] == '-')
+            base[i] = ' ';
+    }
+    strncpy_s(out, outSize, base, _TRUNCATE);
+}
+
+/* Checks if the user is in a fullscreen app, D3D game, or presentation mode. */
+static int TtsIsFullscreenOrQuiet(void)
+{
+    typedef HRESULT(WINAPI *PfnQueryNotificationState)(int *);
+    static HMODULE hShell = NULL;
+    static PfnQueryNotificationState pQuery = NULL;
+    static int tried = 0;
+    int state = 0;
+
+    if (!g_voiceConfig.pausarFullscreen)
+        return 0;
+
+    if (!tried)
+    {
+        tried = 1;
+        hShell = GetModuleHandleA("shell32.dll");
+        if (!hShell)
+            hShell = LoadLibraryA("shell32.dll");
+        if (hShell)
+            pQuery = (PfnQueryNotificationState)(void *)GetProcAddress(hShell, "SHQueryUserNotificationState");
+    }
+    if (pQuery && SUCCEEDED(pQuery(&state)))
+    {
+        /* 2 = QUNS_BUSY, 3 = QUNS_RUNNING_D3D_FULL_SCREEN, 4 = QUNS_PRESENTATION_MODE */
+        if (state == 2 || state == 3 || state == 4)
+            return 1;
+    }
+    return 0;
+}
+
+/* Builds safe SAPI 5 XML with escaped entities, natural sentence pauses and optional pitch/alert emphasis. */
+static void TtsBuildSsml(const char *text, int pitch, int isAlert, char *out, size_t outSize)
+{
+    size_t pos = 0;
+    const char *p;
+    int effPitch = pitch + (isAlert ? 1 : 0);
+
+    if (effPitch < -5) effPitch = -5;
+    if (effPitch > 5)  effPitch = 5;
+
+    if (!out || outSize < 64)
+        return;
+    out[0] = '\0';
+
+    pos += (size_t)snprintf(out + pos, outSize - pos, "<pitch absmiddle=\"%d\">", effPitch * 2);
+    if (isAlert && pos + 8 < outSize)
+        pos += (size_t)snprintf(out + pos, outSize - pos, "<emph>");
+
+    for (p = text; p && *p && pos + 32 < outSize; p++)
+    {
+        if (*p == '&')
+            pos += (size_t)snprintf(out + pos, outSize - pos, "&amp;");
+        else if (*p == '<')
+            pos += (size_t)snprintf(out + pos, outSize - pos, "&lt;");
+        else if (*p == '>')
+            pos += (size_t)snprintf(out + pos, outSize - pos, "&gt;");
+        else if (*p == '"')
+            pos += (size_t)snprintf(out + pos, outSize - pos, "&quot;");
+        else if (*p == '\'' )
+            pos += (size_t)snprintf(out + pos, outSize - pos, "&apos;");
+        else if (*p == '.' && p[1] == ' ')
+        {
+            pos += (size_t)snprintf(out + pos, outSize - pos, ". <silence msec=\"160\"/>");
+            p++; /* skip space */
+        }
+        else
+        {
+            out[pos++] = *p;
+            out[pos] = '\0';
+        }
+    }
+
+    if (isAlert && pos + 8 < outSize)
+        pos += (size_t)snprintf(out + pos, outSize - pos, "</emph>");
+    if (pos + 10 < outSize)
+        snprintf(out + pos, outSize - pos, "</pitch>");
 }
 
 /* Returns 1 if the SAPI/OneCore voice token is an English voice (primary LANGID == 0x09). */
@@ -153,8 +376,6 @@ static void TtsAplicarVozNoObjeto(ISpVoice *pVoice, const char *vozAlvo)
     if (!pVoice)
         return;
 
-    /* Pass 0: match requested English voice name (if specified).
-     * Pass 1: fallback to the first available English voice. */
     for (pass = (vozAlvo && vozAlvo[0]) ? 0 : 1; pass < 2; pass++)
     {
         for (catIdx = 0; catIdx < 2; catIdx++)
@@ -294,26 +515,26 @@ static DWORD WINAPI TtsWorkerThread(LPVOID arg)
     {
         for (;;)
         {
-            char localText[768];
+            TtsQueueItem item;
             char localVoice[128];
-            int urgent = 0;
-            int hasText = 0;
+            int hasItem = 0;
             int doSilence = 0;
+            int doInterrupt = 0;
             int rate, pitch, vol;
-
-            WaitForSingleObject(g_ttsEvent, INFINITE);
-            if (InterlockedCompareExchange(&g_ttsStop, 0, 0))
-                break;
 
             EnterCriticalSection(&g_ttsLock);
             doSilence = g_ttsPendingSilence;
             g_ttsPendingSilence = 0;
-            if (g_ttsHasPending)
+            doInterrupt = g_ttsPendingInterrupt;
+            g_ttsPendingInterrupt = 0;
+            if (!doSilence && g_ttsQueueCount > 0)
             {
-                strncpy_s(localText, sizeof(localText), g_ttsPendingText, _TRUNCATE);
-                urgent = g_ttsPendingUrgent;
-                g_ttsHasPending = 0;
-                hasText = 1;
+                int i;
+                item = g_ttsQueue[0];
+                for (i = 1; i < g_ttsQueueCount; i++)
+                    g_ttsQueue[i - 1] = g_ttsQueue[i];
+                g_ttsQueueCount--;
+                hasItem = 1;
             }
             strncpy_s(localVoice, sizeof(localVoice), g_voiceConfig.vozNome, _TRUNCATE);
             rate = g_voiceConfig.velocidade;
@@ -321,15 +542,28 @@ static DWORD WINAPI TtsWorkerThread(LPVOID arg)
             vol = g_voiceConfig.volume;
             LeaveCriticalSection(&g_ttsLock);
 
+            if (InterlockedCompareExchange(&g_ttsStop, 0, 0))
+                break;
+
             if (doSilence)
             {
                 pVoice->lpVtbl->Speak(pVoice, L"", SPF_ASYNC | SPF_PURGEBEFORESPEAK, NULL);
                 continue;
             }
 
-            if (hasText && localText[0])
+            if (!hasItem)
             {
-                WCHAR wbuf[1024];
+                WaitForSingleObject(g_ttsEvent, INFINITE);
+                if (InterlockedCompareExchange(&g_ttsStop, 0, 0))
+                    break;
+                continue;
+            }
+
+            if (item.text[0])
+            {
+                char xmlBuf[1536];
+                WCHAR wbuf[1536];
+
                 if (strcmp(lastVoiceName, localVoice) != 0)
                 {
                     TtsAplicarVozNoObjeto(pVoice, localVoice);
@@ -346,25 +580,27 @@ static DWORD WINAPI TtsWorkerThread(LPVOID arg)
                 pVoice->lpVtbl->SetRate(pVoice, (long)rate);
                 pVoice->lpVtbl->SetVolume(pVoice, (USHORT)vol);
 
-                if (pitch != 0)
+                TtsBuildSsml(item.text, pitch, item.isAlert, xmlBuf, sizeof(xmlBuf));
+                if (MultiByteToWideChar(CP_ACP, 0, xmlBuf, -1, wbuf, 1536) > 0)
                 {
-                    char xmlBuf[1024];
-                    snprintf(xmlBuf, sizeof(xmlBuf), "<pitch absmiddle=\"%d\">%s</pitch>",
-                             pitch * 2, localText);
-                    if (MultiByteToWideChar(CP_ACP, 0, xmlBuf, -1, wbuf, 1024) > 0)
-                    {
-                        DWORD flags = SPF_ASYNC | SPF_IS_XML;
-                        if (urgent)
-                            flags |= SPF_PURGEBEFORESPEAK;
-                        pVoice->lpVtbl->Speak(pVoice, wbuf, flags, NULL);
-                    }
-                }
-                else if (MultiByteToWideChar(CP_ACP, 0, localText, -1, wbuf, 1024) > 0)
-                {
-                    DWORD flags = SPF_ASYNC | SPF_IS_NOT_XML;
-                    if (urgent)
+                    DWORD flags = SPF_ASYNC | SPF_IS_XML;
+                    if (doInterrupt)
                         flags |= SPF_PURGEBEFORESPEAK;
                     pVoice->lpVtbl->Speak(pVoice, wbuf, flags, NULL);
+
+                    /* Wait until speech finishes, waking immediately on stop, silence, or urgent interrupt */
+                    while (pVoice->lpVtbl->WaitUntilDone(pVoice, 50) == S_FALSE)
+                    {
+                        int wake = 0;
+                        if (InterlockedCompareExchange(&g_ttsStop, 0, 0))
+                            break;
+                        EnterCriticalSection(&g_ttsLock);
+                        if (g_ttsPendingSilence || g_ttsPendingInterrupt)
+                            wake = 1;
+                        LeaveCriticalSection(&g_ttsLock);
+                        if (wake)
+                            break;
+                    }
                 }
             }
         }
@@ -401,7 +637,7 @@ static void TtsTerminar(void)
         InterlockedExchange(&g_ttsStop, 1);
         if (g_ttsEvent)
             SetEvent(g_ttsEvent);
-        WaitForSingleObject(g_ttsThread, 600);
+        WaitForSingleObject(g_ttsThread, 800);
         CloseHandle(g_ttsThread);
         g_ttsThread = NULL;
     }
@@ -417,8 +653,11 @@ static void TtsTerminar(void)
     }
 }
 
-static void TtsFalar(const char *texto, int urgente)
+/* Enqueues text with priority. If interrupt != 0, clears lower-priority queued items and interrupts playback. */
+static void TtsEnfileirar(const char *texto, int priority, int isAlert, int interrupt)
 {
+    int i, insertPos;
+
     if (!texto || !texto[0])
         return;
     if (!g_ttsThread)
@@ -427,13 +666,55 @@ static void TtsFalar(const char *texto, int urgente)
         return;
 
     EnterCriticalSection(&g_ttsLock);
-    strncpy_s(g_ttsPendingText, sizeof(g_ttsPendingText), texto, _TRUNCATE);
-    g_ttsPendingUrgent = urgente ? 1 : 0;
-    g_ttsHasPending = 1;
     g_ttsPendingSilence = 0;
+
+    if (interrupt)
+    {
+        /* Keep only queued items with strictly higher priority, drop the rest */
+        int kept = 0;
+        for (i = 0; i < g_ttsQueueCount; i++)
+        {
+            if (g_ttsQueue[i].priority > priority)
+                g_ttsQueue[kept++] = g_ttsQueue[i];
+        }
+        g_ttsQueueCount = kept;
+        g_ttsPendingInterrupt = 1;
+    }
+
+    /* Drop lowest-priority item if queue is full */
+    if (g_ttsQueueCount >= TTS_QUEUE_MAX)
+    {
+        if (g_ttsQueue[TTS_QUEUE_MAX - 1].priority <= priority)
+            g_ttsQueueCount = TTS_QUEUE_MAX - 1;
+        else
+        {
+            LeaveCriticalSection(&g_ttsLock);
+            return;
+        }
+    }
+
+    /* Insert ordered by descending priority (FIFO within same priority) */
+    insertPos = g_ttsQueueCount;
+    while (insertPos > 0 && g_ttsQueue[insertPos - 1].priority < priority)
+    {
+        g_ttsQueue[insertPos] = g_ttsQueue[insertPos - 1];
+        insertPos--;
+    }
+    strncpy_s(g_ttsQueue[insertPos].text, sizeof(g_ttsQueue[insertPos].text), texto, _TRUNCATE);
+    g_ttsQueue[insertPos].priority = priority;
+    g_ttsQueue[insertPos].isAlert = isAlert ? 1 : 0;
+    g_ttsQueueCount++;
     LeaveCriticalSection(&g_ttsLock);
 
     SetEvent(g_ttsEvent);
+}
+
+static void TtsFalar(const char *texto, int urgente)
+{
+    TtsEnfileirar(texto,
+                  urgente ? TTS_PRIO_URGENT : TTS_PRIO_LOW,
+                  0,
+                  urgente ? 1 : 0);
 }
 
 static void TtsSilenciar(void)
@@ -441,7 +722,8 @@ static void TtsSilenciar(void)
     if (!g_ttsLockReady || !g_ttsEvent)
         return;
     EnterCriticalSection(&g_ttsLock);
-    g_ttsHasPending = 0;
+    g_ttsQueueCount = 0;
+    g_ttsPendingInterrupt = 0;
     g_ttsPendingSilence = 1;
     LeaveCriticalSection(&g_ttsLock);
     SetEvent(g_ttsEvent);
@@ -475,6 +757,11 @@ static void TtsGravarConfig(void)
     WVZ("Ativo", g_voiceConfig.ativo);
     WVZ("Alertas", g_voiceConfig.falarAlertas);
     WVZ("AnunciarAbas", g_voiceConfig.anunciarAbas);
+    WVZ("Eventos", g_voiceConfig.falarEventos);
+    WVZ("Processos", g_voiceConfig.falarProcessos);
+    WVZ("Conexoes", g_voiceConfig.falarConexoes);
+    WVZ("Pesquisas", g_voiceConfig.falarPesquisas);
+    WVZ("PausarFullscreen", g_voiceConfig.pausarFullscreen);
     WVZ("Velocidade", g_voiceConfig.velocidade);
     WVZ("Tom", g_voiceConfig.tom);
     WVZ("Volume", g_voiceConfig.volume);
@@ -601,12 +888,23 @@ static void MostrarDialogoNomeUtilizador(HWND hwndPai)
 
 static void TtsFalarSaudacao(void)
 {
-    char msg[128];
-    if (g_voiceConfig.userName[0])
-        snprintf(msg, sizeof(msg), "Welcome to WinMon: %s", g_voiceConfig.userName);
+    SYSTEMTIME st;
+    const char *tod;
+    char msg[160];
+
+    GetLocalTime(&st);
+    if (st.wHour >= 5 && st.wHour < 12)
+        tod = "Good morning";
+    else if (st.wHour >= 12 && st.wHour < 18)
+        tod = "Good afternoon";
     else
-        snprintf(msg, sizeof(msg), "Welcome to WinMon.");
-    TtsFalar(msg, 1);
+        tod = "Good evening";
+
+    if (g_voiceConfig.userName[0])
+        snprintf(msg, sizeof(msg), "%s. Welcome to WinMon: %s.", tod, g_voiceConfig.userName);
+    else
+        snprintf(msg, sizeof(msg), "%s. Welcome to WinMon.", tod);
+    TtsEnfileirar(msg, TTS_PRIO_URGENT, 0, 1);
 }
 
 static void TtsCarregarConfig(void)
@@ -618,6 +916,16 @@ static void TtsCarregarConfig(void)
     g_voiceConfig.falarAlertas = atoi(val) != 0;
     GetPrivateProfileStringA("Voz", "AnunciarAbas", "0", val, sizeof(val), INI_FICHEIRO);
     g_voiceConfig.anunciarAbas = atoi(val) != 0;
+    GetPrivateProfileStringA("Voz", "Eventos", "1", val, sizeof(val), INI_FICHEIRO);
+    g_voiceConfig.falarEventos = atoi(val) != 0;
+    GetPrivateProfileStringA("Voz", "Processos", "1", val, sizeof(val), INI_FICHEIRO);
+    g_voiceConfig.falarProcessos = atoi(val) != 0;
+    GetPrivateProfileStringA("Voz", "Conexoes", "1", val, sizeof(val), INI_FICHEIRO);
+    g_voiceConfig.falarConexoes = atoi(val) != 0;
+    GetPrivateProfileStringA("Voz", "Pesquisas", "1", val, sizeof(val), INI_FICHEIRO);
+    g_voiceConfig.falarPesquisas = atoi(val) != 0;
+    GetPrivateProfileStringA("Voz", "PausarFullscreen", "1", val, sizeof(val), INI_FICHEIRO);
+    g_voiceConfig.pausarFullscreen = atoi(val) != 0;
     GetPrivateProfileStringA("Voz", "Velocidade", "1", val, sizeof(val), INI_FICHEIRO);
     g_voiceConfig.velocidade = atoi(val);
     GetPrivateProfileStringA("Voz", "Tom", "0", val, sizeof(val), INI_FICHEIRO);
@@ -648,11 +956,50 @@ static void TtsCarregarConfig(void)
     TtsAtualizarBotaoUI();
 }
 
-/* Detailed spoken diagnostics (CPU+clock, RAM, GPU, Temp, Disk, Network, Top process & Battery) */
+/* Finds the current top CPU process name (spoken format) and percent. */
+static int TtsFindTopCpuProcess(char *spokenOut, size_t outSize, double *pctOut)
+{
+    int i, best = -1;
+    for (i = 0; i < totalListaProcessos; i++)
+    {
+        if (best < 0 || listaProcessos[i].cpuPercent > listaProcessos[best].cpuPercent)
+            best = i;
+    }
+    if (best >= 0 && listaProcessos[best].exeFile[0])
+    {
+        TtsFormatProcessName(listaProcessos[best].exeFile, spokenOut, outSize);
+        if (pctOut)
+            *pctOut = listaProcessos[best].cpuPercent;
+        return 1;
+    }
+    return 0;
+}
+
+/* Finds the current top RAM process name (spoken format) and MB. */
+static int TtsFindTopRamProcess(char *spokenOut, size_t outSize, SIZE_T *mbOut)
+{
+    int i, best = -1;
+    for (i = 0; i < totalListaProcessos; i++)
+    {
+        if (best < 0 || listaProcessos[i].memUsageMB > listaProcessos[best].memUsageMB)
+            best = i;
+    }
+    if (best >= 0 && listaProcessos[best].exeFile[0])
+    {
+        TtsFormatProcessName(listaProcessos[best].exeFile, spokenOut, outSize);
+        if (mbOut)
+            *mbOut = listaProcessos[best].memUsageMB;
+        return 1;
+    }
+    return 0;
+}
+
+/* Context-aware spoken diagnostics (Ctrl+R): adapts to the active tab */
 static void TtsLerResumoAgora(void)
 {
     char frase[740];
-    char parte[180];
+    char parte[200];
+    char procName[96];
     double temp = ObterTemperaturaMaxima();
     double discoMB = (ultimoDiskRead + ultimoDiskWrite) / 1048576.0;
     double redeMB = (ultimoNetDown + ultimoNetUp) / 1048576.0;
@@ -660,39 +1007,533 @@ static void TtsLerResumoAgora(void)
 
     frase[0] = '\0';
 
-    snprintf(frase, sizeof(frase),
-             "%s. CPU %.0f percent",
-             alertaGlobalAtivo ? "Alert active" : "System normal",
-             ultimoCpuPercent);
-    if (ultimoCpuFreqMHz > 0.0)
+    if (abaAtual == 1) /* CPU */
     {
-        snprintf(parte, sizeof(parte), " at %.2f gigahertz", ultimoCpuFreqMHz / 1000.0);
+        double topCpu = 0.0;
+        snprintf(frase, sizeof(frase), "CPU status. Total usage %.0f percent", ultimoCpuPercent);
+        if (ultimoCpuFreqMHz > 0.0)
+        {
+            snprintf(parte, sizeof(parte), " at %.2f gigahertz", ultimoCpuFreqMHz / 1000.0);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        snprintf(parte, sizeof(parte), " across %d logical cores", numProcessadores);
         strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        if (TtsFindTopCpuProcess(procName, sizeof(procName), &topCpu) && topCpu >= 1.0)
+        {
+            snprintf(parte, sizeof(parte), ". Top process is %s at %.0f percent", procName, topCpu);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        strncat_s(frase, sizeof(frase), ".", _TRUNCATE);
     }
-    snprintf(parte, sizeof(parte), ". Memory %.0f percent. GPU %.0f percent",
-             ultimoRamPercent, ultimoGpuPercent);
-    strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
-    if (temp > 0.5)
+    else if (abaAtual == 2) /* Memory */
     {
-        snprintf(parte, sizeof(parte), ". Temperature %.0f degrees", temp);
-        strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        MEMORYSTATUSEX ms;
+        SIZE_T topMb = 0;
+        ms.dwLength = sizeof(ms);
+        snprintf(frase, sizeof(frase), "Memory status. RAM usage is %.0f percent", ultimoRamPercent);
+        if (GlobalMemoryStatusEx(&ms))
+        {
+            double totGB = (double)ms.ullTotalPhys / 1073741824.0;
+            double usedGB = (double)(ms.ullTotalPhys - ms.ullAvailPhys) / 1073741824.0;
+            snprintf(parte, sizeof(parte), ", %.1f of %.1f gigabytes used", usedGB, totGB);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        if (TtsFindTopRamProcess(procName, sizeof(procName), &topMb) && topMb > 0)
+        {
+            snprintf(parte, sizeof(parte), ". Top consumer is %s using %lu megabytes", procName, (unsigned long)topMb);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        strncat_s(frase, sizeof(frase), ".", _TRUNCATE);
     }
-    snprintf(parte, sizeof(parte), ". Disk %.1f and network %.1f megabytes per second",
-             discoMB, redeMB);
-    strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
-    if (totalListaProcessos > 0 && processoCpuAtual >= 1.0 && listaProcessos[0].exeFile[0])
+    else if (abaAtual == 3) /* Temperature */
     {
-        snprintf(parte, sizeof(parte), ". Top process %s at %.0f percent",
-                 listaProcessos[0].exeFile, processoCpuAtual);
-        strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        if (temp > 0.5)
+            snprintf(frase, sizeof(frase), "Temperature status. Maximum temperature is %.0f degrees across %d thermal zones.",
+                     temp, numZonasTemp);
+        else
+            snprintf(frase, sizeof(frase), "Temperature sensors are currently unavailable.");
     }
-    if (GetSystemPowerStatus(&pwr) && pwr.BatteryFlag != 128 && pwr.BatteryLifePercent <= 100)
+    else if (abaAtual == 4) /* Disk */
     {
-        snprintf(parte, sizeof(parte), ". Battery %u percent", (unsigned)pwr.BatteryLifePercent);
+        snprintf(frase, sizeof(frase),
+                 "Disk status. Reading %.1f and writing %.1f megabytes per second.",
+                 ultimoDiskRead / 1048576.0, ultimoDiskWrite / 1048576.0);
+    }
+    else if (abaAtual == 5) /* Network */
+    {
+        PingEstado pe;
+        WifiEstado we;
+        PingWifiObter(&pe, &we);
+        snprintf(frase, sizeof(frase),
+                 "Network status. Download %.1f and upload %.1f megabytes per second",
+                 ultimoNetDown / 1048576.0, ultimoNetUp / 1048576.0);
+        if (pe.ativo && !pe.semGateway && !isnan(pe.ultimoMs))
+        {
+            if (pe.ultimoMs < 0.0)
+                snprintf(parte, sizeof(parte), ". Ping packet lost");
+            else
+                snprintf(parte, sizeof(parte), ". Ping %.0f milliseconds, loss %.0f percent",
+                         pe.ultimoMs, pe.perdaJanela);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        if (we.adaptador && we.ligado)
+        {
+            snprintf(parte, sizeof(parte), ". Connected to Wi-Fi %s at %d percent signal",
+                     we.ssid, we.qualidade);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        strncat_s(frase, sizeof(frase), ".", _TRUNCATE);
+    }
+    else if (abaAtual == 6) /* GPU */
+    {
+        snprintf(frase, sizeof(frase),
+                 "GPU status. 3D at %.0f percent, copy %.0f, encode %.0f, decode %.0f percent",
+                 ultimoGpuPercent, ultimoGpuCopy, ultimoGpuEncode, ultimoGpuDecode);
+        if (ultimaVramUsadaMB >= 0.0)
+        {
+            if (g_vramTotalMB >= 1024.0)
+                snprintf(parte, sizeof(parte), ". Video memory %.1f of %.1f gigabytes",
+                         ultimaVramUsadaMB / 1024.0, g_vramTotalMB / 1024.0);
+            else
+                snprintf(parte, sizeof(parte), ". Video memory %.0f megabytes", ultimaVramUsadaMB);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        strncat_s(frase, sizeof(frase), ".", _TRUNCATE);
+    }
+    else if (abaAtual == 7) /* Processes */
+    {
+        double topCpu = 0.0;
+        SIZE_T topMb = 0;
+        snprintf(frase, sizeof(frase), "Processes status. %d active processes", totalListaProcessos);
+        if (TtsFindTopCpuProcess(procName, sizeof(procName), &topCpu) && topCpu >= 0.5)
+        {
+            snprintf(parte, sizeof(parte), ". Highest CPU is %s at %.0f percent", procName, topCpu);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        if (TtsFindTopRamProcess(procName, sizeof(procName), &topMb) && topMb > 0)
+        {
+            snprintf(parte, sizeof(parte), ". Highest memory is %s at %lu megabytes", procName, (unsigned long)topMb);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        strncat_s(frase, sizeof(frase), ".", _TRUNCATE);
+    }
+    else if (abaAtual == 12) /* Battery */
+    {
+        if (GetSystemPowerStatus(&pwr) && pwr.BatteryFlag != 128 && pwr.BatteryLifePercent <= 100)
+        {
+            snprintf(frase, sizeof(frase), "Battery at %u percent, %s",
+                     (unsigned)pwr.BatteryLifePercent,
+                     pwr.ACLineStatus == 1 ? "plugged in" : "on battery");
+            if (pwr.BatteryLifeTime != (DWORD)-1)
+            {
+                DWORD mins = pwr.BatteryLifeTime / 60;
+                snprintf(parte, sizeof(parte), ", about %lu hours and %lu minutes remaining",
+                         (unsigned long)(mins / 60), (unsigned long)(mins % 60));
+                strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+            }
+            strncat_s(frase, sizeof(frase), ".", _TRUNCATE);
+        }
+        else
+            snprintf(frase, sizeof(frase), "No battery detected. Desktop power connected.");
+    }
+    else /* Overview & other tabs: full system summary */
+    {
+        double topCpu = 0.0;
+        snprintf(frase, sizeof(frase),
+                 "%s. CPU %.0f percent",
+                 alertaGlobalAtivo ? "Alert active" : "System normal",
+                 ultimoCpuPercent);
+        if (ultimoCpuFreqMHz > 0.0)
+        {
+            snprintf(parte, sizeof(parte), " at %.2f gigahertz", ultimoCpuFreqMHz / 1000.0);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        snprintf(parte, sizeof(parte), ". Memory %.0f percent. GPU %.0f percent",
+                 ultimoRamPercent, ultimoGpuPercent);
         strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        if (temp > 0.5)
+        {
+            snprintf(parte, sizeof(parte), ". Temperature %.0f degrees", temp);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        snprintf(parte, sizeof(parte), ". Disk %.1f and network %.1f megabytes per second",
+                 discoMB, redeMB);
+        strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        if (TtsFindTopCpuProcess(procName, sizeof(procName), &topCpu) && topCpu >= 1.0)
+        {
+            snprintf(parte, sizeof(parte), ". Top process %s at %.0f percent", procName, topCpu);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        if (GetSystemPowerStatus(&pwr) && pwr.BatteryFlag != 128 && pwr.BatteryLifePercent <= 100)
+        {
+            snprintf(parte, sizeof(parte), ". Battery %u percent", (unsigned)pwr.BatteryLifePercent);
+            strncat_s(frase, sizeof(frase), parte, _TRUNCATE);
+        }
+        strncat_s(frase, sizeof(frase), ".", _TRUNCATE);
     }
 
-    TtsFalar(frase, 1);
+    TtsEnfileirar(frase, TTS_PRIO_URGENT, 0, 1);
+}
+
+static void TtsAnunciarNovoDispositivoLan(int count)
+{
+    char msg[128];
+    if (!g_voiceConfig.ativo || !g_voiceConfig.falarEventos || count <= 0)
+        return;
+    if (count == 1)
+        snprintf(msg, sizeof(msg), "Attention. One new device detected on the local network.");
+    else
+        snprintf(msg, sizeof(msg), "Attention. %d new devices detected on the local network.", count);
+    TtsEnfileirar(msg, TTS_PRIO_NORMAL, 1, 0);
+}
+
+static const char *TtsPortServiceName(WORD port)
+{
+    switch (port)
+    {
+    case 21:    return "FTP";
+    case 22:    return "SSH";
+    case 23:    return "Telnet";
+    case 25:    return "SMTP";
+    case 53:    return "DNS";
+    case 80:    return "HTTP";
+    case 110:   return "POP3";
+    case 143:   return "IMAP";
+    case 443:   return "HTTPS";
+    case 445:   return "SMB";
+    case 1433:  return "SQL Server";
+    case 3306:  return "MySQL";
+    case 3389:  return "Remote Desktop";
+    case 5432:  return "PostgreSQL";
+    case 5900:  return "VNC";
+    case 6379:  return "Redis";
+    case 8080:  return "HTTP proxy";
+    case 8443:  return "HTTPS alternate";
+    case 27017: return "MongoDB";
+    default:    return NULL;
+    }
+}
+
+static void TtsAnunciarNovaConexao(const char *proc, DWORD pid, const char *remoto, int portaIncomum)
+{
+    ULONGLONG agora;
+    char ip[64];
+    char procSpoken[96];
+    char msg[320];
+    const char *colon;
+    const char *svc;
+    WORD port = 0;
+
+    if (!g_voiceConfig.ativo || !g_voiceConfig.falarConexoes)
+        return;
+    if (!remoto || !remoto[0] || strcmp(remoto, "*") == 0)
+        return;
+    if (!portaIncomum && TtsIsFullscreenOrQuiet())
+        return;
+
+    agora = GetTickCount64();
+    if (!portaIncomum && g_ttsLastConnSpeakTick != 0 && (agora - g_ttsLastConnSpeakTick) < 4500ULL)
+        return;
+    g_ttsLastConnSpeakTick = agora;
+
+    if (!CxExtrairIP(remoto, ip, sizeof(ip)))
+        strncpy_s(ip, sizeof(ip), remoto, _TRUNCATE);
+    colon = strrchr(remoto, ':');
+    if (colon && colon[1])
+        port = (WORD)atoi(colon + 1);
+
+    TtsFormatProcessName(proc, procSpoken, sizeof(procSpoken));
+    svc = TtsPortServiceName(port);
+
+    if (portaIncomum)
+    {
+        if (svc)
+            snprintf(msg, sizeof(msg),
+                     "Warning. A new connection was established on unusual port %u, %s: %s, process ID %lu, to %s.",
+                     (unsigned)port, svc, procSpoken, (unsigned long)pid, ip);
+        else
+            snprintf(msg, sizeof(msg),
+                     "Warning. A new connection was established on unusual port %u: %s, process ID %lu, to %s.",
+                     (unsigned)port, procSpoken, (unsigned long)pid, ip);
+        TtsEnfileirar(msg, TTS_PRIO_URGENT, 1, 0);
+    }
+    else
+    {
+        if (svc)
+            snprintf(msg, sizeof(msg),
+                     "A new connection was established: %s, process ID %lu, to %s on port %u, %s.",
+                     procSpoken, (unsigned long)pid, ip, (unsigned)port, svc);
+        else if (port > 0)
+            snprintf(msg, sizeof(msg),
+                     "A new connection was established: %s, process ID %lu, to %s on port %u.",
+                     procSpoken, (unsigned long)pid, ip, (unsigned)port);
+        else
+            snprintf(msg, sizeof(msg),
+                     "A new connection was established: %s, process ID %lu, to %s.",
+                     procSpoken, (unsigned long)pid, ip);
+        TtsEnfileirar(msg, TTS_PRIO_NORMAL, 0, 0);
+    }
+}
+
+static void TtsAgendarPesquisa(const char *area, const char *keyword, int count)
+{
+    char clean[128];
+    (void)area;
+
+    if (!g_voiceConfig.ativo || !g_voiceConfig.falarPesquisas)
+        return;
+
+    clean[0] = '\0';
+    if (keyword)
+    {
+        strncpy_s(clean, sizeof(clean), keyword, _TRUNCATE);
+        TtsTrimString(clean);
+    }
+
+    if (!clean[0])
+    {
+        g_ttsSearchPending = 0;
+        g_ttsSearchKeyword[0] = '\0';
+        if (hMainWindow)
+            KillTimer(hMainWindow, TIMER_ID_SEARCH_TTS);
+        return;
+    }
+
+    strncpy_s(g_ttsSearchKeyword, sizeof(g_ttsSearchKeyword), clean, _TRUNCATE);
+    g_ttsSearchCount = count;
+    g_ttsSearchPending = 1;
+    if (hMainWindow)
+        SetTimer(hMainWindow, TIMER_ID_SEARCH_TTS, 750, NULL);
+}
+
+static void TtsExecutarPesquisaPendente(void)
+{
+    char msg[240];
+
+    if (hMainWindow)
+        KillTimer(hMainWindow, TIMER_ID_SEARCH_TTS);
+    if (!g_ttsSearchPending)
+        return;
+    g_ttsSearchPending = 0;
+
+    if (!g_voiceConfig.ativo || !g_voiceConfig.falarPesquisas || !g_ttsSearchKeyword[0])
+        return;
+
+    if (g_ttsSearchCount <= 0)
+        snprintf(msg, sizeof(msg), "The search has found no results for %s.", g_ttsSearchKeyword);
+    else if (g_ttsSearchCount == 1)
+        snprintf(msg, sizeof(msg), "The search has found 1 result for %s.", g_ttsSearchKeyword);
+    else
+        snprintf(msg, sizeof(msg), "The search has found %d results for %s.", g_ttsSearchCount, g_ttsSearchKeyword);
+
+    TtsEnfileirar(msg, TTS_PRIO_NORMAL, 0, 1);
+}
+
+static void TtsAnunciarServico(const char *serviceName, const char *action)
+{
+    char msg[220];
+    if (!g_voiceConfig.ativo || !g_voiceConfig.falarEventos || !serviceName || !serviceName[0] || !action)
+        return;
+    snprintf(msg, sizeof(msg), "Service %s was %s.", serviceName, action);
+    TtsEnfileirar(msg, TTS_PRIO_NORMAL, 0, 0);
+}
+
+static void TtsAnunciarDrive(char letter, int connected)
+{
+    char msg[96];
+    if (!g_voiceConfig.ativo || !g_voiceConfig.falarEventos)
+        return;
+    if (letter >= 'A' && letter <= 'Z')
+        snprintf(msg, sizeof(msg), "Drive %c was %s.", letter, connected ? "connected" : "disconnected");
+    else
+        snprintf(msg, sizeof(msg), "A removable drive was %s.", connected ? "connected" : "disconnected");
+    TtsEnfileirar(msg, TTS_PRIO_NORMAL, 0, 0);
+}
+
+static void TtsAnunciarAcao(const char *text)
+{
+    if (!g_voiceConfig.ativo || !g_voiceConfig.falarEventos || !text || !text[0])
+        return;
+    TtsEnfileirar(text, TTS_PRIO_NORMAL, 0, 0);
+}
+
+/* Tracks process starts, stops and restarts between ticks with anti-burst throttling. */
+static void TtsMonitorarProcessos(ULONGLONG agora, int quiet)
+{
+    int i, j;
+    int currN = totalListaProcessos;
+    int stoppedIdx[64];
+    int stoppedCount = 0;
+    int startedIdx[64];
+    int startedCount = 0;
+    int totalEvents = 0;
+    int primaryKind = 0; /* 1=stopped, 2=started, 3=restarted */
+    DWORD primaryPid = 0;
+    char primaryExe[MAX_PATH] = "";
+
+    if (currN > MAX_PROCESSES)
+        currN = MAX_PROCESSES;
+
+    if (!g_ttsProcInit)
+    {
+        for (i = 0; i < currN; i++)
+        {
+            g_ttsPrevProcs[i].pid = listaProcessos[i].pid;
+            strncpy_s(g_ttsPrevProcs[i].exeFile, sizeof(g_ttsPrevProcs[i].exeFile),
+                      listaProcessos[i].exeFile, _TRUNCATE);
+        }
+        g_ttsPrevProcCount = currN;
+        g_ttsProcInit = 1;
+        return;
+    }
+
+    /* Prune old recent-stop entries (> 10 seconds) */
+    {
+        int w = 0;
+        for (i = 0; i < g_ttsRecentStopCount; i++)
+        {
+            if (agora - g_ttsRecentStops[i].stopTickMs <= 10000ULL)
+                g_ttsRecentStops[w++] = g_ttsRecentStops[i];
+        }
+        g_ttsRecentStopCount = w;
+    }
+
+    /* Find stopped processes (present in prev, absent in curr) */
+    for (i = 0; i < g_ttsPrevProcCount; i++)
+    {
+        int found = 0;
+        for (j = 0; j < currN; j++)
+        {
+            if (listaProcessos[j].pid == g_ttsPrevProcs[i].pid &&
+                _stricmp(listaProcessos[j].exeFile, g_ttsPrevProcs[i].exeFile) == 0)
+            {
+                found = 1;
+                break;
+            }
+        }
+        if (!found && g_ttsPrevProcs[i].pid > 4 && g_ttsPrevProcs[i].exeFile[0])
+        {
+            if (stoppedCount < 64)
+                stoppedIdx[stoppedCount++] = i;
+        }
+    }
+
+    /* Find started processes (present in curr, absent in prev) */
+    for (i = 0; i < currN; i++)
+    {
+        int found = 0;
+        for (j = 0; j < g_ttsPrevProcCount; j++)
+        {
+            if (g_ttsPrevProcs[j].pid == listaProcessos[i].pid &&
+                _stricmp(g_ttsPrevProcs[j].exeFile, listaProcessos[i].exeFile) == 0)
+            {
+                found = 1;
+                break;
+            }
+        }
+        if (!found && listaProcessos[i].pid > 4 && listaProcessos[i].exeFile[0])
+        {
+            if (startedCount < 64)
+                startedIdx[startedCount++] = i;
+        }
+    }
+
+    /* Match started processes against same-tick stops or recent stops => "restarted" */
+    for (i = 0; i < startedCount; i++)
+    {
+        const ProcessoInfo *p = &listaProcessos[startedIdx[i]];
+        int isRestart = 0;
+
+        for (j = 0; j < stoppedCount; j++)
+        {
+            if (stoppedIdx[j] >= 0 &&
+                _stricmp(g_ttsPrevProcs[stoppedIdx[j]].exeFile, p->exeFile) == 0)
+            {
+                stoppedIdx[j] = -1; /* consumed as restart */
+                isRestart = 1;
+                break;
+            }
+        }
+        if (!isRestart)
+        {
+            for (j = 0; j < g_ttsRecentStopCount; j++)
+            {
+                if (_stricmp(g_ttsRecentStops[j].exeFile, p->exeFile) == 0)
+                {
+                    g_ttsRecentStops[j] = g_ttsRecentStops[--g_ttsRecentStopCount];
+                    isRestart = 1;
+                    break;
+                }
+            }
+        }
+
+        totalEvents++;
+        {
+            int kind = isRestart ? 3 : 2;
+            if (kind > primaryKind)
+            {
+                primaryKind = kind;
+                primaryPid = p->pid;
+                strncpy_s(primaryExe, sizeof(primaryExe), p->exeFile, _TRUNCATE);
+            }
+        }
+    }
+
+    /* Record remaining stops into recent-stop buffer */
+    for (i = 0; i < stoppedCount; i++)
+    {
+        if (stoppedIdx[i] < 0)
+            continue;
+        {
+            const TtsProcSnap *s = &g_ttsPrevProcs[stoppedIdx[i]];
+            if (g_ttsRecentStopCount < TTS_RECENT_STOPS_MAX)
+            {
+                strncpy_s(g_ttsRecentStops[g_ttsRecentStopCount].exeFile,
+                          sizeof(g_ttsRecentStops[g_ttsRecentStopCount].exeFile),
+                          s->exeFile, _TRUNCATE);
+                g_ttsRecentStops[g_ttsRecentStopCount].stopTickMs = agora;
+                g_ttsRecentStopCount++;
+            }
+            totalEvents++;
+            if (primaryKind < 1)
+            {
+                primaryKind = 1;
+                primaryPid = s->pid;
+                strncpy_s(primaryExe, sizeof(primaryExe), s->exeFile, _TRUNCATE);
+            }
+        }
+    }
+
+    /* Update previous snapshot */
+    for (i = 0; i < currN; i++)
+    {
+        g_ttsPrevProcs[i].pid = listaProcessos[i].pid;
+        strncpy_s(g_ttsPrevProcs[i].exeFile, sizeof(g_ttsPrevProcs[i].exeFile),
+                  listaProcessos[i].exeFile, _TRUNCATE);
+    }
+    g_ttsPrevProcCount = currN;
+
+    /* Announce if enabled, not quiet, and outside cooldown */
+    if (!quiet && g_voiceConfig.falarProcessos && totalEvents > 0 && primaryKind > 0 &&
+        (g_ttsLastProcSpeakTick == 0 || (agora - g_ttsLastProcSpeakTick) >= 2500ULL))
+    {
+        char spokenName[96];
+        char msg[260];
+        const char *verb = (primaryKind == 3) ? "restarted" : (primaryKind == 2) ? "started" : "stopped";
+
+        g_ttsLastProcSpeakTick = agora;
+        TtsFormatProcessName(primaryExe, spokenName, sizeof(spokenName));
+        if (totalEvents > 1)
+            snprintf(msg, sizeof(msg),
+                     "The process ID %lu: %s was %s. Plus %d more process %s.",
+                     (unsigned long)primaryPid, spokenName, verb,
+                     totalEvents - 1, (totalEvents - 1 == 1) ? "change" : "changes");
+        else
+            snprintf(msg, sizeof(msg),
+                     "The process ID %lu: %s was %s.",
+                     (unsigned long)primaryPid, spokenName, verb);
+        TtsEnfileirar(msg, TTS_PRIO_NORMAL, 0, 0);
+    }
 }
 
 static void TtsProximaVoz(void)
@@ -720,7 +1561,7 @@ static void TtsProximaVoz(void)
     TtsIniciar();
 
     snprintf(msg, sizeof(msg), "Voice switched to %s.", g_voiceConfig.vozNome);
-    TtsFalar(msg, 1);
+    TtsEnfileirar(msg, TTS_PRIO_URGENT, 0, 1);
 }
 
 static void TtsMostrarMenuVozes(HWND hwndPai)
@@ -738,6 +1579,7 @@ static void TtsMostrarMenuVozes(HWND hwndPai)
     AppendMenuA(hMenu, MF_STRING | (g_voiceConfig.ativo ? MF_CHECKED : MF_UNCHECKED),
                 1, "Enable voice synthesis [Ctrl+Shift+V]");
     AppendMenuA(hMenu, MF_STRING, 2, "Read diagnostics now [Ctrl+R]");
+    AppendMenuA(hMenu, MF_STRING, 4, "Stop speaking");
     AppendMenuA(hMenu, MF_STRING, 3, "Voice settings...");
     AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
 
@@ -768,6 +1610,10 @@ static void TtsMostrarMenuVozes(HWND hwndPai)
         TtsIniciar();
         TtsLerResumoAgora();
     }
+    else if (cmd == 4)
+    {
+        TtsSilenciar();
+    }
     else if (cmd == 3)
     {
         MostrarDialogoConfigVoz(hwndPai);
@@ -778,7 +1624,7 @@ static void TtsMostrarMenuVozes(HWND hwndPai)
         g_voiceConfig.vozNome[0] = '\0';
         TtsGravarConfig();
         TtsIniciar();
-        TtsFalar("Automatic English voice selected.", 1);
+        TtsEnfileirar("Automatic English voice selected.", TTS_PRIO_URGENT, 0, 1);
     }
     else if (cmd >= 101 && (int)(cmd - 101) < total)
     {
@@ -787,7 +1633,7 @@ static void TtsMostrarMenuVozes(HWND hwndPai)
         TtsGravarConfig();
         TtsIniciar();
         snprintf(msg, sizeof(msg), "Voice switched to %s.", g_voiceConfig.vozNome);
-        TtsFalar(msg, 1);
+        TtsEnfileirar(msg, TTS_PRIO_URGENT, 0, 1);
     }
 }
 
@@ -827,49 +1673,232 @@ static void TtsAnunciarAba(int indice)
 {
     if (!g_voiceConfig.ativo || !g_voiceConfig.anunciarAbas)
         return;
+    if (TtsIsFullscreenOrQuiet())
+        return;
     if (indice >= 0 && indice < NUM_ABAS)
-        TtsFalar(UiNomeAbaLocalizado(indice), 1);
+        TtsEnfileirar(UiNomeAbaLocalizado(indice), TTS_PRIO_NORMAL, 0, 1);
 }
 
 static void TtsTickMonitor(void)
 {
     ULONGLONG agora;
+    double temp;
+    int quiet;
+
     if (!g_voiceConfig.ativo)
         return;
 
     agora = GetTickCount64();
+    temp = ObterTemperaturaMaxima();
+    quiet = TtsIsFullscreenOrQuiet();
 
-    /* Spoken alerts (30-second cooldown) */
-    if (g_voiceConfig.falarAlertas && alertaGlobalAtivo)
+    /* 1. Smart alerts with culprit + hysteresis recovery */
+    if (g_voiceConfig.falarAlertas)
     {
-        if (g_ttsLastAlertTick == 0 || (agora - g_ttsLastAlertTick) >= 30000ULL)
+        int cpuOver  = (ultimoCpuPercent > limiteCpuPercent);
+        int ramOver  = (ultimoRamPercent > limiteRamPercent);
+        int diskOver = (ultimoDiscoUsoPercent > limiteDiscoPercent);
+        int tempOver = (temp >= 85.0);
+
+        if ((cpuOver || ramOver || diskOver || tempOver) &&
+            (g_ttsLastAlertTick == 0 || (agora - g_ttsLastAlertTick) >= 30000ULL))
         {
             char msg[256];
+            char procName[96];
             msg[0] = '\0';
-            if (ultimoCpuPercent > limiteCpuPercent)
+
+            if (cpuOver)
+            {
+                double topCpu = 0.0;
+                if (TtsFindTopCpuProcess(procName, sizeof(procName), &topCpu) && topCpu >= 5.0)
+                    snprintf(msg, sizeof(msg),
+                             "Warning. CPU usage at %.0f percent, led by %s.",
+                             ultimoCpuPercent, procName);
+                else
+                    snprintf(msg, sizeof(msg),
+                             "Warning. CPU usage at %.0f percent.", ultimoCpuPercent);
+                g_ttsAlertCpuActive = 1;
+            }
+            else if (ramOver)
+            {
+                SIZE_T topMb = 0;
+                if (TtsFindTopRamProcess(procName, sizeof(procName), &topMb) && topMb > 0)
+                    snprintf(msg, sizeof(msg),
+                             "Warning. Memory usage at %.0f percent, led by %s.",
+                             ultimoRamPercent, procName);
+                else
+                    snprintf(msg, sizeof(msg),
+                             "Warning. Memory usage at %.0f percent.", ultimoRamPercent);
+                g_ttsAlertRamActive = 1;
+            }
+            else if (tempOver)
+            {
                 snprintf(msg, sizeof(msg),
-                         "System alert: CPU at %.0f percent.",
-                         ultimoCpuPercent);
-            else if (ultimoRamPercent > limiteRamPercent)
+                         "Warning. CPU temperature reached %.0f degrees.", temp);
+                g_ttsAlertTempActive = 1;
+            }
+            else if (diskOver)
+            {
                 snprintf(msg, sizeof(msg),
-                         "System alert: memory at %.0f percent.",
-                         ultimoRamPercent);
-            else if (ultimoDiscoUsoPercent > limiteDiscoPercent)
-                snprintf(msg, sizeof(msg),
-                         "System alert: disk at %.0f percent.",
-                         ultimoDiscoUsoPercent);
+                         "Warning. Disk usage at %.0f percent.", ultimoDiscoUsoPercent);
+                g_ttsAlertDiskActive = 1;
+            }
 
             if (msg[0])
             {
                 g_ttsLastAlertTick = agora;
-                TtsFalar(msg, 1);
+                TtsEnfileirar(msg, TTS_PRIO_URGENT, 1, 1);
                 return;
+            }
+        }
+
+        /* Recovery announcements (with hysteresis so brief fluctuations don't spam) */
+        if (g_ttsAlertCpuActive && ultimoCpuPercent < limiteCpuPercent - 8.0)
+        {
+            g_ttsAlertCpuActive = 0;
+            if (!quiet)
+                TtsEnfileirar("CPU usage has returned to normal.", TTS_PRIO_NORMAL, 0, 0);
+        }
+        if (g_ttsAlertRamActive && ultimoRamPercent < limiteRamPercent - 5.0)
+        {
+            g_ttsAlertRamActive = 0;
+            if (!quiet)
+                TtsEnfileirar("Memory usage has returned to normal.", TTS_PRIO_NORMAL, 0, 0);
+        }
+        if (g_ttsAlertTempActive && temp > 0.5 && temp < 78.0)
+        {
+            g_ttsAlertTempActive = 0;
+            if (!quiet)
+                TtsEnfileirar("CPU temperature has returned to normal.", TTS_PRIO_NORMAL, 0, 0);
+        }
+        if (g_ttsAlertDiskActive && ultimoDiscoUsoPercent < limiteDiscoPercent - 3.0)
+        {
+            g_ttsAlertDiskActive = 0;
+            if (!quiet)
+                TtsEnfileirar("Disk usage has returned to normal.", TTS_PRIO_NORMAL, 0, 0);
+        }
+    }
+
+    /* 2. Power, battery & network anomaly events */
+    if (g_voiceConfig.falarEventos)
+    {
+        SYSTEM_POWER_STATUS pwr;
+        if (GetSystemPowerStatus(&pwr) && pwr.BatteryFlag != 128 && pwr.BatteryLifePercent <= 100)
+        {
+            int ac = (int)pwr.ACLineStatus;
+            if (g_ttsLastAcLine >= 0 && ac != g_ttsLastAcLine && (ac == 0 || ac == 1))
+            {
+                TtsEnfileirar(ac == 1 ? "Power adapter connected." : "Switched to battery power.",
+                              TTS_PRIO_NORMAL, 0, 0);
+            }
+            g_ttsLastAcLine = ac;
+
+            if (ac == 0)
+            {
+                if (pwr.BatteryLifePercent <= 10 && !g_ttsBattCritWarned)
+                {
+                    char bmsg[96];
+                    g_ttsBattCritWarned = 1;
+                    g_ttsBattLowWarned = 1;
+                    snprintf(bmsg, sizeof(bmsg), "Critical battery warning. %u percent remaining.",
+                             (unsigned)pwr.BatteryLifePercent);
+                    TtsEnfileirar(bmsg, TTS_PRIO_URGENT, 1, 1);
+                }
+                else if (pwr.BatteryLifePercent <= 20 && !g_ttsBattLowWarned)
+                {
+                    char bmsg[96];
+                    g_ttsBattLowWarned = 1;
+                    snprintf(bmsg, sizeof(bmsg), "Battery low. %u percent remaining.",
+                             (unsigned)pwr.BatteryLifePercent);
+                    TtsEnfileirar(bmsg, TTS_PRIO_NORMAL, 1, 0);
+                }
+            }
+            else if (pwr.BatteryLifePercent > 25)
+            {
+                g_ttsBattLowWarned = 0;
+                g_ttsBattCritWarned = 0;
+            }
+        }
+
+        /* Network latency / packet loss monitor */
+        {
+            PingEstado pe;
+            WifiEstado we;
+            PingWifiObter(&pe, &we);
+            if (pe.ativo && !pe.semGateway && pe.enviados >= 5)
+            {
+                int badNet = (pe.perdaJanela >= 25.0) || (!isnan(pe.ultimoMs) && pe.ultimoMs >= 180.0);
+                if (badNet && !g_ttsNetIssueActive &&
+                    (g_ttsLastNetAlertTick == 0 || (agora - g_ttsLastNetAlertTick) >= 60000ULL))
+                {
+                    char nmsg[140];
+                    g_ttsNetIssueActive = 1;
+                    g_ttsLastNetAlertTick = agora;
+                    if (pe.perdaJanela >= 25.0)
+                        snprintf(nmsg, sizeof(nmsg), "Network warning. %.0f percent packet loss detected.",
+                                 pe.perdaJanela);
+                    else
+                        snprintf(nmsg, sizeof(nmsg), "High network latency detected. %.0f milliseconds.",
+                                 pe.ultimoMs);
+                    if (!quiet)
+                        TtsEnfileirar(nmsg, TTS_PRIO_NORMAL, 1, 0);
+                }
+                else if (g_ttsNetIssueActive && pe.perdaJanela < 5.0 &&
+                         !isnan(pe.ultimoMs) && pe.ultimoMs >= 0.0 && pe.ultimoMs < 100.0)
+                {
+                    g_ttsNetIssueActive = 0;
+                    if (!quiet)
+                        TtsEnfileirar("Network latency has stabilized.", TTS_PRIO_NORMAL, 0, 0);
+                }
+            }
+
+            /* Wi-Fi connection / SSID transition monitor */
+            if (we.adaptador)
+            {
+                int conn = we.ligado ? 1 : 0;
+                if (g_ttsLastWifiConnected >= 0)
+                {
+                    if (conn && !g_ttsLastWifiConnected)
+                    {
+                        char wmsg[128];
+                        if (we.ssid[0])
+                            snprintf(wmsg, sizeof(wmsg), "Connected to Wi-Fi network %s.", we.ssid);
+                        else
+                            snprintf(wmsg, sizeof(wmsg), "Wi-Fi connected.");
+                        TtsEnfileirar(wmsg, TTS_PRIO_NORMAL, 0, 0);
+                    }
+                    else if (!conn && g_ttsLastWifiConnected)
+                    {
+                        TtsEnfileirar("Wi-Fi disconnected.", TTS_PRIO_NORMAL, 1, 0);
+                    }
+                    else if (conn && we.ssid[0] && g_ttsLastWifiSsid[0] &&
+                             _stricmp(we.ssid, g_ttsLastWifiSsid) != 0)
+                    {
+                        char wmsg[128];
+                        snprintf(wmsg, sizeof(wmsg), "Wi-Fi switched to %s.", we.ssid);
+                        TtsEnfileirar(wmsg, TTS_PRIO_NORMAL, 0, 0);
+                    }
+                }
+                g_ttsLastWifiConnected = conn;
+                strncpy_s(g_ttsLastWifiSsid, sizeof(g_ttsLastWifiSsid), conn ? we.ssid : "", _TRUNCATE);
             }
         }
     }
 
-    /* Periodic spoken summary */
-    if (g_voiceConfig.resumoIntervaloS >= 10)
+    /* 2b. Process lifecycle events (started / stopped / restarted) */
+    TtsMonitorarProcessos(agora, quiet);
+
+    /* 2c. Background new-connection monitor when not on the Connections tab */
+    if (g_voiceConfig.falarConexoes && abaAtual != 8 &&
+        (g_ttsLastBgConnScanTick == 0 || (agora - g_ttsLastBgConnScanTick) >= 3000ULL))
+    {
+        g_ttsLastBgConnScanTick = agora;
+        ConexoesRecolher();
+        CxVerificarNovasLigacoes();
+    }
+
+    /* 3. Periodic spoken summary (paused in fullscreen / gaming mode) */
+    if (!quiet && g_voiceConfig.resumoIntervaloS >= 10)
     {
         ULONGLONG periodoMs = (ULONGLONG)g_voiceConfig.resumoIntervaloS * 1000ULL;
         if (g_ttsLastSummaryTick == 0)
@@ -877,7 +1906,6 @@ static void TtsTickMonitor(void)
         else if ((agora - g_ttsLastSummaryTick) >= periodoMs)
         {
             char frase[256];
-            double temp = ObterTemperaturaMaxima();
             g_ttsLastSummaryTick = agora;
             if (temp > 0.5)
                 snprintf(frase, sizeof(frase),
@@ -887,7 +1915,7 @@ static void TtsTickMonitor(void)
                 snprintf(frase, sizeof(frase),
                          "CPU %.0f percent, RAM %.0f percent, GPU %.0f percent.",
                          ultimoCpuPercent, ultimoRamPercent, ultimoGpuPercent);
-            TtsFalar(frase, 0);
+            TtsEnfileirar(frase, TTS_PRIO_LOW, 0, 0);
         }
     }
 }
@@ -903,6 +1931,11 @@ static void TtsTickMonitor(void)
 #define IDC_VOZ_COMBO_VOZ    7208
 #define IDC_VOZ_EDIT_USER    7209
 #define IDC_VOZ_EDIT_PITCH   7210
+#define IDC_VOZ_CHK_EVENTOS  7211
+#define IDC_VOZ_CHK_QUIET    7212
+#define IDC_VOZ_CHK_PROCS    7213
+#define IDC_VOZ_CHK_CONNS    7214
+#define IDC_VOZ_CHK_SEARCH   7215
 
 static char g_ttsVoicesList[TTS_MAX_VOICES][128];
 static int g_ttsVoicesCount = 0;
@@ -922,6 +1955,11 @@ static INT_PTR CALLBACK DialogoConfigVozProc(HWND hDlg, UINT msg, WPARAM wParam,
         CheckDlgButton(hDlg, IDC_VOZ_CHK_ATIVO, g_voiceConfig.ativo ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(hDlg, IDC_VOZ_CHK_ALERTAS, g_voiceConfig.falarAlertas ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(hDlg, IDC_VOZ_CHK_ABAS, g_voiceConfig.anunciarAbas ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(hDlg, IDC_VOZ_CHK_EVENTOS, g_voiceConfig.falarEventos ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(hDlg, IDC_VOZ_CHK_PROCS, g_voiceConfig.falarProcessos ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(hDlg, IDC_VOZ_CHK_CONNS, g_voiceConfig.falarConexoes ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(hDlg, IDC_VOZ_CHK_SEARCH, g_voiceConfig.falarPesquisas ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(hDlg, IDC_VOZ_CHK_QUIET, g_voiceConfig.pausarFullscreen ? BST_CHECKED : BST_UNCHECKED);
         SetDlgItemTextA(hDlg, IDC_VOZ_EDIT_USER, g_voiceConfig.userName);
         snprintf(buf, sizeof(buf), "%d", g_voiceConfig.velocidade);
         SetDlgItemTextA(hDlg, IDC_VOZ_EDIT_RATE, buf);
@@ -984,6 +2022,11 @@ static INT_PTR CALLBACK DialogoConfigVozProc(HWND hDlg, UINT msg, WPARAM wParam,
             g_voiceConfig.ativo = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_ATIVO) == BST_CHECKED);
             g_voiceConfig.falarAlertas = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_ALERTAS) == BST_CHECKED);
             g_voiceConfig.anunciarAbas = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_ABAS) == BST_CHECKED);
+            g_voiceConfig.falarEventos = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_EVENTOS) == BST_CHECKED);
+            g_voiceConfig.falarProcessos = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_PROCS) == BST_CHECKED);
+            g_voiceConfig.falarConexoes = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_CONNS) == BST_CHECKED);
+            g_voiceConfig.falarPesquisas = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_SEARCH) == BST_CHECKED);
+            g_voiceConfig.pausarFullscreen = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_QUIET) == BST_CHECKED);
 
             GetDlgItemTextA(hDlg, IDC_VOZ_EDIT_USER, buf, sizeof(buf));
             TtsTrimString(buf);
@@ -1041,7 +2084,7 @@ static INT_PTR CALLBACK DialogoConfigVozProc(HWND hDlg, UINT msg, WPARAM wParam,
 
 static void MostrarDialogoConfigVoz(HWND hwndPai)
 {
-    static WORD b[1280];
+    static WORD b[1536];
     WORD *p = b;
 #define WSTR_V(s)                \
     do                           \
@@ -1079,11 +2122,11 @@ static void MostrarDialogoConfigVoz(HWND hwndPai)
     DLGTEMPLATE *d = (DLGTEMPLATE *)p;
     d->style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER | DS_SETFONT;
     d->dwExtendedStyle = 0;
-    d->cdit = 18;
+    d->cdit = 23;
     d->x = 0;
     d->y = 0;
     d->cx = 268;
-    d->cy = 225;
+    d->cy = 305;
     p += sizeof(DLGTEMPLATE) / sizeof(WORD);
     *p++ = 0;
     *p++ = 0;
@@ -1092,30 +2135,35 @@ static void MostrarDialogoConfigVoz(HWND hwndPai)
     WSTR_V(L"Segoe UI");
 
     CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 10, 244, 12, IDC_VOZ_CHK_ATIVO, 0x0080, L"Enable voice synthesis");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 26, 244, 12, IDC_VOZ_CHK_ALERTAS, 0x0080, L"Speak alerts (CPU / RAM / Disk)");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 42, 244, 12, IDC_VOZ_CHK_ABAS, 0x0080, L"Announce tab changes");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 26, 244, 12, IDC_VOZ_CHK_ALERTAS, 0x0080, L"Speak alerts & recovery (CPU / RAM / Disk / Temp)");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 42, 244, 12, IDC_VOZ_CHK_EVENTOS, 0x0080, L"Announce power, Wi-Fi, USB drives, services & LAN");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 58, 244, 12, IDC_VOZ_CHK_PROCS, 0x0080, L"Announce process started / stopped / restarted");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 74, 244, 12, IDC_VOZ_CHK_CONNS, 0x0080, L"Announce new established connections");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 90, 244, 12, IDC_VOZ_CHK_SEARCH, 0x0080, L"Announce manual search results");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 106, 244, 12, IDC_VOZ_CHK_ABAS, 0x0080, L"Announce tab changes");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 122, 244, 12, IDC_VOZ_CHK_QUIET, 0x0080, L"Pause chatter in fullscreen / gaming mode");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 62, 86, 12, -1, 0x0082, L"Username:");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 0, 102, 60, 154, 14, IDC_VOZ_EDIT_USER, 0x0081, L"");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 142, 86, 12, -1, 0x0082, L"Username:");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 0, 102, 140, 154, 14, IDC_VOZ_EDIT_USER, 0x0081, L"");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 84, 86, 12, -1, 0x0082, L"English Voice:");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, 0, 102, 82, 154, 110, IDC_VOZ_COMBO_VOZ, 0x0085, L"");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 164, 86, 12, -1, 0x0082, L"English Voice:");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, 0, 102, 162, 154, 110, IDC_VOZ_COMBO_VOZ, 0x0085, L"");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 108, 140, 12, -1, 0x0082, L"Speed / Rate (-5 to 5):");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, 0, 164, 106, 55, 13, IDC_VOZ_EDIT_RATE, 0x0081, L"1");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 188, 140, 12, -1, 0x0082, L"Speed / Rate (-5 to 5):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, 0, 164, 186, 55, 13, IDC_VOZ_EDIT_RATE, 0x0081, L"1");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 128, 140, 12, -1, 0x0082, L"Pitch (-5 to 5):");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, 0, 164, 126, 55, 13, IDC_VOZ_EDIT_PITCH, 0x0081, L"0");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 208, 140, 12, -1, 0x0082, L"Pitch (-5 to 5):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, 0, 164, 206, 55, 13, IDC_VOZ_EDIT_PITCH, 0x0081, L"0");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 148, 140, 12, -1, 0x0082, L"Volume (0 to 100):");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 164, 146, 55, 13, IDC_VOZ_EDIT_VOL, 0x0081, L"85");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 228, 140, 12, -1, 0x0082, L"Volume (0 to 100):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 164, 226, 55, 13, IDC_VOZ_EDIT_VOL, 0x0081, L"85");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 168, 140, 12, -1, 0x0082, L"Summary interval (s, 0=off):");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 164, 166, 55, 13, IDC_VOZ_EDIT_INT, 0x0081, L"60");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 248, 140, 12, -1, 0x0082, L"Summary interval (s, 0=off):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 164, 246, 55, 13, IDC_VOZ_EDIT_INT, 0x0081, L"60");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 12, 194, 74, 16, IDC_VOZ_BTN_TEST, 0x0080, L"Test Greeting");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 0, 144, 194, 54, 16, IDOK, 0x0080, L"Save");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 202, 194, 54, 16, IDCANCEL, 0x0080, L"Cancel");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 12, 274, 74, 16, IDC_VOZ_BTN_TEST, 0x0080, L"Test Greeting");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 0, 144, 274, 54, 16, IDOK, 0x0080, L"Save");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 202, 274, 54, 16, IDCANCEL, 0x0080, L"Cancel");
 
     DialogBoxIndirectA(GetModuleHandle(NULL), (LPDLGTEMPLATE)b, hwndPai, DialogoConfigVozProc);
 #undef WSTR_V

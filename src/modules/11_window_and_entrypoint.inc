@@ -580,7 +580,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         if (LOWORD(wParam) == IDC_EDIT_PESQUISA_CX &&
             HIWORD(wParam) == EN_CHANGE)
         {
+            char kw[128] = {0};
             AtualizarLigacoes();
+            if (hEditLig)
+                GetWindowTextA(hEditLig, kw, (int)sizeof(kw));
+            TtsAgendarPesquisa("connections", kw, g_cxVisiveis);
             return 0;
         }
         if (LOWORD(wParam) == IDC_CHK_AGRUPAR &&
@@ -600,7 +604,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         if (LOWORD(wParam) == IDC_EDIT_PESQUISA_PROC &&
             HIWORD(wParam) == EN_CHANGE)
         {
+            char kw[128] = {0};
             AtualizarListViewProcessos();
+            if (hEditPesquisaProc)
+                GetWindowTextA(hEditPesquisaProc, kw, (int)sizeof(kw));
+            TtsAgendarPesquisa("processes", kw, g_lvTotal);
             return 0;
         }
         if (LOWORD(wParam) >= IDC_SETTINGS_HDR_ALERT &&
@@ -638,6 +646,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         if (LOWORD(wParam) == IDC_SETTINGS_OV_TOGGLE)
         {
             ToggleOverlay();
+            TtsAnunciarAcao(overlayAtivo ? "Overlay enabled." : "Overlay disabled.");
             AtualizarDefinicoesVisibilidade();
             return 0;
         }
@@ -657,6 +666,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             if (logAtivo)
             {
                 FecharLogCSV();
+                TtsAnunciarAcao("CSV logging stopped.");
                 MessageBoxA(hwnd, "CSV log stopped.", "WinMon", MB_OK | MB_ICONINFORMATION);
             }
             else
@@ -665,6 +675,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                 if (logAtivo)
                 {
                     char msg[MAX_PATH + 64];
+                    TtsAnunciarAcao("CSV logging started.");
                     snprintf(msg, sizeof(msg), "CSV log started:\n%s", logNomeFicheiro);
                     MessageBoxA(hwnd, msg, "WinMon", MB_OK | MB_ICONINFORMATION);
                 }
@@ -675,6 +686,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         if (LOWORD(wParam) == IDC_SETTINGS_SNAPSHOT)
         {
             ExportarSnapshot();
+            TtsAnunciarAcao("System snapshot exported.");
             return 0;
         }
         if (LOWORD(wParam) == ID_SETTINGS_HELP)
@@ -816,6 +828,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         if (LOWORD(wParam) == ID_TOGGLE_OVERLAY)
         {
             ToggleOverlay();
+            TtsAnunciarAcao(overlayAtivo ? "Overlay enabled." : "Overlay disabled.");
             AtualizarDefinicoesVisibilidade();
             return 0;
         }
@@ -846,6 +859,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         if ((int)wParam == HOTKEY_ID_OVERLAY)
         {
             ToggleOverlay();
+            TtsAnunciarAcao(overlayAtivo ? "Overlay enabled." : "Overlay disabled.");
             AtualizarDefinicoesVisibilidade();
         }
         else if ((int)wParam == HOTKEY_ID_COMPACT)
@@ -857,6 +871,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         {
             SessaoAdicionarMarcador("Manual marker");
             EnviarBalloon("WinMon", "Session marker recorded (Ctrl+Shift+M).");
+            TtsAnunciarAcao("Session marker recorded.");
         }
         else if ((int)wParam == HOTKEY_ID_VOICE)
         {
@@ -865,9 +880,34 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         }
         return 0;
 
+    case WM_DEVICECHANGE:
+        if ((wParam == DBT_DEVICEARRIVAL || wParam == DBT_DEVICEREMOVECOMPLETE) && lParam != 0)
+        {
+            PDEV_BROADCAST_HDR hdr = (PDEV_BROADCAST_HDR)lParam;
+            if (hdr->dbch_devicetype == DBT_DEVTYP_VOLUME)
+            {
+                PDEV_BROADCAST_VOLUME vol = (PDEV_BROADCAST_VOLUME)lParam;
+                DWORD mask = vol->dbcv_unitmask;
+                char letter = 0;
+                int bit;
+                for (bit = 0; bit < 26; bit++)
+                {
+                    if (mask & (1u << bit))
+                    {
+                        letter = (char)('A' + bit);
+                        break;
+                    }
+                }
+                TtsAnunciarDrive(letter, wParam == DBT_DEVICEARRIVAL ? 1 : 0);
+            }
+        }
+        return TRUE;
+
     case WM_TIMER:
         if (wParam == TIMER_ID)
             AtualizarMonitor();
+        else if (wParam == TIMER_ID_SEARCH_TTS)
+            TtsExecutarPesquisaPendente();
         return 0;
 
     case WM_DESTROY:

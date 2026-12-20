@@ -57,6 +57,7 @@
 #include <icmpapi.h>
 #include <wlanapi.h>
 #include <winhttp.h>
+#include <dbt.h>
 
 #pragma comment(lib, "pdh.lib")
 #pragma comment(lib, "iphlpapi.lib")
@@ -87,6 +88,7 @@ static const IID LOCAL_IID_IWbemLocator =
 #define IID_IWbemLocator LOCAL_IID_IWbemLocator
 
 #define TIMER_ID 1
+#define TIMER_ID_SEARCH_TTS 2
 #define BUFFER_SIZE 16384
 #define MAX_PROCESSES 2048
 #define MAX_ALERT_RANGES 32
@@ -667,6 +669,13 @@ static void TtsTickMonitor(void);
 static void TtsAtualizarBotaoUI(void);
 static void TtsProximaVoz(void);
 static void TtsMostrarMenuVozes(HWND hwndPai);
+static void TtsAnunciarNovoDispositivoLan(int count);
+static void TtsAnunciarNovaConexao(const char *proc, DWORD pid, const char *remoto, int portaIncomum);
+static void TtsAgendarPesquisa(const char *area, const char *keyword, int count);
+static void TtsExecutarPesquisaPendente(void);
+static void TtsAnunciarServico(const char *serviceName, const char *action);
+static void TtsAnunciarDrive(char letter, int connected);
+static void TtsAnunciarAcao(const char *text);
 static const char *UiNomeAbaLocalizado(int indice);
 static void MostrarDialogoConfigVoz(HWND hwndPai);
 static void AplicarIdiomaInterface(void);

@@ -755,7 +755,10 @@ static void CxVerificarNovasLigacoes(void)
     for(i=0;i<g_conexoesTotal;i++) { ConexaoInfo*c=&g_conexoes[i]; if(CxEhConhecida(c)) continue;
         if(g_cxConhecidasN>=CX_CONHECIDAS_MAX) { g_cxConhecidasN=0; break; }
         { CxConhecida*k=&g_cxConhecidas[g_cxConhecidasN++];k->pid=c->pid;k->udp=c->udp;k->v6=c->v6;strncpy_s(k->local,sizeof(k->local),c->local,_TRUNCATE);strncpy_s(k->remoto,sizeof(k->remoto),c->remoto,_TRUNCATE); }
-        if(!alertou && !c->udp && c->estabelecida && strcmp(c->remoto,"*")!=0 && now-g_cxUltimoAlerta>15000) { char msg[180]; snprintf(msg,sizeof(msg),"New connection from %s (PID %lu): %s",c->proc,(unsigned long)c->pid,c->remoto); EnviarBalloon("WinMon — New Connection",msg); g_cxUltimoAlerta=now; alertou=1; }
+        if(!c->udp && c->estabelecida && strcmp(c->remoto,"*")!=0) {
+            TtsAnunciarNovaConexao(c->proc, c->pid, c->remoto, c->portaIncomum);
+            if(!alertou && now-g_cxUltimoAlerta>15000) { char msg[180]; snprintf(msg,sizeof(msg),"New connection from %s (PID %lu): %s",c->proc,(unsigned long)c->pid,c->remoto); EnviarBalloon("WinMon — New Connection",msg); g_cxUltimoAlerta=now; alertou=1; }
+        }
     }
 }
 

@@ -1289,6 +1289,17 @@ static void WM_SvcRunAction(HWND owner, WinServiceInfo *svc, UINT cmd)
 
     if (err != ERROR_SUCCESS)
         WM_SvcShowError(owner, err);
+    else
+    {
+        const char *act = (cmd == IDM_SVC_START)   ? "started"
+                        : (cmd == IDM_SVC_STOP)    ? "stopped"
+                        : (cmd == IDM_SVC_RESTART) ? "restarted"
+                        : (cmd == IDM_SVC_PAUSE)   ? "paused"
+                        : (cmd == IDM_SVC_RESUME)  ? "resumed"
+                                                   : NULL;
+        if (act)
+            TtsAnunciarServico(svc->displayName[0] ? svc->displayName : svc->serviceName, act);
+    }
 }
 
 static void WM_SvcSetStartType(HWND owner, WinServiceInfo *svc, DWORD type)
@@ -1787,7 +1798,11 @@ static int WM_ServicesCommand(
 
         if (codigo == EN_CHANGE)
         {
+            char kw[128] = {0};
             WM_ServicesApplyFilter();
+            if (hEditPesquisaServicos)
+                GetWindowTextA(hEditPesquisaServicos, kw, (int)sizeof(kw));
+            TtsAgendarPesquisa("services", kw, hListViewServicos ? ListView_GetItemCount(hListViewServicos) : 0);
             return 1;
         }
 

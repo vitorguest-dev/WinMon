@@ -596,6 +596,7 @@ static void LanScanConcluido(void)
                  outros, novos);
         snprintf(msg, sizeof(msg), "%d new device(s) on local network, e.g. %s", novos, primeiro);
         EnviarBalloon("WinMon - New network device", msg);
+        TtsAnunciarNovoDispositivoLan(novos);
         if (hLanAceitar)
             EnableWindow(hLanAceitar, TRUE);
     }
