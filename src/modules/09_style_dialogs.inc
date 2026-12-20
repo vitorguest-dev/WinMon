@@ -32,6 +32,7 @@ static INT_PTR CALLBACK DialogoEstiloMainProc(HWND hDlg, UINT msg,
     case WM_INITDIALOG:
     {
         char tb[16];
+        UiApplyWindowFrame(hDlg);
         snprintf(tb, sizeof(tb), "%d", g_mainConfig.espessuraLinhas);
         SetDlgItemTextA(hDlg, IDC_MAIN_SPIN_THICK, tb);
         CheckDlgButton(hDlg, IDC_MAIN_CHK_GRID, g_mainConfig.mostrarGrelha ? BST_CHECKED : BST_UNCHECKED);
@@ -289,6 +290,7 @@ static INT_PTR CALLBACK DialogoConfigTrayProc(HWND hDlg, UINT msg, WPARAM wParam
     (void)lParam;
     if (msg == WM_INITDIALOG)
     {
+        UiApplyWindowFrame(hDlg);
         CheckDlgButton(hDlg, IDC_TRAY_CPU, g_trayConfig.mostrarCpu ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(hDlg, IDC_TRAY_RAM, g_trayConfig.mostrarRam ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(hDlg, IDC_TRAY_TEMP, g_trayConfig.mostrarTemperatura ? BST_CHECKED : BST_UNCHECKED);

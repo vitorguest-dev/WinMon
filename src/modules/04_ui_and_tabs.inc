@@ -32,40 +32,78 @@ void AplicarCoresDeAlerta()
 
 static void AplicarEstiloJanelaPrincipal(void)
 {
-    if (!hEdit)
-        return;
+    int i;
 
-    HFONT hNovaFonte = CreateFontIndirectA(&g_mainConfig.fonteEdit);
-    if (hNovaFonte)
+    if (hMainWindow)
+        UiApplyWindowFrame(hMainWindow);
+    if (hProcessDetail && IsWindow(hProcessDetail))
+        UiApplyWindowFrame(hProcessDetail);
+    if (hAlertHistory && IsWindow(hAlertHistory))
+        UiApplyWindowFrame(hAlertHistory);
+
+    UiUpdateThemeButtonLabel();
+
+    if (hEdit)
     {
-        if (hFontMonitor)
-            DeleteObject(hFontMonitor);
-        hFontMonitor = hNovaFonte;
-        SendMessage(hEdit, WM_SETFONT, (WPARAM)hFontMonitor, TRUE);
+        HFONT hNovaFonte = CreateFontIndirectA(&g_mainConfig.fonteEdit);
+        if (hNovaFonte)
+        {
+            if (hFontMonitor)
+                DeleteObject(hFontMonitor);
+            hFontMonitor = hNovaFonte;
+            SendMessage(hEdit, WM_SETFONT, (WPARAM)hFontMonitor, TRUE);
+        }
+
+        UiApplyControlTheme(hEdit);
+        SendMessage(hEdit, EM_SETBKGNDCOLOR, 0, (LPARAM)g_mainConfig.corFundoEdit);
+
+        {
+            CHARFORMAT2A cf;
+            ZeroMemory(&cf, sizeof(cf));
+            cf.cbSize = sizeof(CHARFORMAT2A);
+            cf.dwMask = CFM_COLOR;
+            cf.crTextColor = g_mainConfig.corTextoEdit;
+
+            SendMessage(hEdit, EM_SETSEL, 0, -1);
+            SendMessage(hEdit, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
+            SendMessage(hEdit, EM_SETSEL, 0, 0);
+        }
+
+        AplicarCoresDeAlerta();
     }
 
-    SendMessage(hEdit, EM_SETBKGNDCOLOR, 0, (LPARAM)g_mainConfig.corFundoEdit);
+    UiApplyListViewTheme(hListViewProc);
+    UiApplyListViewTheme(hListViewLig);
+    UiApplyListViewTheme(hLanList);
+    UiApplyListViewTheme(hTraceList);
+    UiApplyListViewTheme(hDnsList);
+    UiApplyListViewTheme(hListViewServicos);
 
-    CHARFORMAT2A cf;
-    ZeroMemory(&cf, sizeof(cf));
-    cf.cbSize = sizeof(CHARFORMAT2A);
-    cf.dwMask = CFM_COLOR;
-    cf.crTextColor = g_mainConfig.corTextoEdit;
+    if (hEditEnergia)    UiApplyControlTheme(hEditEnergia);
+    if (hEditVentoinhas) UiApplyControlTheme(hEditVentoinhas);
+    if (hEditSistema)    UiApplyControlTheme(hEditSistema);
 
-    SendMessage(hEdit, EM_SETSEL, 0, -1);
-    SendMessage(hEdit, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
-    SendMessage(hEdit, EM_SETSEL, 0, 0);
+    for (i = 0; i < NUM_ABAS; i++)
+        if (hNav[i])
+            InvalidateRect(hNav[i], NULL, FALSE);
 
-    AplicarCoresDeAlerta();
+    if (hBtnOverlay)    InvalidateRect(hBtnOverlay, NULL, FALSE);
+    if (hBtnCfgOverlay) InvalidateRect(hBtnCfgOverlay, NULL, FALSE);
+    if (hBtnInterval)   InvalidateRect(hBtnInterval, NULL, FALSE);
+    if (hBtnTheme)      InvalidateRect(hBtnTheme, NULL, FALSE);
+    if (hBtnGraphPNG)   InvalidateRect(hBtnGraphPNG, NULL, FALSE);
 
-    InvalidateRect(hGraphCPU, NULL, FALSE);
-    InvalidateRect(hGraphRAM, NULL, FALSE);
-    InvalidateRect(hGraphTemp, NULL, FALSE);
-    InvalidateRect(hGraphDisk, NULL, FALSE);
-    InvalidateRect(hGraphNet, NULL, FALSE);
-    InvalidateRect(hGraphGPU, NULL, FALSE);
-    InvalidateRect(hGraphProcesses, NULL, FALSE);
-    InvalidateRect(hDashboard, NULL, FALSE);
+    if (hGraphCPU)       InvalidateRect(hGraphCPU, NULL, FALSE);
+    if (hGraphRAM)       InvalidateRect(hGraphRAM, NULL, FALSE);
+    if (hGraphTemp)      InvalidateRect(hGraphTemp, NULL, FALSE);
+    if (hGraphDisk)      InvalidateRect(hGraphDisk, NULL, FALSE);
+    if (hGraphNet)       InvalidateRect(hGraphNet, NULL, FALSE);
+    if (hGraphGPU)       InvalidateRect(hGraphGPU, NULL, FALSE);
+    if (hGraphProcesses) InvalidateRect(hGraphProcesses, NULL, FALSE);
+    if (hDashboard)      InvalidateRect(hDashboard, NULL, FALSE);
+    if (hCompact)        InvalidateRect(hCompact, NULL, FALSE);
+    if (hMainWindow)     RedrawWindow(hMainWindow, NULL, NULL,
+                                      RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
 
 void AtualizarTituloJanela()
@@ -425,6 +463,9 @@ static void MostrarAba(int indice)
 static void RedimensionarConteudo(HWND hwnd)
 {
     RECT rc;
+    RECT content;
+    int btnY = (HEADER_ALTURA - 28) / 2;
+    int rx;
     GetClientRect(hwnd, &rc);
 
     if (g_compactMode)
@@ -434,179 +475,202 @@ static void RedimensionarConteudo(HWND hwnd)
         return;
     }
 
-    /*
-     * Posições calculadas da direita para a esquerda (com margem de 4px):
-     * 1. Overlay [Ctrl+Shift+O]     : Largura 118 -> X = rc.right - 122
-     * 2. Engrenagem (CFG)     : Largura 26  -> X = rc.right - 152
-     * 3. Atualizacao: X s     : Largura 116 -> X = rc.right - 272
-     * 4. Definicoes [Ctrl+D]  : Largura 116 -> X = rc.right - 392
-     */
-
-    if (hAppStatus)
-        MoveWindow(hAppStatus, NAV_LARGURA + 18, 4, 190, 24, TRUE);
-
-    if (hBtnOverlay)
-        MoveWindow(hBtnOverlay, rc.right - 132, 4, 128, 24, TRUE);
-
+    /* Top header bar controls (right-aligned with 8px spacing) */
+    rx = rc.right - 14;
+    if (hBtnCfgOverlay)
     {
-        HWND hBtnCfg = GetDlgItem(hwnd, ID_CONFIG_OVERLAY);
-        if (hBtnCfg)
-            MoveWindow(hBtnCfg, rc.right - 166, 4, 30, 24, TRUE);
+        rx -= 68;
+        MoveWindow(hBtnCfgOverlay, rx, btnY, 68, 28, TRUE);
+        rx -= 8;
+    }
+    if (hBtnOverlay)
+    {
+        rx -= 128;
+        MoveWindow(hBtnOverlay, rx, btnY, 128, 28, TRUE);
+        rx -= 8;
+    }
+    if (hBtnInterval)
+    {
+        rx -= 120;
+        MoveWindow(hBtnInterval, rx, btnY, 120, 28, TRUE);
+        rx -= 8;
+    }
+    if (hBtnTheme)
+    {
+        rx -= 104;
+        MoveWindow(hBtnTheme, rx, btnY, 104, 28, TRUE);
+        rx -= 8;
+    }
+    if (hBtnGraphPNG)
+    {
+        rx -= 84;
+        MoveWindow(hBtnGraphPNG, rx, btnY, 84, 28, TRUE);
     }
 
-    if (hBtnInterval)
-        MoveWindow(hBtnInterval, rc.right - 288, 4, 116, 24, TRUE);
+    /* Sidebar navigation items with clean vertical rhythm */
+    {
+        int i;
+        int ny = 72;
+        for (i = 0; i < NUM_ABAS; i++)
+        {
+            if (i == 7 || i == 10 || i == 9)
+                ny += 6; /* subtle grouping breath */
+            if (hNav[i])
+                MoveWindow(hNav[i], 10, ny, NAV_LARGURA - 20, 30, TRUE);
+            ny += 32;
+        }
+    }
 
-    if (hBtnEstiloMain)
-        MoveWindow(hBtnEstiloMain, rc.right - 408, 4, 116, 24, TRUE);
-
-    if (hBtnGraphPNG)
-        MoveWindow(hBtnGraphPNG, rc.right - 468, 4, 58, 24, TRUE);
+    /* Content area: clean rectangle to the right of sidebar & below header */
+    content.left = NAV_LARGURA + 1;
+    content.top = HEADER_ALTURA + 1;
+    content.right = rc.right;
+    content.bottom = rc.bottom;
 
     if (hTab)
+        MoveWindow(hTab, content.left, content.top,
+                   content.right - content.left, content.bottom - content.top, FALSE);
+
+    rc = content;
+
     {
-        MoveWindow(hTab, NAV_LARGURA, 0,
-                   rc.right - NAV_LARGURA, rc.bottom, TRUE);
-
-        TabCtrl_AdjustRect(hTab, FALSE, &rc);
-        rc.left += NAV_LARGURA;
-
-        for (int i = 0; i < NUM_ABAS; i++)
-        {
-            if (hNav[i])
-                MoveWindow(hNav[i], 12, 62 + i * 29,
-                           NAV_LARGURA - 24, 26, TRUE);
-        }
-
-        if (hEdit)
-            MoveWindow(hEdit, rc.left, rc.top + 230,
-                       rc.right - rc.left,
-                       rc.bottom - rc.top - 230, TRUE);
-
+        int dashH = 266;
         if (hDashboard)
             MoveWindow(hDashboard, rc.left, rc.top,
-                       rc.right - rc.left, 230, TRUE);
+                       rc.right - rc.left, dashH, TRUE);
 
-        if (hGraphCPU)
-            MoveWindow(hGraphCPU, rc.left, rc.top,
-                       rc.right - rc.left, rc.bottom - rc.top, TRUE);
+        if (hEdit)
+            MoveWindow(hEdit, rc.left + 16, rc.top + dashH + 6,
+                       (rc.right - rc.left) - 32 > 40 ? (rc.right - rc.left) - 32 : 40,
+                       (rc.bottom - rc.top) - dashH - 20 > 40 ? (rc.bottom - rc.top) - dashH - 20 : 40,
+                       TRUE);
+    }
 
-        if (hGraphRAM)
-            MoveWindow(hGraphRAM, rc.left, rc.top,
-                       rc.right - rc.left, rc.bottom - rc.top, TRUE);
+    if (hGraphCPU)
+        MoveWindow(hGraphCPU, rc.left, rc.top,
+                   rc.right - rc.left, rc.bottom - rc.top, TRUE);
 
-        if (hGraphTemp)
-            MoveWindow(hGraphTemp, rc.left, rc.top,
-                       rc.right - rc.left, rc.bottom - rc.top, TRUE);
+    if (hGraphRAM)
+        MoveWindow(hGraphRAM, rc.left, rc.top,
+                   rc.right - rc.left, rc.bottom - rc.top, TRUE);
 
-        if (hGraphDisk)
-            MoveWindow(hGraphDisk, rc.left, rc.top,
-                       rc.right - rc.left, rc.bottom - rc.top, TRUE);
+    if (hGraphTemp)
+        MoveWindow(hGraphTemp, rc.left, rc.top,
+                   rc.right - rc.left, rc.bottom - rc.top, TRUE);
 
-        if (hGraphNet)
-            MoveWindow(hGraphNet, rc.left, rc.top,
-                       rc.right - rc.left, rc.bottom - rc.top, TRUE);
+    if (hGraphDisk)
+        MoveWindow(hGraphDisk, rc.left, rc.top,
+                   rc.right - rc.left, rc.bottom - rc.top, TRUE);
 
-        if (hGraphGPU)
-            MoveWindow(hGraphGPU, rc.left, rc.top,
-                       rc.right - rc.left, rc.bottom - rc.top, TRUE);
+    if (hGraphNet)
+        MoveWindow(hGraphNet, rc.left, rc.top,
+                   rc.right - rc.left, rc.bottom - rc.top, TRUE);
 
-        if (hGraphProcesses)
-            MoveWindow(hGraphProcesses, rc.left, rc.top,
-                       rc.right - rc.left, rc.bottom - rc.top, TRUE);
+    if (hGraphGPU)
+        MoveWindow(hGraphGPU, rc.left, rc.top,
+                   rc.right - rc.left, rc.bottom - rc.top, TRUE);
 
-        /* Barra de pesquisa + ListView de processos */
-        RedimensionarDefinicoes(&rc);
+    if (hGraphProcesses)
+        MoveWindow(hGraphProcesses, rc.left, rc.top,
+                   rc.right - rc.left, rc.bottom - rc.top, TRUE);
+
+    /* Barra de pesquisa + ListView de processos */
+    RedimensionarDefinicoes(&rc);
+
+    {
+        int pad = 14;
+        int cx = rc.left + pad;
+        int cy = rc.top + pad;
+        int cw = (rc.right - rc.left) - pad * 2;
+        int ch = (rc.bottom - rc.top) - pad * 2;
+        int barH = 34;
+        int lblW = 112;
+        int editW = 240;
+        if (cw < 100) cw = 100;
+        if (ch < 60) ch = 60;
+        if (editW > cw - lblW - 8)
+            editW = cw - lblW - 8;
+        if (editW < 60)
+            editW = 60;
+
+        if (hPainelProcessos)
+            MoveWindow(hPainelProcessos, cx, cy + 2, lblW, 24, TRUE);
+
+        if (hEditPesquisaProc)
+            MoveWindow(hEditPesquisaProc, cx + lblW + 6, cy + 2, editW, 24, TRUE);
 
         {
-            int cx = rc.left;
-            int cy = rc.top;
-            int cw = rc.right - rc.left;
-            int ch = rc.bottom - rc.top;
-            int barH = 28;   /* altura da barra de pesquisa */
-            int lblW = 74;   /* "Pesquisar:" */
-            int editW = 240; /* caixa de texto */
-            if (editW > cw - lblW - 8)
-                editW = cw - lblW - 8;
-            if (editW < 60)
-                editW = 60;
-
-            if (hPainelProcessos) /* label "Pesquisar:" */
-                MoveWindow(hPainelProcessos,
-                           cx + 4, cy + 4, lblW, 22, TRUE);
-
-            if (hEditPesquisaProc)
-                MoveWindow(hEditPesquisaProc,
-                           cx + 4 + lblW + 4, cy + 3, editW, 22, TRUE);
-
-            {
-                int chkW = 140;
-                int arvW = 130;
-                int xChk = cx + 4 + lblW + 4 + editW + 8;
-                int xArv = xChk + chkW + 4;
-                int xCnt = xArv + arvW + 4;
-                int wCnt = cx + cw - xCnt - 4;
-                if (wCnt < 0)
-                    wCnt = 0;
-
-                if (hChkAgrupar)
-                    MoveWindow(hChkAgrupar, xChk, cy + 4, chkW, 22, TRUE);
-                if (hChkArvore)
-                    MoveWindow(hChkArvore, xArv, cy + 4, arvW, 22, TRUE);
-                if (hLabelProcCount)
-                    MoveWindow(hLabelProcCount, xCnt, cy + 4, wCnt, 22, TRUE);
-            }
-
-            if (hListViewProc && ch > barH)
-                MoveWindow(hListViewProc,
-                           cx, cy + barH,
-                           cw, ch - barH, TRUE);
-        }
-
-        /* Barra de filtro + ListView de ligacoes */
-        {
-            int cx = rc.left;
-            int cy = rc.top;
-            int cw = rc.right - rc.left;
-            int ch = rc.bottom - rc.top;
-            int barH = 28;
-            int lblW = 74;
-            int editW = 240;
-            int chkW = 160;
-            int xChk, xCnt, wCnt;
-
-            if (editW > cw - lblW - 8)
-                editW = cw - lblW - 8;
-            if (editW < 60)
-                editW = 60;
-
-            xChk = cx + 4 + lblW + 4 + editW + 8;
-            xCnt = xChk + chkW + 4;
-            wCnt = cx + cw - xCnt - 4;
+            int chkW = 86;
+            int arvW = 86;
+            int xChk = cx + lblW + 6 + editW + 12;
+            int xArv = xChk + chkW + 8;
+            int xCnt = xArv + arvW + 8;
+            int wCnt = cx + cw - xCnt;
             if (wCnt < 0)
                 wCnt = 0;
 
-            if (hPainelLig)
-                MoveWindow(hPainelLig, cx + 4, cy + 4, lblW, 22, TRUE);
-            if (hEditLig)
-                MoveWindow(hEditLig, cx + 4 + lblW + 4, cy + 3, editW, 22, TRUE);
-            if (hChkLigAtivas)
-                MoveWindow(hChkLigAtivas, xChk, cy + 4, chkW, 22, TRUE);
-            if (hLabelLigCount)
-                MoveWindow(hLabelLigCount, xCnt, cy + 4, wCnt, 22, TRUE);
-            if (hListViewLig && ch > barH)
-                MoveWindow(hListViewLig, cx, cy + barH, cw, ch - barH, TRUE);
+            if (hChkAgrupar)
+                MoveWindow(hChkAgrupar, xChk, cy + 2, chkW, 24, TRUE);
+            if (hChkArvore)
+                MoveWindow(hChkArvore, xArv, cy + 2, arvW, 24, TRUE);
+            if (hLabelProcCount)
+                MoveWindow(hLabelProcCount, xCnt, cy + 2, wCnt, 24, TRUE);
         }
 
-        /* Painel de descoberta da LAN */
-        {
-            int cx = rc.left, cy = rc.top;
-            int cw = rc.right - rc.left, ch = rc.bottom - rc.top;
-            RedeLocalRedimensionar(cx, cy, cw, ch);
-        }
-        HardwareExtrasLayout(&rc);
-        SistemaInfoLayout(&rc);
-        WM_ServicesLayout(&rc);
+        if (hListViewProc && ch > barH)
+            MoveWindow(hListViewProc, cx, cy + barH, cw, ch - barH, TRUE);
     }
+
+    /* Barra de filtro + ListView de ligacoes */
+    {
+        int pad = 14;
+        int cx = rc.left + pad;
+        int cy = rc.top + pad;
+        int cw = (rc.right - rc.left) - pad * 2;
+        int ch = (rc.bottom - rc.top) - pad * 2;
+        int barH = 34;
+        int lblW = 104;
+        int editW = 240;
+        int chkW = 165;
+        int xChk, xCnt, wCnt;
+
+        if (cw < 100) cw = 100;
+        if (ch < 60) ch = 60;
+        if (editW > cw - lblW - 8)
+            editW = cw - lblW - 8;
+        if (editW < 60)
+            editW = 60;
+
+        xChk = cx + lblW + 6 + editW + 12;
+        xCnt = xChk + chkW + 8;
+        wCnt = cx + cw - xCnt;
+        if (wCnt < 0)
+            wCnt = 0;
+
+        if (hPainelLig)
+            MoveWindow(hPainelLig, cx, cy + 2, lblW, 24, TRUE);
+        if (hEditLig)
+            MoveWindow(hEditLig, cx + lblW + 6, cy + 2, editW, 24, TRUE);
+        if (hChkLigAtivas)
+            MoveWindow(hChkLigAtivas, xChk, cy + 2, chkW, 24, TRUE);
+        if (hLabelLigCount)
+            MoveWindow(hLabelLigCount, xCnt, cy + 2, wCnt, 24, TRUE);
+        if (hListViewLig && ch > barH)
+            MoveWindow(hListViewLig, cx, cy + barH, cw, ch - barH, TRUE);
+    }
+
+    /* Painel de descoberta da LAN */
+    {
+        int pad = 14;
+        int cx = rc.left + pad, cy = rc.top + pad;
+        int cw = (rc.right - rc.left) - pad * 2;
+        int ch = (rc.bottom - rc.top) - pad * 2;
+        if (cw < 100) cw = 100;
+        if (ch < 60) ch = 60;
+        RedeLocalRedimensionar(cx, cy, cw, ch);
+    }
+    HardwareExtrasLayout(&rc);
+    SistemaInfoLayout(&rc);
+    WM_ServicesLayout(&rc);
 }
 

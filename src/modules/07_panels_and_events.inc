@@ -247,26 +247,26 @@ static void CriarPainelLigacoes(HWND hwndPai)
 
     hPainelLig = CreateWindowExA(0, "STATIC", "Filtrar ligacoes",
                                  WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
-                                 0, 0, 74, 22, hwndPai, NULL, hInst, NULL);
+                                 0, 0, 104, 24, hwndPai, NULL, hInst, NULL);
 
-    hEditLig = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "",
-                               WS_CHILD | ES_AUTOHSCROLL,
-                               0, 0, 220, 22, hwndPai,
+    hEditLig = CreateWindowExA(0, "EDIT", "",
+                               WS_CHILD | WS_BORDER | ES_AUTOHSCROLL,
+                               0, 0, 220, 24, hwndPai,
                                (HMENU)(UINT_PTR)IDC_EDIT_PESQUISA_CX, hInst, NULL);
 
     hChkLigAtivas = CreateWindowExA(0, "BUTTON", "Apenas estabelecidas",
                                     WS_CHILD | BS_AUTOCHECKBOX,
-                                    0, 0, 160, 22, hwndPai,
+                                    0, 0, 165, 24, hwndPai,
                                     (HMENU)(UINT_PTR)IDC_CHK_CX_ATIVAS, hInst, NULL);
 
     hLabelLigCount = CreateWindowExA(0, "STATIC", "0 ligacoes",
                                      WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
-                                     0, 0, 260, 22, hwndPai,
+                                     0, 0, 260, 24, hwndPai,
                                      (HMENU)(UINT_PTR)IDC_LABEL_CX_COUNT, hInst, NULL);
 
     /* sem LVS_NOSORTHEADER: os cabecalhos tem de ser clicaveis para ordenar */
-    hListViewLig = CreateWindowExA(WS_EX_CLIENTEDGE, WC_LISTVIEWA, "",
-                                   WS_CHILD | WS_VSCROLL |
+    hListViewLig = CreateWindowExA(0, WC_LISTVIEWA, "",
+                                   WS_CHILD | WS_BORDER | WS_VSCROLL |
                                        LVS_REPORT | LVS_SINGLESEL | LVS_OWNERDATA |
                                        LVS_SHOWSELALWAYS,
                                    0, 0, 100, 100, hwndPai,
@@ -274,11 +274,18 @@ static void CriarPainelLigacoes(HWND hwndPai)
     if (!hListViewLig)
         return;
 
+    if (g_fontBody)
+    {
+        SendMessage(hPainelLig, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+        SendMessage(hEditLig, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+        SendMessage(hChkLigAtivas, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+        SendMessage(hLabelLigCount, WM_SETFONT, (WPARAM)g_fontSmall, TRUE);
+        SendMessage(hListViewLig, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+    }
+
     ListView_SetExtendedListViewStyle(hListViewLig,
                                       LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-    ListView_SetBkColor(hListViewLig, RGB(255, 255, 255));
-    ListView_SetTextBkColor(hListViewLig, RGB(255, 255, 255));
-    ListView_SetTextColor(hListViewLig, RGB(42, 48, 56));
+    UiApplyListViewTheme(hListViewLig);
 
     ZeroMemory(&lvc, sizeof(lvc));
     lvc.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT;
@@ -307,14 +314,14 @@ static void CriarPainelProcessos(HWND hwndPai)
     hPainelProcessos = CreateWindowExA(/* reutilizamos como label */
                                        0, "STATIC", "Pesquisar processos",
                                        WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
-                                       0, 0, 74, 22,
+                                       0, 0, 112, 24,
                                        hwndPai, NULL, hInst, NULL);
 
     /* Edit de pesquisa */
     hEditPesquisaProc = CreateWindowExA(
-        WS_EX_CLIENTEDGE, "EDIT", "",
-        WS_CHILD | ES_AUTOHSCROLL,
-        0, 0, 220, 22,
+        0, "EDIT", "",
+        WS_CHILD | WS_BORDER | ES_AUTOHSCROLL,
+        0, 0, 220, 24,
         hwndPai,
         (HMENU)(UINT_PTR)IDC_EDIT_PESQUISA_PROC,
         hInst, NULL);
@@ -323,16 +330,16 @@ static void CriarPainelProcessos(HWND hwndPai)
     hLabelProcCount = CreateWindowExA(
         0, "STATIC", "0 processos",
         WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
-        0, 0, 260, 22,
+        0, 0, 260, 24,
         hwndPai,
         (HMENU)(UINT_PTR)IDC_LABEL_PROC_COUNT,
         hInst, NULL);
 
     /* Checkbox "Nome" */
     hChkAgrupar = CreateWindowExA(
-        0, "BUTTON", "Nome",
+        0, "BUTTON", "Agrupar",
         WS_CHILD | BS_AUTOCHECKBOX,
-        0, 0, 140, 22,
+        0, 0, 86, 24,
         hwndPai,
         (HMENU)(UINT_PTR)IDC_CHK_AGRUPAR,
         hInst, NULL);
@@ -341,7 +348,7 @@ static void CriarPainelProcessos(HWND hwndPai)
     hChkArvore = CreateWindowExA(
         0, "BUTTON", "Arvore",
         WS_CHILD | BS_AUTOCHECKBOX,
-        0, 0, 130, 22,
+        0, 0, 86, 24,
         hwndPai,
         (HMENU)(UINT_PTR)IDC_CHK_ARVORE,
         hInst, NULL);
@@ -355,9 +362,9 @@ static void CriarPainelProcessos(HWND hwndPai)
     }
 
     hListViewProc = CreateWindowExA(
-        WS_EX_CLIENTEDGE,
+        0,
         WC_LISTVIEWA, "",
-        WS_CHILD | WS_VSCROLL |
+        WS_CHILD | WS_BORDER | WS_VSCROLL |
             LVS_REPORT | LVS_SINGLESEL | LVS_OWNERDATA |
             LVS_SHOWSELALWAYS | LVS_NOSORTHEADER,
         0, 0, 100, 100,
@@ -368,11 +375,19 @@ static void CriarPainelProcessos(HWND hwndPai)
     if (!hListViewProc)
         return;
 
+    if (g_fontBody)
+    {
+        SendMessage(hPainelProcessos, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+        SendMessage(hEditPesquisaProc, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+        SendMessage(hLabelProcCount, WM_SETFONT, (WPARAM)g_fontSmall, TRUE);
+        SendMessage(hChkAgrupar, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+        SendMessage(hChkArvore, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+        SendMessage(hListViewProc, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+    }
+
     ListView_SetExtendedListViewStyle(hListViewProc,
                                       LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-    ListView_SetBkColor(hListViewProc, RGB(255, 255, 255));
-    ListView_SetTextBkColor(hListViewProc, RGB(255, 255, 255));
-    ListView_SetTextColor(hListViewProc, RGB(42, 48, 56));
+    UiApplyListViewTheme(hListViewProc);
 
     /* Colunas */
     ZeroMemory(&lvc, sizeof(lvc));
@@ -409,6 +424,20 @@ static void RedimensionarPainelProcessos(HWND hwndPai)
     (void)hwndPai;
 }
 
+static HWND hSettingsThemeBtns[4] = {NULL, NULL, NULL, NULL};
+
+static int SettingsSectionActionCount(int sec)
+{
+    switch (sec)
+    {
+    case 0: return 2;
+    case 1: return 1;
+    case 2: return 3;
+    case 3: return 1;
+    default: return 4;
+    }
+}
+
 static void AtualizarDefinicoesVisibilidade(void)
 {
     int i, j;
@@ -420,39 +449,40 @@ static void AtualizarDefinicoesVisibilidade(void)
     {
         if (hSettingsHeaders[i])
         {
-            char texto[96];
             const char *nome;
             switch (i)
             {
-            case 0:
-                nome = "Alertas e limites";
-                break;
-            case 1:
-                nome = "Aparencia";
-                break;
-            case 2:
-                nome = "Overlay";
-                break;
-            case 3:
-                nome = "Tray";
-                break;
-            default:
-                nome = "Atualizacao e dados";
-                break;
+            case 0: nome = "Alertas e limites"; break;
+            case 1: nome = "Aparencia e tema"; break;
+            case 2: nome = "Overlay e modo compacto"; break;
+            case 3: nome = "Bandeja do sistema (Tray)"; break;
+            default: nome = "Atualizacao e dados"; break;
             }
-            snprintf(texto, sizeof(texto), "%s %s",
-                     g_settingsOpen[i] ? "[-]" : "[+]", nome);
-            SetWindowTextA(hSettingsHeaders[i], texto);
+            SetWindowTextA(hSettingsHeaders[i], nome);
             ShowWindow(hSettingsHeaders[i], abaAtual == 9 ? SW_SHOW : SW_HIDE);
+            InvalidateRect(hSettingsHeaders[i], NULL, FALSE);
         }
 
         for (j = 0; j < 4; j++)
         {
             if (hSettingsActions[i][j])
+            {
                 ShowWindow(hSettingsActions[i][j],
-                           (abaAtual == 9 && g_settingsOpen[i] && j < (i == 0 ? 2 : (i == 2 ? 3 : (i == 4 ? 4 : 1))))
+                           (abaAtual == 9 && g_settingsOpen[i] && j < SettingsSectionActionCount(i))
                                ? SW_SHOW
                                : SW_HIDE);
+                InvalidateRect(hSettingsActions[i][j], NULL, FALSE);
+            }
+        }
+    }
+
+    for (i = 0; i < 4; i++)
+    {
+        if (hSettingsThemeBtns[i])
+        {
+            ShowWindow(hSettingsThemeBtns[i],
+                       (abaAtual == 9 && g_settingsOpen[1]) ? SW_SHOW : SW_HIDE);
+            InvalidateRect(hSettingsThemeBtns[i], NULL, FALSE);
         }
     }
 
@@ -471,31 +501,59 @@ static void RedimensionarDefinicoes(const RECT *content)
 {
     int i, j;
     int y;
-    int x = content->left + 20;
-    int w = content->right - content->left - 40;
+    int x = content->left + 24;
+    int w = content->right - content->left - 48;
 
-    if (w < 220)
-        w = 220;
+    if (w > 780)
+        w = 780;
+    if (w < 240)
+        w = 240;
 
     if (hSettingsTitle)
-        MoveWindow(hSettingsTitle, x, content->top + 10, w, 28, TRUE);
+        MoveWindow(hSettingsTitle, x, content->top + 14, w, 30, TRUE);
 
-    y = content->top + 44;
+    y = content->top + 52;
     for (i = 0; i < SETTINGS_SECTIONS; i++)
     {
         if (hSettingsHeaders[i])
-            MoveWindow(hSettingsHeaders[i], x, y, w, 28, TRUE);
-        y += 34;
+            MoveWindow(hSettingsHeaders[i], x, y, w, 34, TRUE);
+        y += 40;
 
-        for (j = 0; j < 4; j++)
+        if (g_settingsOpen[i])
         {
-            if (hSettingsActions[i][j])
-                MoveWindow(hSettingsActions[i][j], x + 24, y,
-                           (w > 270 ? 250 : w - 24), 24, TRUE);
-            if (g_settingsOpen[i] && (j < (i == 0 ? 2 : (i == 2 ? 3 : (i == 4 ? 4 : 1)))))
-                y += 30;
+            if (i == 1)
+            {
+                /* Quick theme preset pills row */
+                int tw = (w - 32 - 24) / 4;
+                if (tw < 84) tw = 84;
+                if (tw > 140) tw = 140;
+                for (j = 0; j < 4; j++)
+                {
+                    if (hSettingsThemeBtns[j])
+                        MoveWindow(hSettingsThemeBtns[j], x + 16 + j * (tw + 8), y, tw, 28, TRUE);
+                }
+                y += 36;
+            }
+
+            {
+                int cnt = SettingsSectionActionCount(i);
+                int bx = x + 16;
+                int bw = 210;
+                for (j = 0; j < cnt; j++)
+                {
+                    if (bx + bw > x + w - 8 && bx > x + 16)
+                    {
+                        bx = x + 16;
+                        y += 34;
+                    }
+                    if (hSettingsActions[i][j])
+                        MoveWindow(hSettingsActions[i][j], bx, y, bw, 28, TRUE);
+                    bx += bw + 8;
+                }
+                y += 38;
+            }
         }
-        y += 8;
+        y += 6;
     }
     AtualizarDefinicoesVisibilidade();
 }
@@ -504,14 +562,14 @@ static void CriarPainelDefinicoes(HWND hwndPai)
 {
     HINSTANCE hInst = GetModuleHandle(NULL);
     const char *headers[SETTINGS_SECTIONS] = {
-        "[-] Alertas e limites", "[-] Aparencia", "[-] Overlay",
-        "[-] Tray", "[-] Atualizacao e dados"};
+        "Alertas e limites", "Aparencia e tema", "Overlay e modo compacto",
+        "Bandeja do sistema (Tray)", "Atualizacao e dados"};
     const char *actions[SETTINGS_SECTIONS][4] = {
         {"Configurar limites de alerta", "Historico de alertas", NULL, NULL},
-        {"Estilo e cores da janela principal", NULL, NULL, NULL},
+        {"Cores e fontes personalizadas...", NULL, NULL, NULL},
         {"Configurar overlay", "Ativar overlay", "Modo compacto", NULL},
-        {"Personalizar Tray", NULL, NULL, NULL},
-        {"Mudar intervalo de atualizacao", "Iniciar/parar log CSV", "Exportar snapshot", "Atalhos e ajuda"}};
+        {"Personalizar icone da bandeja", NULL, NULL, NULL},
+        {"Mudar intervalo", "Iniciar/parar log CSV", "Exportar snapshot", "Atalhos e ajuda"}};
     const int headerIds[SETTINGS_SECTIONS] = {
         IDC_SETTINGS_HDR_ALERT, IDC_SETTINGS_HDR_APAR, IDC_SETTINGS_HDR_OVER,
         IDC_SETTINGS_HDR_TRAY, IDC_SETTINGS_HDR_DADOS};
@@ -521,21 +579,38 @@ static void CriarPainelDefinicoes(HWND hwndPai)
         {IDC_SETTINGS_OV_CFG, IDC_SETTINGS_OV_TOGGLE, IDC_SETTINGS_COMPACT, 0},
         {IDC_SETTINGS_TRAY, 0, 0, 0},
         {IDC_SETTINGS_INTERVAL, IDC_SETTINGS_LOG, IDC_SETTINGS_SNAPSHOT, ID_SETTINGS_HELP}};
+    const char *themeNames[4] = {"Tema: Escuro", "Tema: Claro", "Tema: OLED", "Tema: Sistema"};
+    const int themeIds[4] = {
+        IDC_SETTINGS_THEME_DARK, IDC_SETTINGS_THEME_LIGHT,
+        IDC_SETTINGS_THEME_OLED, IDC_SETTINGS_THEME_SYS};
     int i, j;
 
     hSettingsTitle = CreateWindowExA(
-        0, "STATIC", "Definicoes centralizadas do WinMon",
+        0, "STATIC", "Definicoes do WinMon",
         WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
-        0, 0, 300, 28, hwndPai,
+        0, 0, 300, 30, hwndPai,
         (HMENU)(UINT_PTR)IDC_SETTINGS_TITLE, hInst, NULL);
+    if (hSettingsTitle && g_fontHeading)
+        SendMessage(hSettingsTitle, WM_SETFONT, (WPARAM)g_fontHeading, TRUE);
+
+    for (i = 0; i < 4; i++)
+    {
+        hSettingsThemeBtns[i] = CreateWindowExA(
+            0, "BUTTON", themeNames[i],
+            WS_CHILD | BS_PUSHBUTTON | BS_OWNERDRAW,
+            0, 0, 120, 28, hwndPai,
+            (HMENU)(UINT_PTR)themeIds[i], hInst, NULL);
+        UiEnableHoverButton(hSettingsThemeBtns[i]);
+    }
 
     for (i = 0; i < SETTINGS_SECTIONS; i++)
     {
         hSettingsHeaders[i] = CreateWindowExA(
             0, "BUTTON", headers[i],
-            WS_CHILD | BS_PUSHBUTTON,
-            0, 0, 100, 28, hwndPai,
+            WS_CHILD | BS_PUSHBUTTON | BS_OWNERDRAW,
+            0, 0, 100, 34, hwndPai,
             (HMENU)(UINT_PTR)headerIds[i], hInst, NULL);
+        UiEnableHoverButton(hSettingsHeaders[i]);
 
         for (j = 0; j < 4; j++)
         {
@@ -543,9 +618,10 @@ static void CriarPainelDefinicoes(HWND hwndPai)
                 continue;
             hSettingsActions[i][j] = CreateWindowExA(
                 0, "BUTTON", actions[i][j],
-                WS_CHILD | BS_PUSHBUTTON,
-                0, 0, 100, 24, hwndPai,
+                WS_CHILD | BS_PUSHBUTTON | BS_OWNERDRAW,
+                0, 0, 210, 28, hwndPai,
                 (HMENU)(UINT_PTR)actionIds[i][j], hInst, NULL);
+            UiEnableHoverButton(hSettingsActions[i][j]);
         }
     }
 }
@@ -559,7 +635,7 @@ static void CriarAbas(HWND hwnd)
 
     hTab = CreateWindowExA(
         0, WC_TABCONTROLA, "",
-        WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+        WS_CHILD | WS_CLIPSIBLINGS,
         0, 0, 100, 100,
         hwnd, NULL, GetModuleHandle(NULL), NULL);
 
@@ -581,45 +657,45 @@ static void CriarAbas(HWND hwnd)
             hNav[i] = CreateWindowExA(
                 0, "BUTTON", navNomes[i],
                 WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
-                12, 62 + i * 29, NAV_LARGURA - 24, 26,
+                10, 72 + i * 32, NAV_LARGURA - 20, 30,
                 hwnd, (HMENU)(UINT_PTR)(TAB_RESUMO + i),
                 GetModuleHandle(NULL), NULL);
 
-            if (hNav[i] && hFontUI)
-                SendMessage(hNav[i], WM_SETFONT, (WPARAM)hFontUI, TRUE);
+            if (hNav[i] && g_fontBody)
+                SendMessage(hNav[i], WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+            UiEnableHoverButton(hNav[i]);
         }
     }
 
     ShowWindow(hTab, SW_HIDE);
 
     hAppTitle = CreateWindowExA(
-        0, "STATIC", "WINMON",
+        0, "STATIC", "WinMon",
         WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
-        18, 12, NAV_LARGURA - 36, 28,
+        18, 14, NAV_LARGURA - 36, 26,
         hwnd, NULL, GetModuleHandle(NULL), NULL);
 
     hAppSubtitle = CreateWindowExA(
-        0, "STATIC", "Monitor de sistema",
+        0, "STATIC", "Monitor de Hardware",
         WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
-        18, 36, NAV_LARGURA - 36, 18,
+        18, 38, NAV_LARGURA - 36, 18,
         hwnd, NULL, GetModuleHandle(NULL), NULL);
 
+    /* Status badge is drawn directly in the header bar; keep hAppStatus hidden for compat */
     hAppStatus = CreateWindowExA(
         0, "STATIC", "[OK] Sistema normal",
-        WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
-        0, 0, 190, 24,
+        WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
+        0, 0, 1, 1,
         hwnd, NULL, GetModuleHandle(NULL), NULL);
 
-    if (hAppTitle && g_hValueFont)
-        SendMessage(hAppTitle, WM_SETFONT, (WPARAM)g_hValueFont, TRUE);
-    if (hAppSubtitle && hFontUI)
-        SendMessage(hAppSubtitle, WM_SETFONT, (WPARAM)hFontUI, TRUE);
-    if (hAppStatus && hFontUI)
-        SendMessage(hAppStatus, WM_SETFONT, (WPARAM)hFontUI, TRUE);
+    if (hAppTitle && g_fontBrand)
+        SendMessage(hAppTitle, WM_SETFONT, (WPARAM)g_fontBrand, TRUE);
+    if (hAppSubtitle && g_fontSmall)
+        SendMessage(hAppSubtitle, WM_SETFONT, (WPARAM)g_fontSmall, TRUE);
 
     hEdit = CreateWindowExA(
         0, "RICHEDIT50W", "A recolher dados do sistema...",
-        WS_CHILD | WS_VISIBLE | WS_VSCROLL |
+        WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_BORDER |
             ES_MULTILINE | ES_READONLY,
         0, 0, 100, 100,
         hwnd, NULL, NULL, NULL);
@@ -627,7 +703,7 @@ static void CriarAbas(HWND hwnd)
     hDashboard = CreateWindowExA(
         0, "HardwareMonitorDashboard", "",
         WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
-        0, 0, 100, 172,
+        0, 0, 100, 266,
         hwnd, NULL, GetModuleHandle(NULL), NULL);
 
     AplicarEstiloJanelaPrincipal();
@@ -660,40 +736,44 @@ static void CriarAbas(HWND hwnd)
 
     hBtnOverlay = CreateWindowExA(
         0, "BUTTON", "Overlay [Ctrl+Shift+O]",
-        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        0, 0, 118, 22,
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+        0, 0, 128, 28,
         hwnd, (HMENU)(UINT_PTR)ID_TOGGLE_OVERLAY,
         GetModuleHandle(NULL), NULL);
 
     hBtnInterval = CreateWindowExA(
         0, "BUTTON", "Atualizacao: 1 s",
-        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        0, 0, 116, 22,
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+        0, 0, 120, 28,
         hwnd, (HMENU)(UINT_PTR)ID_CYCLE_INTERVAL,
         GetModuleHandle(NULL), NULL);
 
+    hBtnTheme = CreateWindowExA(
+        0, "BUTTON", "Tema: Escuro",
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+        0, 0, 104, 28,
+        hwnd, (HMENU)(UINT_PTR)ID_CYCLE_THEME,
+        GetModuleHandle(NULL), NULL);
 
     hBtnGraphPNG = CreateWindowExA(
-        0, "BUTTON", "PNG",
-        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        0, 0, 58, 22,
+        0, "BUTTON", "Exportar PNG",
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+        0, 0, 84, 28,
         hwnd, (HMENU)(UINT_PTR)ID_EXPORT_GRAPH_PNG,
         GetModuleHandle(NULL), NULL);
 
-    CreateWindowExW(
-        0, L"BUTTON", L"Config",
-        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        0, 0, 26, 22,
+    hBtnCfgOverlay = CreateWindowExA(
+        0, "BUTTON", "Config",
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+        0, 0, 68, 28,
         hwnd, (HMENU)(UINT_PTR)ID_CONFIG_OVERLAY,
         GetModuleHandle(NULL), NULL);
 
-    if (hFontUI)
-    {
-        SendMessage(hBtnOverlay, WM_SETFONT, (WPARAM)hFontUI, TRUE);
-        SendMessage(hBtnInterval, WM_SETFONT, (WPARAM)hFontUI, TRUE);
-        SendMessage(hBtnEstiloMain, WM_SETFONT, (WPARAM)hFontUI, TRUE);
-        SendMessage(hBtnGraphPNG, WM_SETFONT, (WPARAM)hFontUI, TRUE);
-    }
+    UiEnableHoverButton(hBtnOverlay);
+    UiEnableHoverButton(hBtnInterval);
+    UiEnableHoverButton(hBtnTheme);
+    UiEnableHoverButton(hBtnGraphPNG);
+    UiEnableHoverButton(hBtnCfgOverlay);
 
     MostrarAba(0);
 }

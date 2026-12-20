@@ -14,11 +14,13 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         INITCOMMONCONTROLSEX icc;
 
         hMainWindow = hwnd;
-        hFontUI = CreateFontA(-14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+        UiCreateFonts();
+        UiSetPaletteFromMode(UI_THEME_DARK, 1);
+        hFontUI = CreateFontA(-13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
                               ANSI_CHARSET, OUT_DEFAULT_PRECIS,
                               CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                               DEFAULT_PITCH | FF_DONTCARE, "Segoe UI");
-        g_hValueFont = CreateFontA(22, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+        g_hValueFont = CreateFontA(-22, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
                                    ANSI_CHARSET, OUT_DEFAULT_PRECIS,
                                    CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                    DEFAULT_PITCH | FF_DONTCARE, "Segoe UI");
@@ -151,6 +153,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         CarregarConfigIni();
         SincronizarUIAgrupamento();
         CarregarConfigVisual();
+        AplicarEstiloJanelaPrincipal();
         CarregarConfigTray();
         AtualizarTextoIntervalo();
 
@@ -188,19 +191,61 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         HDC dc = (HDC)wParam;
         RECT rc;
         GetClientRect(hwnd, &rc);
+
+        if (g_compactMode)
         {
-            HBRUSH bg = CreateSolidBrush(RGB(245, 247, 250));
-            FillRect(dc, &rc, bg);
-            DeleteObject(bg);
+            if (g_brWindow)
+                FillRect(dc, &rc, g_brWindow);
+            return 1;
         }
+
+        /* Main content canvas */
+        if (g_brWindow)
+            FillRect(dc, &rc, g_brWindow);
+
+        /* Left navigation sidebar */
         {
             RECT rail = {0, 0, NAV_LARGURA, rc.bottom};
-            HBRUSH side = CreateSolidBrush(RGB(20, 29, 40));
-            FillRect(dc, &rail, side);
-            DeleteObject(side);
+            if (g_brSidebar)
+                FillRect(dc, &rail, g_brSidebar);
         }
+
+        /* Top header bar */
+        {
+            RECT hdr = {NAV_LARGURA, 0, rc.right, HEADER_ALTURA};
+            if (g_brHeader)
+                FillRect(dc, &hdr, g_brHeader);
+        }
+
+        /* Subtle 1px dividers (sidebar right & header bottom) */
+        {
+            HPEN pen = CreatePen(PS_SOLID, 1, g_ui.border);
+            HPEN oldPen = (HPEN)SelectObject(dc, pen);
+            MoveToEx(dc, NAV_LARGURA, 0, NULL);
+            LineTo(dc, NAV_LARGURA, rc.bottom);
+            MoveToEx(dc, NAV_LARGURA, HEADER_ALTURA, NULL);
+            LineTo(dc, rc.right, HEADER_ALTURA);
+            SelectObject(dc, oldPen);
+            DeleteObject(pen);
+        }
+
+        /* Live status pill badge in header */
+        {
+            RECT badge = {NAV_LARGURA + 16, (HEADER_ALTURA - 24) / 2,
+                          NAV_LARGURA + 158, (HEADER_ALTURA - 24) / 2 + 24};
+            UiDrawStatusBadge(dc, badge, alertaGlobalAtivo);
+        }
+
         return 1;
     }
+
+    case WM_SETTINGCHANGE:
+        if (g_uiThemeMode == UI_THEME_SYSTEM)
+        {
+            UiSetPaletteFromMode(UI_THEME_SYSTEM, 1);
+            AplicarEstiloJanelaPrincipal();
+        }
+        return 0;
 
     case WM_CTLCOLORSTATIC:
     {
@@ -209,16 +254,38 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         if (ctl == hAppTitle || ctl == hAppSubtitle)
         {
             SetBkMode(dc, TRANSPARENT);
-            SetTextColor(dc, ctl == hAppTitle ? RGB(245, 248, 252) : RGB(145, 159, 174));
-            return (LRESULT)GetStockObject(NULL_BRUSH);
+            SetTextColor(dc, ctl == hAppTitle ? g_ui.textPrimary : g_ui.textMuted);
+            return (LRESULT)(g_brSidebar ? g_brSidebar : GetStockObject(NULL_BRUSH));
         }
-        if (ctl == hAppStatus)
+        if (ctl == hEditEnergia || ctl == hEditVentoinhas || ctl == hEditSistema)
         {
-            SetBkMode(dc, TRANSPARENT);
-            SetTextColor(dc, alertaGlobalAtivo ? RGB(220, 92, 82) : RGB(78, 177, 124));
-            return (LRESULT)GetStockObject(NULL_BRUSH);
+            SetBkColor(dc, g_ui.bgInput);
+            SetTextColor(dc, g_ui.textPrimary);
+            return (LRESULT)(g_brInput ? g_brInput : GetStockObject(NULL_BRUSH));
         }
-        break;
+        SetBkColor(dc, g_ui.bgWindow);
+        SetTextColor(dc, (ctl == hLabelProcCount || ctl == hLabelLigCount ||
+                          ctl == hLanStatus || ctl == hTraceStatus || ctl == hDnsStatus ||
+                          ctl == hLabelServicosCount || ctl == hLabelServicosDetails)
+                             ? g_ui.textSecondary
+                             : g_ui.textPrimary);
+        return (LRESULT)(g_brWindow ? g_brWindow : GetStockObject(NULL_BRUSH));
+    }
+
+    case WM_CTLCOLOREDIT:
+    {
+        HDC dc = (HDC)wParam;
+        SetBkColor(dc, g_ui.bgInput);
+        SetTextColor(dc, g_ui.textPrimary);
+        return (LRESULT)(g_brInput ? g_brInput : GetStockObject(NULL_BRUSH));
+    }
+
+    case WM_CTLCOLORBTN:
+    {
+        HDC dc = (HDC)wParam;
+        SetBkColor(dc, g_ui.bgWindow);
+        SetTextColor(dc, g_ui.textPrimary);
+        return (LRESULT)(g_brWindow ? g_brWindow : GetStockObject(NULL_BRUSH));
     }
 
     case WM_SIZE:
@@ -228,8 +295,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
     case WM_GETMINMAXINFO:
     {
         MINMAXINFO *mmi = (MINMAXINFO *)lParam;
-        mmi->ptMinTrackSize.x = 820;
-        mmi->ptMinTrackSize.y = 540;
+        mmi->ptMinTrackSize.x = 880;
+        mmi->ptMinTrackSize.y = 580;
         return 0;
     }
 
@@ -237,11 +304,44 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
     {
         DRAWITEMSTRUCT *dis = (DRAWITEMSTRUCT *)lParam;
 
-        if (dis && dis->CtlType == ODT_BUTTON &&
-            dis->CtlID >= TAB_RESUMO && dis->CtlID <= TAB_SISTEMA)
+        if (dis && dis->CtlType == ODT_BUTTON)
         {
-            DesenharBotaoNavegacao(dis);
-            return TRUE;
+            if (dis->CtlID >= TAB_RESUMO && dis->CtlID <= TAB_SISTEMA)
+            {
+                DesenharBotaoNavegacao(dis);
+                return TRUE;
+            }
+            if (dis->CtlID == ID_TOGGLE_OVERLAY ||
+                dis->CtlID == ID_CONFIG_OVERLAY ||
+                dis->CtlID == ID_CYCLE_INTERVAL ||
+                dis->CtlID == ID_CYCLE_THEME ||
+                dis->CtlID == ID_EXPORT_GRAPH_PNG)
+            {
+                int isAccent = (dis->CtlID == ID_TOGGLE_OVERLAY && overlayAtivo);
+                UiDrawToolbarButton(dis, isAccent);
+                return TRUE;
+            }
+            if (dis->CtlID >= IDC_SETTINGS_HDR_ALERT && dis->CtlID <= IDC_SETTINGS_HDR_DADOS)
+            {
+                int sec = (int)dis->CtlID - IDC_SETTINGS_HDR_ALERT;
+                UiDrawSettingsSectionHeader(dis, (sec >= 0 && sec < SETTINGS_SECTIONS) ? g_settingsOpen[sec] : 1);
+                return TRUE;
+            }
+            if (dis->CtlID >= IDC_SETTINGS_THEME_DARK && dis->CtlID <= IDC_SETTINGS_THEME_SYS)
+            {
+                int modeMap[4] = {UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_OLED, UI_THEME_SYSTEM};
+                int idx = (int)dis->CtlID - IDC_SETTINGS_THEME_DARK;
+                UiDrawToolbarButton(dis, (idx >= 0 && idx < 4 && g_uiThemeMode == modeMap[idx]));
+                return TRUE;
+            }
+            if ((dis->CtlID >= IDC_SETTINGS_ALERT && dis->CtlID <= IDC_SETTINGS_ALERT_HISTORY) ||
+                dis->CtlID == ID_SETTINGS_HELP)
+            {
+                int isAccent = (dis->CtlID == IDC_SETTINGS_OV_TOGGLE && overlayAtivo) ||
+                               (dis->CtlID == IDC_SETTINGS_LOG && logAtivo);
+                UiDrawToolbarButton(dis, isAccent);
+                return TRUE;
+            }
         }
         break;
     }
@@ -269,7 +369,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                 if(cd->nmcd.dwDrawStage==CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
                 if(cd->nmcd.dwDrawStage==CDDS_ITEMPREPAINT) {
                     int vi=(int)cd->nmcd.dwItemSpec;
-                    if(vi>=0 && vi<g_cxVisiveis && g_conexoes[g_cxIdx[vi]].portaIncomum) { cd->clrText=RGB(180,55,35); cd->clrTextBk=RGB(255,238,232); }
+                    if(vi>=0 && vi<g_cxVisiveis && g_conexoes[g_cxIdx[vi]].portaIncomum) { cd->clrText=g_ui.alertText; cd->clrTextBk=g_ui.alertBg; }
                     return CDRF_DODEFAULT;
                 }
             }
@@ -651,6 +751,29 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             MostrarDialogoConfigTray(hwnd);
             return 0;
         }
+        if (LOWORD(wParam) == ID_CYCLE_THEME)
+        {
+            int nextMode = (g_uiThemeMode + 1) % UI_THEME_COUNT;
+            UiSetPaletteFromMode(nextMode, 1);
+            GravarConfigVisual();
+            AplicarEstiloJanelaPrincipal();
+            AtualizarDefinicoesVisibilidade();
+            return 0;
+        }
+        if (LOWORD(wParam) >= IDC_SETTINGS_THEME_DARK &&
+            LOWORD(wParam) <= IDC_SETTINGS_THEME_SYS)
+        {
+            int modeMap[4] = {UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_OLED, UI_THEME_SYSTEM};
+            int idx = (int)LOWORD(wParam) - IDC_SETTINGS_THEME_DARK;
+            if (idx >= 0 && idx < 4)
+            {
+                UiSetPaletteFromMode(modeMap[idx], 1);
+                GravarConfigVisual();
+                AplicarEstiloJanelaPrincipal();
+                AtualizarDefinicoesVisibilidade();
+            }
+            return 0;
+        }
         if (LOWORD(wParam) == ID_CYCLE_INTERVAL)
         {
             CiclarIntervaloAtualizacao();
@@ -743,6 +866,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             DeleteObject(hFontUI);
             hFontUI = NULL;
         }
+        UiDestroyResources();
 
         if (trayIconAtivo)
         {
@@ -786,8 +910,12 @@ static void AplicarVisibilidadeModoNormal(void)
         ShowWindow(hDashboard, SW_SHOW);
     if (hBtnOverlay)
         ShowWindow(hBtnOverlay, SW_SHOW);
+    if (hBtnCfgOverlay)
+        ShowWindow(hBtnCfgOverlay, SW_SHOW);
     if (hBtnInterval)
         ShowWindow(hBtnInterval, SW_SHOW);
+    if (hBtnTheme)
+        ShowWindow(hBtnTheme, SW_SHOW);
     if (hBtnEstiloMain)
         ShowWindow(hBtnEstiloMain, SW_SHOW);
     if (hBtnGraphPNG)
@@ -867,12 +995,19 @@ static void ToggleCompactMode(void)
             ShowWindow(hAppStatus, SW_HIDE);
         if (hBtnOverlay)
             ShowWindow(hBtnOverlay, SW_HIDE);
+        if (hBtnCfgOverlay)
+            ShowWindow(hBtnCfgOverlay, SW_HIDE);
         if (hBtnInterval)
             ShowWindow(hBtnInterval, SW_HIDE);
+        if (hBtnTheme)
+            ShowWindow(hBtnTheme, SW_HIDE);
         if (hBtnEstiloMain)
             ShowWindow(hBtnEstiloMain, SW_HIDE);
         if (hBtnGraphPNG)
             ShowWindow(hBtnGraphPNG, SW_HIDE);
+        for (int i = 0; i < 4; i++)
+            if (hSettingsThemeBtns[i])
+                ShowWindow(hSettingsThemeBtns[i], SW_HIDE);
         for (int i = 0; i < NUM_ABAS; i++)
             if (hNav[i])
                 ShowWindow(hNav[i], SW_HIDE);
@@ -980,7 +1115,119 @@ static void AtualizarCompacto(void)
         InvalidateRect(hCompact, NULL, FALSE);
 }
 
-static LRESULT CALLBACK CompactProc(HWND hwnd,UINT msg,WPARAM wParam,LPARAM lParam){(void)wParam;(void)lParam;switch(msg){case WM_ERASEBKGND:return 1;case WM_PAINT:{PAINTSTRUCT ps;HDC hdc=BeginPaint(hwnd,&ps);RECT rc;HBRUSH bg;HPEN pen;int i;const char*lab[6]={"CPU","RAM","TEMP","GPU","DISCO","REDE"};char val[6][64];GetClientRect(hwnd,&rc);bg=CreateSolidBrush(alertaGlobalAtivo?RGB(48,36,36):RGB(30,35,42));FillRect(hdc,&rc,bg);DeleteObject(bg);pen=CreatePen(PS_SOLID,alertaGlobalAtivo?3:1,alertaGlobalAtivo?RGB(220,45,45):RGB(82,92,105));{HPEN old=(HPEN)SelectObject(hdc,pen);Rectangle(hdc,1,1,rc.right-1,rc.bottom-1);SelectObject(hdc,old);}DeleteObject(pen);snprintf(val[0],64,"%.1f%%",ultimoCpuPercent);snprintf(val[1],64,"%.0f%%",ultimoRamPercent);snprintf(val[2],64,"%.1f C",ObterTemperaturaMaxima());snprintf(val[3],64,"%.1f%%",ultimoGpuPercent);snprintf(val[4],64,"%.1f MB/s",(ultimoDiskRead+ultimoDiskWrite)/1048576.0);snprintf(val[5],64,"%.1f MB/s",(ultimoNetDown+ultimoNetUp)/1048576.0);SetBkMode(hdc,TRANSPARENT);for(i=0;i<6;i++){int col=i%3,row=i/3;RECT r={10+col*((rc.right-30)/3),34+row*58,10+(col+1)*((rc.right-30)/3)-5,88+row*58};RECT a=r,b=r;a.bottom=a.top+17;b.top+=16;SetTextColor(hdc,RGB(130,155,180));DrawTextA(hdc,lab[i],-1,&a,DT_LEFT|DT_SINGLELINE|DT_VCENTER);SetTextColor(hdc,RGB(238,241,245));DrawTextA(hdc,val[i],-1,&b,DT_LEFT|DT_SINGLELINE|DT_VCENTER);}SetTextColor(hdc,alertaGlobalAtivo?RGB(255,110,100):RGB(150,158,168));{RECT t={10,7,rc.right-10,28};DrawTextA(hdc,alertaGlobalAtivo?"WinMon  •  ALERTA":"WinMon  •  Compacto",-1,&t,DT_LEFT|DT_SINGLELINE|DT_VCENTER);}SetTextColor(hdc,RGB(110,118,128));{RECT t={rc.right-170,7,rc.right-10,28};DrawTextA(hdc,"Duplo-clique: abrir",-1,&t,DT_RIGHT|DT_SINGLELINE|DT_VCENTER);}EndPaint(hwnd,&ps);return 0;}case WM_LBUTTONDBLCLK:ToggleCompactMode();return 0;case WM_RBUTTONUP:ToggleCompactMode();return 0;case WM_SIZE:InvalidateRect(hwnd,NULL,FALSE);return 0;}return DefWindowProc(hwnd,msg,wParam,lParam);}
+static LRESULT CALLBACK CompactProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    (void)wParam;
+    (void)lParam;
+    switch (msg)
+    {
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT:
+    {
+        PAINTSTRUCT ps;
+        HDC paint = BeginPaint(hwnd, &ps);
+        RECT rc;
+        HDC hdc;
+        HBITMAP bmp, oldBmp;
+        HBRUSH bg;
+        HFONT oldFont;
+        int i, cw, ch;
+        const char *lab[6] = {"CPU", "RAM", "TEMP", "GPU", "DISCO", "REDE"};
+        COLORREF accents[6] = {
+            g_mainConfig.corGraficoCpu,
+            g_mainConfig.corGraficoRam,
+            RGB(245, 158, 11),
+            g_mainConfig.corGraficoGpu,
+            g_mainConfig.corGraficoDiscoRead,
+            g_mainConfig.corGraficoNetDown};
+        char val[6][64];
+
+        GetClientRect(hwnd, &rc);
+        hdc = CreateCompatibleDC(paint);
+        bmp = CreateCompatibleBitmap(paint, rc.right, rc.bottom);
+        if (!hdc || !bmp)
+        {
+            if (hdc) DeleteDC(hdc);
+            if (bmp) DeleteObject(bmp);
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        oldBmp = (HBITMAP)SelectObject(hdc, bmp);
+
+        bg = CreateSolidBrush(alertaGlobalAtivo ? g_ui.alertBg : g_ui.bgWindow);
+        FillRect(hdc, &rc, bg);
+        DeleteObject(bg);
+
+        snprintf(val[0], 64, "%.1f%%", ultimoCpuPercent);
+        snprintf(val[1], 64, "%.0f%%", ultimoRamPercent);
+        snprintf(val[2], 64, "%.1f C", ObterTemperaturaMaxima());
+        snprintf(val[3], 64, "%.1f%%", ultimoGpuPercent);
+        snprintf(val[4], 64, "%.1f MB/s", (ultimoDiskRead + ultimoDiskWrite) / 1048576.0);
+        snprintf(val[5], 64, "%.1f MB/s", (ultimoNetDown + ultimoNetUp) / 1048576.0);
+
+        SetBkMode(hdc, TRANSPARENT);
+        oldFont = (HFONT)SelectObject(hdc, g_fontSubheading ? g_fontSubheading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+        SetTextColor(hdc, alertaGlobalAtivo ? g_ui.alertText : g_ui.textPrimary);
+        {
+            RECT t = {12, 8, rc.right - 120, 28};
+            DrawTextA(hdc, alertaGlobalAtivo ? "WinMon  |  ALERTA" : "WinMon  |  Compacto", -1, &t,
+                      DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        }
+        SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+        SetTextColor(hdc, g_ui.textMuted);
+        {
+            RECT t = {rc.right - 140, 8, rc.right - 12, 28};
+            DrawTextA(hdc, "Duplo-clique: abrir", -1, &t, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+        }
+
+        cw = (rc.right - 24 - 12) / 3;
+        ch = (rc.bottom - 44 - 8) / 2;
+        if (cw < 60) cw = 60;
+        if (ch < 38) ch = 38;
+
+        for (i = 0; i < 6; i++)
+        {
+            int col = i % 3, row = i / 3;
+            RECT card = {
+                12 + col * (cw + 6),
+                34 + row * (ch + 6),
+                12 + col * (cw + 6) + cw,
+                34 + row * (ch + 6) + ch};
+            RECT a = {card.left + 10, card.top + 6, card.right - 8, card.top + 22};
+            RECT b = {card.left + 10, card.top + 20, card.right - 8, card.bottom - 6};
+            RECT bar = {card.left + 8, card.bottom - 4, card.right - 8, card.bottom - 2};
+
+            UiDrawRoundedRect(hdc, card, 8, g_ui.bgCard, g_ui.border, 1);
+            UiDrawRoundedRect(hdc, bar, 2, accents[i], accents[i], 0);
+
+            SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+            SetTextColor(hdc, g_ui.textSecondary);
+            DrawTextA(hdc, lab[i], -1, &a, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+            SelectObject(hdc, g_fontSubheading ? g_fontSubheading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+            SetTextColor(hdc, g_ui.textPrimary);
+            DrawTextA(hdc, val[i], -1, &b, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        }
+
+        SelectObject(hdc, oldFont);
+        BitBlt(paint, 0, 0, rc.right, rc.bottom, hdc, 0, 0, SRCCOPY);
+        SelectObject(hdc, oldBmp);
+        DeleteObject(bmp);
+        DeleteDC(hdc);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    case WM_LBUTTONDBLCLK:
+    case WM_RBUTTONUP:
+        ToggleCompactMode();
+        return 0;
+    case WM_SIZE:
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+    }
+    return DefWindowProc(hwnd, msg, wParam, lParam);
+}
 
 /* ------------------------------------------------------------------------- */
 /* Historico de alertas                                                      */
@@ -1063,6 +1310,8 @@ static void MostrarDialogoHistoricoAlertas(HWND hwndPai)
                                     WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
                                     CW_USEDEFAULT, CW_USEDEFAULT, 575, 390,
                                     hwndPai, NULL, GetModuleHandle(NULL), NULL);
+    if (hAlertHistory)
+        UiApplyWindowFrame(hAlertHistory);
 }
 
 /* ------------------------------------------------------------------------- */

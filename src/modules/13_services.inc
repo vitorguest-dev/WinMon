@@ -690,6 +690,17 @@ static void WM_ServicesCreatePanel(HWND hwndPai)
 
     hListViewServicos = WM_ServicesCreateListView(hwndPai);
 
+    if (g_fontBody)
+    {
+        if (hLabelServicosDetails) SendMessageA(hLabelServicosDetails, WM_SETFONT, (WPARAM)g_fontSubheading, TRUE);
+        if (hServicesSearchLabel)  SendMessageA(hServicesSearchLabel, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+        if (hEditPesquisaServicos) SendMessageA(hEditPesquisaServicos, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+        if (hBtnRefreshServicos)   SendMessageA(hBtnRefreshServicos, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+        if (hLabelServicosCount)   SendMessageA(hLabelServicosCount, WM_SETFONT, (WPARAM)g_fontSmall, TRUE);
+        if (hListViewServicos)     SendMessageA(hListViewServicos, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+    }
+    UiApplyListViewTheme(hListViewServicos);
+
     if (!hLabelServicosDetails ||
         !hServicesSearchLabel ||
         !hEditPesquisaServicos ||

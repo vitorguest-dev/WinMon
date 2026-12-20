@@ -7,14 +7,22 @@ static char g_fansCache[4096] = "A aguardar leitura dos sensores...";
 static void HardwareExtrasCriar(HWND parent)
 {
     HINSTANCE hi = GetModuleHandleA(NULL);
-    hEditEnergia = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "A recolher dados da bateria...",
-        WS_CHILD | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
+    hEditEnergia = CreateWindowExA(0, "EDIT", "A recolher dados da bateria...",
+        WS_CHILD | WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
         0, 0, 100, 100, parent, NULL, hi, NULL);
-    hEditVentoinhas = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "A consultar sensores WMI...",
-        WS_CHILD | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
+    hEditVentoinhas = CreateWindowExA(0, "EDIT", "A consultar sensores WMI...",
+        WS_CHILD | WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
         0, 0, 100, 100, parent, NULL, hi, NULL);
-    if (hEditEnergia && hFontUI) SendMessageA(hEditEnergia, WM_SETFONT, (WPARAM)hFontUI, TRUE);
-    if (hEditVentoinhas && hFontUI) SendMessageA(hEditVentoinhas, WM_SETFONT, (WPARAM)hFontUI, TRUE);
+    if (hEditEnergia)
+    {
+        if (g_fontBody) SendMessageA(hEditEnergia, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+        UiApplyControlTheme(hEditEnergia);
+    }
+    if (hEditVentoinhas)
+    {
+        if (g_fontBody) SendMessageA(hEditVentoinhas, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+        UiApplyControlTheme(hEditVentoinhas);
+    }
     ShowWindow(hEditEnergia, SW_HIDE);
     ShowWindow(hEditVentoinhas, SW_HIDE);
 }
@@ -27,9 +35,14 @@ static void HardwareExtrasMostrar(int indice)
 
 static void HardwareExtrasLayout(const RECT *rc)
 {
+    int pad = 14;
     int x, y, w, h;
     if (!rc) return;
-    x = rc->left; y = rc->top; w = rc->right - rc->left; h = rc->bottom - rc->top;
+    x = rc->left + pad; y = rc->top + pad;
+    w = (rc->right - rc->left) - pad * 2;
+    h = (rc->bottom - rc->top) - pad * 2;
+    if (w < 40) w = 40;
+    if (h < 40) h = 40;
     if (hEditEnergia) MoveWindow(hEditEnergia, x, y, w, h, TRUE);
     if (hEditVentoinhas) MoveWindow(hEditVentoinhas, x, y, w, h, TRUE);
 }

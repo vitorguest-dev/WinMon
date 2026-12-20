@@ -261,32 +261,42 @@ static void CiclarIntervaloAtualizacao(void)
 static void CarregarConfigVisual(void)
 {
     char val[32];
-    GetPrivateProfileStringA("Aparencia", "FundoGrafico", "16579578", val, sizeof(val), INI_FICHEIRO);
-    g_mainConfig.corFundoGrafico = (COLORREF)strtoul(val, NULL, 10);
-    GetPrivateProfileStringA("Aparencia", "Grelha", "15262945", val, sizeof(val), INI_FICHEIRO);
-    g_mainConfig.corGrelhaGrafico = (COLORREF)strtoul(val, NULL, 10);
-    GetPrivateProfileStringA("Aparencia", "Eixo", "12499380", val, sizeof(val), INI_FICHEIRO);
-    g_mainConfig.corEixoGrafico = (COLORREF)strtoul(val, NULL, 10);
-    GetPrivateProfileStringA("Aparencia", "TextoGrafico", "3157032", val, sizeof(val), INI_FICHEIRO);
-    g_mainConfig.corTextoGrafico = (COLORREF)strtoul(val, NULL, 10);
-    GetPrivateProfileStringA("Aparencia", "Cpu", "13792035", val, sizeof(val), INI_FICHEIRO);
-    g_mainConfig.corGraficoCpu = (COLORREF)strtoul(val, NULL, 10);
-    GetPrivateProfileStringA("Aparencia", "Ram", "12143505", val, sizeof(val), INI_FICHEIRO);
-    g_mainConfig.corGraficoRam = (COLORREF)strtoul(val, NULL, 10);
-    GetPrivateProfileStringA("Aparencia", "DiscoRead", "13137960", val, sizeof(val), INI_FICHEIRO);
-    g_mainConfig.corGraficoDiscoRead = (COLORREF)strtoul(val, NULL, 10);
-    GetPrivateProfileStringA("Aparencia", "DiscoWrite", "2980055", val, sizeof(val), INI_FICHEIRO);
-    g_mainConfig.corGraficoDiscoWrite = (COLORREF)strtoul(val, NULL, 10);
-    GetPrivateProfileStringA("Aparencia", "NetDown", "6262307", val, sizeof(val), INI_FICHEIRO);
-    g_mainConfig.corGraficoNetDown = (COLORREF)strtoul(val, NULL, 10);
-    GetPrivateProfileStringA("Aparencia", "NetUp", "5263565", val, sizeof(val), INI_FICHEIRO);
-    g_mainConfig.corGraficoNetUp = (COLORREF)strtoul(val, NULL, 10);
-    GetPrivateProfileStringA("Aparencia", "Processo", "4605645", val, sizeof(val), INI_FICHEIRO);
-    g_mainConfig.corGraficoProcesso = (COLORREF)strtoul(val, NULL, 10);
-    GetPrivateProfileStringA("Aparencia", "Core", "6263125", val, sizeof(val), INI_FICHEIRO);
-    g_mainConfig.corGraficoCore = (COLORREF)strtoul(val, NULL, 10);
-    GetPrivateProfileStringA("Aparencia", "Gpu", "12470440", val, sizeof(val), INI_FICHEIRO);
-    g_mainConfig.corGraficoGpu = (COLORREF)strtoul(val, NULL, 10);
+    int tema = UI_THEME_DARK;
+
+    if (GetPrivateProfileStringA("Aparencia", "Tema", "", val, sizeof(val), INI_FICHEIRO) > 0)
+        tema = atoi(val);
+    UiSetPaletteFromMode(tema, 1);
+
+    if (GetPrivateProfileStringA("Aparencia", "FundoEdit", "", val, sizeof(val), INI_FICHEIRO) > 0)
+        g_mainConfig.corFundoEdit = (COLORREF)strtoul(val, NULL, 10);
+    if (GetPrivateProfileStringA("Aparencia", "TextoEdit", "", val, sizeof(val), INI_FICHEIRO) > 0)
+        g_mainConfig.corTextoEdit = (COLORREF)strtoul(val, NULL, 10);
+    if (GetPrivateProfileStringA("Aparencia", "FundoGrafico", "", val, sizeof(val), INI_FICHEIRO) > 0)
+        g_mainConfig.corFundoGrafico = (COLORREF)strtoul(val, NULL, 10);
+    if (GetPrivateProfileStringA("Aparencia", "Grelha", "", val, sizeof(val), INI_FICHEIRO) > 0)
+        g_mainConfig.corGrelhaGrafico = (COLORREF)strtoul(val, NULL, 10);
+    if (GetPrivateProfileStringA("Aparencia", "Eixo", "", val, sizeof(val), INI_FICHEIRO) > 0)
+        g_mainConfig.corEixoGrafico = (COLORREF)strtoul(val, NULL, 10);
+    if (GetPrivateProfileStringA("Aparencia", "TextoGrafico", "", val, sizeof(val), INI_FICHEIRO) > 0)
+        g_mainConfig.corTextoGrafico = (COLORREF)strtoul(val, NULL, 10);
+    if (GetPrivateProfileStringA("Aparencia", "Cpu", "", val, sizeof(val), INI_FICHEIRO) > 0)
+        g_mainConfig.corGraficoCpu = (COLORREF)strtoul(val, NULL, 10);
+    if (GetPrivateProfileStringA("Aparencia", "Ram", "", val, sizeof(val), INI_FICHEIRO) > 0)
+        g_mainConfig.corGraficoRam = (COLORREF)strtoul(val, NULL, 10);
+    if (GetPrivateProfileStringA("Aparencia", "DiscoRead", "", val, sizeof(val), INI_FICHEIRO) > 0)
+        g_mainConfig.corGraficoDiscoRead = (COLORREF)strtoul(val, NULL, 10);
+    if (GetPrivateProfileStringA("Aparencia", "DiscoWrite", "", val, sizeof(val), INI_FICHEIRO) > 0)
+        g_mainConfig.corGraficoDiscoWrite = (COLORREF)strtoul(val, NULL, 10);
+    if (GetPrivateProfileStringA("Aparencia", "NetDown", "", val, sizeof(val), INI_FICHEIRO) > 0)
+        g_mainConfig.corGraficoNetDown = (COLORREF)strtoul(val, NULL, 10);
+    if (GetPrivateProfileStringA("Aparencia", "NetUp", "", val, sizeof(val), INI_FICHEIRO) > 0)
+        g_mainConfig.corGraficoNetUp = (COLORREF)strtoul(val, NULL, 10);
+    if (GetPrivateProfileStringA("Aparencia", "Processo", "", val, sizeof(val), INI_FICHEIRO) > 0)
+        g_mainConfig.corGraficoProcesso = (COLORREF)strtoul(val, NULL, 10);
+    if (GetPrivateProfileStringA("Aparencia", "Core", "", val, sizeof(val), INI_FICHEIRO) > 0)
+        g_mainConfig.corGraficoCore = (COLORREF)strtoul(val, NULL, 10);
+    if (GetPrivateProfileStringA("Aparencia", "Gpu", "", val, sizeof(val), INI_FICHEIRO) > 0)
+        g_mainConfig.corGraficoGpu = (COLORREF)strtoul(val, NULL, 10);
     GetPrivateProfileStringA("Aparencia", "Espessura", "2", val, sizeof(val), INI_FICHEIRO);
     g_mainConfig.espessuraLinhas = atoi(val);
     GetPrivateProfileStringA("Aparencia", "MostrarGrelha", "1", val, sizeof(val), INI_FICHEIRO);
@@ -306,6 +316,9 @@ static void GravarConfigVisual(void)
         snprintf(val, sizeof(val), "%lu", (unsigned long)(v));         \
         WritePrivateProfileStringA("Aparencia", k, val, INI_FICHEIRO); \
     } while (0)
+    WV("Tema", g_uiThemeMode);
+    WV("FundoEdit", g_mainConfig.corFundoEdit);
+    WV("TextoEdit", g_mainConfig.corTextoEdit);
     WV("FundoGrafico", g_mainConfig.corFundoGrafico);
     WV("Grelha", g_mainConfig.corGrelhaGrafico);
     WV("Eixo", g_mainConfig.corEixoGrafico);

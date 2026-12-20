@@ -1245,47 +1245,64 @@ static void DesenharBotaoNavegacao(const DRAWITEMSTRUCT *dis)
     RECT rc;
     COLORREF bgColor;
     COLORREF textColor;
-    COLORREF accentColor;
     HFONT font;
     HFONT oldFont;
     char texto[64];
     int ativo;
-    int hover;
+    int pressed;
+    int hovered;
 
     if (!dis || !dis->hwndItem)
         return;
 
     rc = dis->rcItem;
     ativo = GetDlgCtrlID(dis->hwndItem) == TAB_RESUMO + abaAtual;
-    hover = (dis->itemState & ODS_SELECTED) != 0;
+    pressed = (dis->itemState & ODS_SELECTED) != 0;
+    hovered = UiIsButtonHovered(dis->hwndItem);
 
-    bgColor = ativo ? RGB(39, 55, 73) : (hover ? RGB(31, 45, 60) : RGB(20, 29, 40));
-    textColor = ativo ? RGB(255, 255, 255) : RGB(197, 207, 218);
-    accentColor = ativo ? RGB(74, 157, 230) : RGB(20, 29, 40);
+    if (g_brSidebar)
+        FillRect(dis->hDC, &rc, g_brSidebar);
 
+    if (ativo)
     {
-        HBRUSH bg = CreateSolidBrush(bgColor);
-        FillRect(dis->hDC, &rc, bg);
-        DeleteObject(bg);
+        bgColor = g_ui.bgNavActive;
+        textColor = g_ui.navTextActive;
+    }
+    else if (pressed || hovered)
+    {
+        bgColor = g_ui.bgNavHover;
+        textColor = g_ui.textPrimary;
+    }
+    else
+    {
+        bgColor = g_ui.bgSidebar;
+        textColor = g_ui.navText;
+    }
+
+    if (ativo || hovered || pressed)
+    {
+        RECT pill = {rc.left + 2, rc.top + 1, rc.right - 2, rc.bottom - 1};
+        UiDrawRoundedRect(dis->hDC, pill, 8, bgColor, bgColor, 0);
     }
 
     if (ativo)
     {
-        RECT accent = {rc.left, rc.top + 4, rc.left + 4, rc.bottom - 4};
-        HBRUSH b = CreateSolidBrush(accentColor);
-        FillRect(dis->hDC, &accent, b);
-        DeleteObject(b);
+        RECT accent = {rc.left + 5, rc.top + 7, rc.left + 8, rc.bottom - 7};
+        UiDrawRoundedRect(dis->hDC, accent, 3, g_ui.accent, g_ui.accent, 0);
     }
 
     GetWindowTextA(dis->hwndItem, texto, sizeof(texto));
     SetBkMode(dis->hDC, TRANSPARENT);
     SetTextColor(dis->hDC, textColor);
-    font = hFontUI ? hFontUI : (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+    font = ativo ? (g_fontSubheading ? g_fontSubheading : hFontUI)
+                 : (g_fontBody ? g_fontBody : hFontUI);
+    if (!font)
+        font = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
     oldFont = (HFONT)SelectObject(dis->hDC, font);
 
     {
         RECT tr = rc;
-        tr.left += 16;
+        tr.left += 18;
         tr.right -= 10;
         DrawTextA(dis->hDC, texto, -1, &tr,
                   DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);

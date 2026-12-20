@@ -327,13 +327,16 @@ static DWORD WINAPI SistemaInfoThread(LPVOID arg)
 
 static void SistemaInfoCriar(HWND parent)
 {
-    hEditSistema = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "A consultar o WMI...",
-                                   WS_CHILD | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
+    hEditSistema = CreateWindowExA(0, "EDIT", "A consultar o WMI...",
+                                   WS_CHILD | WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
                                    0, 0, 100, 100, parent, NULL, GetModuleHandleA(NULL), NULL);
-    if (hEditSistema && hFontUI)
-        SendMessageA(hEditSistema, WM_SETFONT, (WPARAM)hFontUI, TRUE);
     if (hEditSistema)
+    {
+        if (g_fontBody)
+            SendMessageA(hEditSistema, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
+        UiApplyControlTheme(hEditSistema);
         ShowWindow(hEditSistema, SW_HIDE);
+    }
 }
 
 static void SistemaInfoAtualizar(void)
@@ -368,8 +371,14 @@ static void SistemaInfoMostrar(int indice)
 static void SistemaInfoLayout(const RECT *rc)
 {
     if (rc && hEditSistema)
-        MoveWindow(hEditSistema, rc->left, rc->top,
-                   rc->right - rc->left, rc->bottom - rc->top, TRUE);
+    {
+        int pad = 14;
+        int w = (rc->right - rc->left) - pad * 2;
+        int h = (rc->bottom - rc->top) - pad * 2;
+        if (w < 40) w = 40;
+        if (h < 40) h = 40;
+        MoveWindow(hEditSistema, rc->left + pad, rc->top + pad, w, h, TRUE);
+    }
 }
 
 static void SistemaInfoMensagem(LPARAM lParam)

@@ -167,7 +167,7 @@ static const IID LOCAL_IID_IWbemLocator =
 #define TAB_VENTOINHAS 2014
 #define TAB_SISTEMA 2015
 #define WM_SYSINFO_DONE (WM_APP + 30) /* aba Sistema: texto WMI pronto (15_system_info.inc) */
-#define NAV_LARGURA 188
+#define NAV_LARGURA 204
 #define NUM_ABAS 15
 #define ALERT_HISTORY_MAX 100
 
@@ -332,29 +332,29 @@ static DWORD g_servicesCapacity = 0;
 
 static MainUiConfig g_mainConfig = {
     .fonteEdit = {
-        .lfHeight = -15,
+        .lfHeight = -14,
         .lfWeight = FW_NORMAL,
         .lfCharSet = ANSI_CHARSET,
         .lfOutPrecision = OUT_DEFAULT_PRECIS,
         .lfClipPrecision = CLIP_DEFAULT_PRECIS,
-        .lfQuality = DEFAULT_QUALITY,
+        .lfQuality = CLEARTYPE_QUALITY,
         .lfPitchAndFamily = FIXED_PITCH | FF_MODERN,
         .lfFaceName = "Consolas"},
-    .corFundoEdit = RGB(255, 255, 255),
-    .corTextoEdit = RGB(0, 0, 0),
-    .corFundoGrafico = RGB(248, 250, 252),
-    .corGrelhaGrafico = RGB(226, 231, 236),
-    .corEixoGrafico = RGB(170, 178, 187),
-    .corTextoGrafico = RGB(40, 44, 48),
-    .corGraficoCpu = RGB(35, 115, 210),
-    .corGraficoRam = RGB(145, 75, 185),
-    .corGraficoDiscoRead = RGB(40, 120, 200),
-    .corGraficoDiscoWrite = RGB(215, 120, 45),
-    .corGraficoNetDown = RGB(35, 145, 95),
-    .corGraficoNetUp = RGB(205, 80, 80),
-    .corGraficoProcesso = RGB(205, 70, 70),
-    .corGraficoCore = RGB(85, 145, 95),
-    .corGraficoGpu = RGB(120, 80, 190),
+    .corFundoEdit = RGB(25, 29, 36),
+    .corTextoEdit = RGB(226, 232, 240),
+    .corFundoGrafico = RGB(27, 31, 39),
+    .corGrelhaGrafico = RGB(44, 51, 64),
+    .corEixoGrafico = RGB(66, 76, 94),
+    .corTextoGrafico = RGB(236, 240, 246),
+    .corGraficoCpu = RGB(59, 130, 246),
+    .corGraficoRam = RGB(167, 139, 250),
+    .corGraficoDiscoRead = RGB(56, 189, 248),
+    .corGraficoDiscoWrite = RGB(251, 146, 60),
+    .corGraficoNetDown = RGB(52, 211, 153),
+    .corGraficoNetUp = RGB(248, 113, 113),
+    .corGraficoProcesso = RGB(248, 113, 113),
+    .corGraficoCore = RGB(96, 165, 250),
+    .corGraficoGpu = RGB(192, 132, 252),
     .espessuraLinhas = 2,
     .mostrarGrelha = 1,
     .mostrarEixos = 1};
@@ -656,6 +656,7 @@ static void ProcAnexarMenuPrioridade(HMENU sub, DWORD atual, UINT idBase);
 static void MostrarAlertaAbaixoOverlay(const char *titulo, const char *mensagem);
 static void AplicarAtributosOverlay(void);
 static HWND hOverlayToast = NULL;
+#include "modules/00_ui_theme.inc"
 #include "modules/01_network_status.inc"
 #include "modules/02_utilities_and_collection.inc"
 #include "modules/03_graphics.inc"
