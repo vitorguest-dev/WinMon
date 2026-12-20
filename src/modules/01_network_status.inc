@@ -196,7 +196,7 @@ static void WifiSsidParaAnsi(const UCHAR *s, ULONG len, char *out, size_t n)
         len = 32;
     if (len == 0)
     {
-        snprintf(out, n, "(oculta)");
+        snprintf(out, n, "(hidden)");
         return;
     }
     memcpy(raw, s, len);
@@ -232,7 +232,7 @@ static const char *WifiPhyNome(int phy)
     case 11:
         return "Wi-Fi 7 (802.11be)";
     default:
-        return "Norma n/d";
+        return "Standard n/a";
     }
 }
 
@@ -241,7 +241,7 @@ static const char *WifiAuthNome(int auth)
     switch (auth)
     {
     case 1:
-        return "Aberta";
+        return "Open";
     case 2:
         return "WEP";
     case 3:
@@ -261,7 +261,7 @@ static const char *WifiAuthNome(int auth)
     case 11:
         return "WPA3-Ent";
     default:
-        return "Seg. n/d";
+        return "Sec. n/a";
     }
 }
 
@@ -431,7 +431,7 @@ static DWORD WINAPI PingWifiThread(LPVOID arg)
             else
             {
                 semGw = 1;
-                snprintf(nome, sizeof(nome), "Gateway (nao encontrado)");
+                snprintf(nome, sizeof(nome), "Gateway (not found)");
             }
         }
         else

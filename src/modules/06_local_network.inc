@@ -217,9 +217,9 @@ static void OuiProcurar(const BYTE *mac, char *out, size_t n)
     }
     /* bit "administrado localmente": telemoveis com MAC aleatorio, VMs, etc. */
     if (mac[0] & 0x02)
-        strncpy_s(out, n, "MAC privado/aleatorio", _TRUNCATE);
+        strncpy_s(out, n, "Private/random MAC", _TRUNCATE);
     else
-        strncpy_s(out, n, "Desconhecido", _TRUNCATE);
+        strncpy_s(out, n, "Unknown", _TRUNCATE);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -488,7 +488,7 @@ static DWORD WINAPI LanScanThread(LPVOID arg)
         LanFormatarMac(d->mac, d->macText, sizeof(d->macText));
         OuiProcurar(d->mac, d->vendor, sizeof(d->vendor));
         GetComputerNameA(d->host, &tam);
-        strcpy_s(d->estado, sizeof(d->estado), "Este PC");
+        strcpy_s(d->estado, sizeof(d->estado), "This PC");
     }
 
     for (i = 0; i < LAN_THREADS && (DWORD)i < ctx.count; i++)
@@ -552,7 +552,7 @@ static void LanScanConcluido(void)
     if (hLanScan)
     {
         EnableWindow(hLanScan, TRUE);
-        SetWindowTextA(hLanScan, "Procurar dispositivos");
+        SetWindowTextA(hLanScan, "Scan devices");
     }
 
     for (i = 0; i < g_lanDeviceCount; i++)
@@ -562,10 +562,10 @@ static void LanScanConcluido(void)
             continue;
         outros++;
         if (!baseFeita || LanConhecido(known, d->macText))
-            strcpy_s(d->estado, sizeof(d->estado), "Conhecido");
+            strcpy_s(d->estado, sizeof(d->estado), "Known");
         else
         {
-            strcpy_s(d->estado, sizeof(d->estado), "NOVO");
+            strcpy_s(d->estado, sizeof(d->estado), "NEW");
             if (novos == 0)
                 snprintf(primeiro, sizeof(primeiro), "%s (%s)", d->ipText, d->macText);
             novos++;
@@ -576,7 +576,7 @@ static void LanScanConcluido(void)
 
     if (outros == 0)
     {
-        snprintf(status, sizeof(status), "Nenhum dispositivo encontrado (verifique a ligacao a rede).");
+        snprintf(status, sizeof(status), "No devices found (check your network connection).");
         if (hLanAceitar)
             EnableWindow(hLanAceitar, FALSE);
     }
@@ -584,7 +584,7 @@ static void LanScanConcluido(void)
     {
         LanAdicionarConhecidos();
         snprintf(status, sizeof(status),
-                 "Primeira pesquisa: %d dispositivo(s) guardados como conhecidos. Os proximos serao assinalados como NOVO.",
+                 "First scan: %d device(s) saved as known. Future new ones will be flagged as NEW.",
                  outros);
         if (hLanAceitar)
             EnableWindow(hLanAceitar, FALSE);
@@ -592,16 +592,16 @@ static void LanScanConcluido(void)
     else if (novos > 0)
     {
         char msg[160];
-        snprintf(status, sizeof(status), "%d dispositivo(s), %d NOVO(s). Use \"Marcar como conhecidos\" depois de verificar.",
+        snprintf(status, sizeof(status), "%d device(s), %d NEW. Use \"Mark as known\" after verifying.",
                  outros, novos);
-        snprintf(msg, sizeof(msg), "%d novo(s) dispositivo(s) na rede local, p. ex. %s", novos, primeiro);
-        EnviarBalloon("WinMon - Novo dispositivo na rede", msg);
+        snprintf(msg, sizeof(msg), "%d new device(s) on local network, e.g. %s", novos, primeiro);
+        EnviarBalloon("WinMon - New network device", msg);
         if (hLanAceitar)
             EnableWindow(hLanAceitar, TRUE);
     }
     else
     {
-        snprintf(status, sizeof(status), "%d dispositivo(s) encontrados, todos conhecidos.", outros);
+        snprintf(status, sizeof(status), "%d device(s) found, all known.", outros);
         if (hLanAceitar)
             EnableWindow(hLanAceitar, FALSE);
     }
@@ -617,12 +617,12 @@ static void LanAceitarNovos(void)
     LanAdicionarConhecidos();
     for (i = 0; i < g_lanDeviceCount; i++)
         if (!g_lanDevices[i].self)
-            strcpy_s(g_lanDevices[i].estado, sizeof(g_lanDevices[i].estado), "Conhecido");
+            strcpy_s(g_lanDevices[i].estado, sizeof(g_lanDevices[i].estado), "Known");
     LanPreencherLista();
     if (hLanAceitar)
         EnableWindow(hLanAceitar, FALSE);
     if (hLanStatus)
-        SetWindowTextA(hLanStatus, "Dispositivos atuais marcados como conhecidos.");
+        SetWindowTextA(hLanStatus, "Current devices marked as known.");
 }
 
 static void LanIniciarPesquisa(HWND hwndPai)
@@ -635,12 +635,12 @@ static void LanIniciarPesquisa(HWND hwndPai)
     if (hLanScan)
     {
         EnableWindow(hLanScan, FALSE);
-        SetWindowTextA(hLanScan, "A procurar...");
+        SetWindowTextA(hLanScan, "Scanning...");
     }
     if (hLanAceitar)
         EnableWindow(hLanAceitar, FALSE);
     if (hLanStatus)
-        SetWindowTextA(hLanStatus, "A fazer ARP a sub-rede local (ate 254 enderecos, pode demorar alguns segundos)...");
+        SetWindowTextA(hLanStatus, "Running ARP scan on local subnet (up to 254 addresses, may take a few seconds)...");
     g_lanDeviceCount = 0;
     if (hLanList)
         ListView_DeleteAllItems(hLanList);
@@ -651,10 +651,10 @@ static void LanIniciarPesquisa(HWND hwndPai)
         if (hLanScan)
         {
             EnableWindow(hLanScan, TRUE);
-            SetWindowTextA(hLanScan, "Procurar dispositivos");
+            SetWindowTextA(hLanScan, "Scan devices");
         }
         if (hLanStatus)
-            SetWindowTextA(hLanStatus, "Nao foi possivel iniciar a pesquisa.");
+            SetWindowTextA(hLanStatus, "Could not start the scan.");
     }
     else
         CloseHandle(g_lanThread);
@@ -881,7 +881,7 @@ static void TraceIniciarOuParar(HWND hwnd)
     {
         InterlockedExchange(&g_traceCancel, 1);
         if (hTraceStatus)
-            SetWindowTextA(hTraceStatus, "A interromper...");
+            SetWindowTextA(hTraceStatus, "Stopping...");
         return;
     }
     if (!hTraceHost)
@@ -896,7 +896,7 @@ static void TraceIniciarOuParar(HWND hwnd)
     if (len == 0)
     {
         if (hTraceStatus)
-            SetWindowTextA(hTraceStatus, "Indique um endereco IP ou nome de host.");
+            SetWindowTextA(hTraceStatus, "Enter an IP address or hostname.");
         return;
     }
     a = (TraceArg *)calloc(1, sizeof(*a));
@@ -916,14 +916,14 @@ static void TraceIniciarOuParar(HWND hwnd)
         InterlockedExchange(&g_traceRunning, 0);
         free(a);
         if (hTraceStatus)
-            SetWindowTextA(hTraceStatus, "Nao foi possivel iniciar o traceroute.");
+            SetWindowTextA(hTraceStatus, "Could not start traceroute.");
         return;
     }
     CloseHandle(h);
     if (hTraceGo)
-        SetWindowTextA(hTraceGo, "Parar");
+        SetWindowTextA(hTraceGo, "Stop");
     if (hTraceStatus)
-        SetWindowTextA(hTraceStatus, "A tracar a rota...");
+        SetWindowTextA(hTraceStatus, "Tracing route...");
 }
 
 static void TraceConcluido(int codigo)
@@ -932,27 +932,27 @@ static void TraceConcluido(int codigo)
     int saltos = hTraceList ? ListView_GetItemCount(hTraceList) : 0;
 
     if (hTraceGo)
-        SetWindowTextA(hTraceGo, "Tracar rota");
+        SetWindowTextA(hTraceGo, "Trace route");
     switch (codigo)
     {
     case 0:
-        snprintf(status, sizeof(status), "Destino alcancado em %d salto(s).", saltos);
+        snprintf(status, sizeof(status), "Destination reached in %d hop(s).", saltos);
         break;
     case 1:
-        snprintf(status, sizeof(status), "Nao foi possivel resolver o destino.");
+        snprintf(status, sizeof(status), "Could not resolve destination.");
         break;
     case 2:
-        snprintf(status, sizeof(status), "Nao foi possivel abrir o canal ICMP.");
+        snprintf(status, sizeof(status), "Could not open ICMP channel.");
         break;
     case 3:
-        snprintf(status, sizeof(status), "Interrompido apos %d salto(s).", saltos);
+        snprintf(status, sizeof(status), "Stopped after %d hop(s).", saltos);
         break;
     case 4:
-        snprintf(status, sizeof(status), "Destino nao alcancado em %d saltos (muitos routers nao respondem a ICMP).",
+        snprintf(status, sizeof(status), "Destination not reached in %d hops (many routers do not reply to ICMP).",
                  TRACE_MAX_SALTOS);
         break;
     default:
-        snprintf(status, sizeof(status), "Um router indicou que o destino e inacessivel (salto %d).", saltos);
+        snprintf(status, sizeof(status), "A router reported destination unreachable (hop %d).", saltos);
         break;
     }
     if (hTraceStatus)
@@ -1148,7 +1148,7 @@ static int DnsRecolherServidores(DWORD *ips, char origem[][24], int max)
                 if (dup)
                     continue;
                 ips[n] = ip;
-                strcpy_s(origem[n], 24, "Sistema");
+                strcpy_s(origem[n], 24, "System");
                 n++;
             }
         }
@@ -1192,13 +1192,13 @@ static void DnsIniciar(HWND hwnd)
     if (len == 0)
     {
         if (hDnsStatus)
-            SetWindowTextA(hDnsStatus, "Indique um dominio (ex.: example.com).");
+            SetWindowTextA(hDnsStatus, "Enter a domain (e.g., example.com).");
         return;
     }
     if (!DnsCarregarApi())
     {
         if (hDnsStatus)
-            SetWindowTextA(hDnsStatus, "Nao foi possivel carregar dnsapi.dll.");
+            SetWindowTextA(hDnsStatus, "Could not load dnsapi.dll.");
         return;
     }
 
@@ -1221,7 +1221,7 @@ static void DnsIniciar(HWND hwnd)
             if (row >= 0)
             {
                 ListView_SetItemText(hDnsList, row, 1, g_dnsOrigem[i]);
-                ListView_SetItemText(hDnsList, row, 7, "A testar...");
+                ListView_SetItemText(hDnsList, row, 7, "Testing...");
             }
         }
         j = (DnsJob *)calloc(1, sizeof(*j));
@@ -1236,7 +1236,7 @@ static void DnsIniciar(HWND hwnd)
         {
             free(j);
             if (hDnsList)
-                ListView_SetItemText(hDnsList, i, 7, "Erro ao iniciar");
+                ListView_SetItemText(hDnsList, i, 7, "Start error");
             continue;
         }
         CloseHandle(h);
@@ -1249,17 +1249,17 @@ static void DnsIniciar(HWND hwnd)
         if (hDnsGo)
         {
             EnableWindow(hDnsGo, FALSE);
-            SetWindowTextA(hDnsGo, "A testar...");
+            SetWindowTextA(hDnsGo, "Testing...");
         }
         if (hDnsStatus)
         {
             char st[120];
-            snprintf(st, sizeof(st), "A consultar %d servidor(es) (%d consultas cada, sem cache local)...", lancados, DNS_TENTATIVAS);
+            snprintf(st, sizeof(st), "Querying %d server(s) (%d queries each, no local cache)...", lancados, DNS_TENTATIVAS);
             SetWindowTextA(hDnsStatus, st);
         }
     }
     else if (hDnsStatus)
-        SetWindowTextA(hDnsStatus, "Nao foi possivel iniciar o teste.");
+        SetWindowTextA(hDnsStatus, "Could not start the test.");
 }
 
 static void DnsMostrarResultado(DnsResultado *r)
@@ -1292,7 +1292,7 @@ static void DnsMostrarResultado(DnsResultado *r)
         }
         snprintf(txt, sizeof(txt), "%d/%d", r->falhas, r->tentativas);
         ListView_SetItemText(hDnsList, r->idx, 6, txt);
-        ListView_SetItemText(hDnsList, r->idx, 7, r->ok > 0 ? r->resposta : "Sem resposta");
+        ListView_SetItemText(hDnsList, r->idx, 7, r->ok > 0 ? r->resposta : "No response");
     }
     free(r);
 
@@ -1309,13 +1309,13 @@ static void DnsMostrarResultado(DnsResultado *r)
         if (hDnsGo)
         {
             EnableWindow(hDnsGo, TRUE);
-            SetWindowTextA(hDnsGo, "Testar DNS");
+            SetWindowTextA(hDnsGo, "Test DNS");
         }
         if (melhor >= 0)
-            snprintf(st, sizeof(st), "Concluido. Mais rapido: %s (%s), media %.1f ms. A 1a consulta pode incluir a resolucao recursiva do servidor.",
+            snprintf(st, sizeof(st), "Done. Fastest: %s (%s), avg %.1f ms. 1st query may include recursive resolution.",
                      g_dnsIpTxt[melhor], g_dnsOrigem[melhor], g_dnsRes[melhor].media);
         else
-            snprintf(st, sizeof(st), "Concluido: nenhum servidor respondeu para este dominio.");
+            snprintf(st, sizeof(st), "Done: no server responded for this domain.");
         if (hDnsStatus)
             SetWindowTextA(hDnsStatus, st);
     }

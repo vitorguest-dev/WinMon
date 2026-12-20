@@ -59,7 +59,7 @@ static void CarregarHistoricoAlertas(void)
         AlertaHistoricoItem it;
         unsigned a, mo, d, h, mi, se;
         char rec[32];
-        char culpado[128] = "Desconhecido";
+        char culpado[128] = "Unknown";
         double v, l;
 
         int parsed = sscanf_s(linha, "%u-%u-%u %u:%u:%u,%31[^,],%lf,%lf,%127[^\n]",
@@ -92,15 +92,15 @@ static void RegistarEventoAlerta(const char *recurso, double valor, double limit
     strncpy_s(item.recurso, sizeof(item.recurso), recurso, _TRUNCATE);
     item.valor = valor;
     item.limite = limite;
-    strncpy_s(item.culpado, sizeof(item.culpado), culpado ? culpado : "Desconhecido", _TRUNCATE);
+    strncpy_s(item.culpado, sizeof(item.culpado), culpado ? culpado : "Unknown", _TRUNCATE);
 
     AlertaAdicionarMemoria(&item);
     AlertaGuardarNoFicheiro(&item);
 
     /* Mostrar Balloon Tooltip no Tray imediatamente com o Culpado */
     char msg[256];
-    snprintf(msg, sizeof(msg), "%s %.1f (limite %.1f)\nCulpado: %s", recurso, valor, limite, item.culpado);
-    EnviarBalloon("Alerta de Sistema", msg);
+    snprintf(msg, sizeof(msg), "%s %.1f (limit %.1f)\nCulprit: %s", recurso, valor, limite, item.culpado);
+    EnviarBalloon("System Alert", msg);
 }
 
 static void AtualizarHistoricoAlertas(void)
@@ -111,14 +111,14 @@ static void AtualizarHistoricoAlertas(void)
 
     if (cpu && !g_alertCpuAnterior)
     {
-        char culpado[128] = "Desconhecido";
+        char culpado[128] = "Unknown";
         if (totalListaProcessos > 0)
             snprintf(culpado, sizeof(culpado), "%s (%.1f%%)", listaProcessos[0].exeFile, listaProcessos[0].cpuPercent);
         RegistarEventoAlerta("CPU", ultimoCpuPercent, limiteCpuPercent, culpado);
     }
     if (ram && !g_alertRamAnterior)
     {
-        char culpado[128] = "Desconhecido";
+        char culpado[128] = "Unknown";
         /* Como o array listaProcessos tem o qsort de RAM feito perto do final da rotina de monitorização, a posição 0 será o topo da RAM */
         if (totalListaProcessos > 0)
             snprintf(culpado, sizeof(culpado), "%s (%lu MB)", listaProcessos[0].exeFile, (unsigned long)listaProcessos[0].memUsageMB);
@@ -126,7 +126,7 @@ static void AtualizarHistoricoAlertas(void)
     }
     if (disco && !g_alertDiscoAnterior)
     {
-        RegistarEventoAlerta("Disco", ultimoDiscoUsoPercent, limiteDiscoPercent, "I/O Intensivo");
+        RegistarEventoAlerta("Disk", ultimoDiscoUsoPercent, limiteDiscoPercent, "Heavy I/O");
     }
 
     g_alertCpuAnterior = cpu;
@@ -184,8 +184,8 @@ void MonitorarSistema(char *buffer, size_t size, size_t *offset)
     int horas = (int)((uptimeMs / (1000ULL * 60 * 60)) % 24);
     int minutos = (int)((uptimeMs / (1000ULL * 60)) % 60);
 
-    AppendFormat(buffer, size, offset, "=== [ SISTEMA & UPTIME ] ===\r\n"
-                                       "Tempo de Atividade: %d dias, %d horas, %d minutos\r\n",
+    AppendFormat(buffer, size, offset, "=== [ SYSTEM & UPTIME ] ===\r\n"
+                                       "Uptime: %d days, %d hours, %d minutes\r\n",
                  dias, horas, minutos);
 
     SYSTEM_POWER_STATUS statusEnergia;
@@ -194,14 +194,14 @@ void MonitorarSistema(char *buffer, size_t size, size_t *offset)
         if (statusEnergia.BatteryLifePercent != 255)
         {
             const char *fonte = (statusEnergia.ACLineStatus == 1)
-                                    ? "Carregador Conectado"
-                                    : "Em Bateria";
-            AppendFormat(buffer, size, offset, "Energia: %d%% (%s)\r\n",
+                                    ? "AC Power Connected"
+                                    : "On Battery";
+            AppendFormat(buffer, size, offset, "Power: %d%% (%s)\r\n",
                          statusEnergia.BatteryLifePercent, fonte);
         }
         else
         {
-            AppendFormat(buffer, size, offset, "Energia: Desktop (Sem Bateria)\r\n");
+            AppendFormat(buffer, size, offset, "Power: Desktop (No Battery)\r\n");
         }
     }
 
@@ -533,7 +533,7 @@ static void CpuTopologiaCarregar(void)
 static void FormatarCacheKB(double kb, char *out, size_t n)
 {
     if (kb <= 0.0)
-        snprintf(out, n, "N/D");
+        snprintf(out, n, "N/A");
     else if (kb >= 1024.0)
         snprintf(out, n, "%.1f MB", kb / 1024.0);
     else
@@ -560,8 +560,8 @@ void MonitorarCPU(char *buffer, size_t size, size_t *offset)
 
     {
         long inicioLinha = (long)*offset;
-        AppendFormat(buffer, size, offset, "=== [ PROCESSADOR ] ===\r\n"
-                                           "Uso Atual da CPU (Total): %.1f%%\r\n",
+        AppendFormat(buffer, size, offset, "=== [ PROCESSOR ] ===\r\n"
+                                           "Current CPU Usage (Total): %.1f%%\r\n",
                      cpuAtual);
         if (cpuAtual > limiteCpuPercent)
             RegistarAlerta(inicioLinha, (long)*offset);
@@ -569,14 +569,14 @@ void MonitorarCPU(char *buffer, size_t size, size_t *offset)
 
     if (ultimoCpuFreqMHz > 0.0)
         AppendFormat(buffer, size, offset,
-                     "Frequencia atual: %.2f GHz (base %.2f GHz, %.0f%%)\r\n",
+                     "Current Frequency: %.2f GHz (base %.2f GHz, %.0f%%)\r\n",
                      ultimoCpuFreqMHz / 1000.0, ultimoCpuFreqBaseMHz / 1000.0,
                      ultimoCpuPerfPct);
 
 
     CpuTopologiaCarregar();
     if (g_cpuTopo.nome[0])
-        AppendFormat(buffer, size, offset, "Modelo: %s\r\n", g_cpuTopo.nome);
+        AppendFormat(buffer, size, offset, "Model: %s\r\n", g_cpuTopo.nome);
     if (g_cpuTopo.ok)
     {
         char l1[32], l2[32], l3[32];
@@ -592,7 +592,7 @@ void MonitorarCPU(char *buffer, size_t size, size_t *offset)
 
     if (numNucleosMonitorizados > 0)
     {
-        AppendFormat(buffer, size, offset, "Por Nucleo: ");
+        AppendFormat(buffer, size, offset, "Per Core: ");
 
         for (i = 0; i < numNucleosMonitorizados; i++)
         {
@@ -648,8 +648,8 @@ void MonitorarDiscoIO(char *buffer, size_t size, size_t *offset)
         FormatarBytes(bytesLeitura, leituraStr, sizeof(leituraStr));
         FormatarBytes(bytesEscrita, escritaStr, sizeof(escritaStr));
 
-        AppendFormat(buffer, size, offset, "=== [ DISCO - VELOCIDADE I/O (TOTAL) ] ===\r\n"
-                                           "Leitura: %-10s/s | Escrita: %-10s/s\r\n\r\n",
+        AppendFormat(buffer, size, offset, "=== [ DISK - I/O SPEED (TOTAL) ] ===\r\n"
+                                           "Read: %-10s/s | Write: %-10s/s\r\n\r\n",
                      leituraStr, escritaStr);
     }
 }
@@ -671,8 +671,8 @@ void MonitorarRAM(char *buffer, size_t size, size_t *offset)
         {
             long inicioLinha = (long)*offset;
 
-            AppendFormat(buffer, size, offset, "=== [ MEMORIA RAM GERAL ] ===\r\n"
-                                               "Uso: %ld%% | Usada: %llu MB | Livre: %llu MB (Total: %llu MB)\r\n",
+            AppendFormat(buffer, size, offset, "=== [ SYSTEM RAM MEMORY ] ===\r\n"
+                                               "Usage: %ld%% | Used: %llu MB | Free: %llu MB (Total: %llu MB)\r\n",
                          memInfo.dwMemoryLoad, usadaRAM, livreRAM, totalRAM);
 
             if ((double)memInfo.dwMemoryLoad > limiteRamPercent)
@@ -687,7 +687,7 @@ void MonitorarRAM(char *buffer, size_t size, size_t *offset)
             {
                 double mb = (double)pi.PageSize / (1024.0 * 1024.0);
                 AppendFormat(buffer, size, offset,
-                             "Em cache: %.0f MB | Paginada (kernel): %.0f MB | Nao paginada (kernel): %.0f MB\r\n",
+                             "Cached: %.0f MB | Paged (kernel): %.0f MB | Non-paged (kernel): %.0f MB\r\n",
                              (double)pi.SystemCache * mb,
                              (double)pi.KernelPaged * mb,
                              (double)pi.KernelNonpaged * mb);
@@ -704,7 +704,7 @@ void MonitorarDiscos(char *buffer, size_t size, size_t *offset)
     char driveLetter[] = "A:\\";
     int i;
 
-    AppendFormat(buffer, size, offset, "=== [ DISCOS DE ARMAZENAMENTO ] ===\r\n");
+    AppendFormat(buffer, size, offset, "=== [ STORAGE DRIVES ] ===\r\n");
 
     for (i = 0; i < 26; i++)
     {
@@ -730,7 +730,7 @@ void MonitorarDiscos(char *buffer, size_t size, size_t *offset)
 
                     long inicioLinha = (long)*offset;
 
-                    AppendFormat(buffer, size, offset, "Drive %s  Uso: %5.1f%%  (%.1f GB usad. de %.1f GB)\r\n",
+                    AppendFormat(buffer, size, offset, "Drive %s  Usage: %5.1f%%  (%.1f GB used of %.1f GB)\r\n",
                                  driveLetter, percentUsado, usadaGB, totalGB);
 
                     if (percentUsado > limiteDiscoPercent)
@@ -782,7 +782,7 @@ void MonitorarRede(char *buffer, size_t size, size_t *offset)
                 FormatarBytes(down, downStr, sizeof(downStr));
                 FormatarBytes(up, upStr, sizeof(upStr));
 
-                AppendFormat(buffer, size, offset, "=== [ REDE EM TEMPO REAL ] ===\r\n"
+                AppendFormat(buffer, size, offset, "=== [ REAL-TIME NETWORK ] ===\r\n"
                                                    "Download: %-10s/s | Upload: %-10s/s\r\n\r\n",
                              downStr, upStr);
             }
@@ -808,37 +808,37 @@ void MonitorarLatenciaWifi(char *buffer, size_t size, size_t *offset)
 
     PingWifiObter(&p, &w);
 
-    AppendFormat(buffer, size, offset, "=== [ LATENCIA & WI-FI ] ===\r\n");
+    AppendFormat(buffer, size, offset, "=== [ LATENCY & WI-FI ] ===\r\n");
 
     if (!p.ativo)
-        AppendFormat(buffer, size, offset, "Ping: a iniciar...\r\n");
+        AppendFormat(buffer, size, offset, "Ping: starting...\r\n");
     else if (p.semGateway)
-        AppendFormat(buffer, size, offset, "Ping (%s): sem gateway (clica no grafico de Rede para mudar de alvo)\r\n", p.alvoNome);
+        AppendFormat(buffer, size, offset, "Ping (%s): no gateway (click the Network chart to switch target)\r\n", p.alvoNome);
     else if (isnan(p.ultimoMs))
-        AppendFormat(buffer, size, offset, "Ping (%s): a medir...\r\n", p.alvoNome);
+        AppendFormat(buffer, size, offset, "Ping (%s): measuring...\r\n", p.alvoNome);
     else
     {
         char ult[32];
 
         if (p.ultimoMs < 0.0)
-            snprintf(ult, sizeof(ult), "perdido");
+            snprintf(ult, sizeof(ult), "lost");
         else if (p.ultimoMs < 1.0)
             snprintf(ult, sizeof(ult), "<1 ms");
         else
             snprintf(ult, sizeof(ult), "%.0f ms", p.ultimoMs);
 
         AppendFormat(buffer, size, offset,
-                     "Ping (%s): %s | Media %.1f ms | Jitter %.1f ms | Perda %.1f%%\r\n",
+                     "Ping (%s): %s | Avg %.1f ms | Jitter %.1f ms | Loss %.1f%%\r\n",
                      p.alvoNome, ult, p.mediaMs, p.jitterMs, p.perdaJanela);
     }
 
     if (!w.adaptador)
-        AppendFormat(buffer, size, offset, "Wi-Fi: sem adaptador Wi-Fi\r\n\r\n");
+        AppendFormat(buffer, size, offset, "Wi-Fi: no Wi-Fi adapter\r\n\r\n");
     else if (!w.ligado)
-        AppendFormat(buffer, size, offset, "Wi-Fi: desligado (%s)\r\n\r\n", w.adaptadorNome);
+        AppendFormat(buffer, size, offset, "Wi-Fi: disconnected (%s)\r\n\r\n", w.adaptadorNome);
     else
         AppendFormat(buffer, size, offset,
-                     "Wi-Fi: %s | Sinal %d%% (~%.0f dBm) | %lu/%lu Mbps | %s | %s\r\n\r\n",
+                     "Wi-Fi: %s | Signal %d%% (~%.0f dBm) | %lu/%lu Mbps | %s | %s\r\n\r\n",
                      w.ssid, w.qualidade, w.dbm,
                      (unsigned long)(w.rxKbps / 1000), (unsigned long)(w.txKbps / 1000),
                      WifiPhyNome(w.phy), WifiAuthNome(w.auth));
@@ -909,13 +909,13 @@ void MonitorarGPU(char *buffer, size_t size, size_t *offset)
             char mem[40];
             TextoVramCurto(mem, sizeof(mem));
             AppendFormat(buffer, size, offset, "%s: %s\r\n",
-                         g_vramIntegrada ? "Memoria da GPU (dedicada+partilhada)" : "VRAM", mem);
+                         g_vramIntegrada ? "GPU Memory (dedicated+shared)" : "VRAM", mem);
         }
         AppendFormat(buffer, size, offset, "\r\n");
     }
     else
         AppendFormat(buffer, size, offset,
-                     "=== [ GPU ] ===\r\nUso Atual da GPU: N/A (contador GPU Engine indisponivel)\r\n\r\n");
+                     "=== [ GPU ] ===\r\nCurrent GPU Usage: N/A (GPU Engine counter unavailable)\r\n\r\n");
 }
 
 /* Trafego por processo: TCP ESTATS (contadores cumulativos do Windows).
@@ -1013,7 +1013,7 @@ void MonitorarProcessos(char *buffer, size_t size, size_t *offset)
     int totalNovoHistorico = 0;
     int i;
 
-    AppendFormat(buffer, size, offset, "=== [ TOP 12 PROCESSOS (MAIOR CONSUMO CPU) ] ===\r\n");
+    AppendFormat(buffer, size, offset, "=== [ TOP 12 PROCESSES (HIGHEST CPU USAGE) ] ===\r\n");
 
     ZeroMemory(&ftIdle, sizeof(ftIdle));
     ZeroMemory(&ftKernelSys, sizeof(ftKernelSys));
@@ -1021,7 +1021,7 @@ void MonitorarProcessos(char *buffer, size_t size, size_t *offset)
     if (!GetSystemTimes(&ftIdle, &ftKernelSys, &ftUserSys))
     {
         AppendFormat(buffer, size, offset,
-                     "Nao foi possivel obter os tempos do sistema.\r\n\r\n");
+                     "Unable to retrieve system times.\r\n\r\n");
         return;
     }
     currentSystemTime = FileTimeToU64(ftKernelSys) +
@@ -1034,7 +1034,7 @@ void MonitorarProcessos(char *buffer, size_t size, size_t *offset)
 
     if (hProcessSnap == INVALID_HANDLE_VALUE)
     {
-        AppendFormat(buffer, size, offset, "Nao foi possivel enumerar processos.\r\n\r\n");
+        AppendFormat(buffer, size, offset, "Unable to enumerate processes.\r\n\r\n");
         return;
     }
 
@@ -1158,7 +1158,7 @@ void MonitorarProcessos(char *buffer, size_t size, size_t *offset)
 
     AppendFormat(buffer, size, offset, "\r\n");
 
-    AppendFormat(buffer, size, offset, "=== [ TOP 5 PROCESSOS (MAIOR CONSUMO RAM) ] ===\r\n");
+    AppendFormat(buffer, size, offset, "=== [ TOP 5 PROCESSES (HIGHEST RAM USAGE) ] ===\r\n");
 
     qsort(listaProcessos, totalProcessos, sizeof(ProcessoInfo),
           CompararProcessosPorRAM);

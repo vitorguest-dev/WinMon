@@ -40,7 +40,7 @@ static void InicializarPerfisOverlay(void)
     ovPerfis[0].mostrarSeparadores = 1;
     ovPerfis[0].espessuraBorda = 1;
 
-    strncpy_s(ovPerfis[1].nome, OV_NOME_MAX, "Trabalho", _TRUNCATE);
+    strncpy_s(ovPerfis[1].nome, OV_NOME_MAX, "Work", _TRUNCATE);
     ovPerfis[1].fontePt = 13;
     strncpy_s(ovPerfis[1].fonteNome, sizeof(ovPerfis[1].fonteNome), "Consolas", _TRUNCATE);
     ovPerfis[1].opacidade = 220;
@@ -67,7 +67,7 @@ static void InicializarPerfisOverlay(void)
     ovPerfis[1].mostrarSeparadores = 1;
     ovPerfis[1].espessuraBorda = 1;
 
-    strncpy_s(ovPerfis[2].nome, OV_NOME_MAX, "Completo", _TRUNCATE);
+    strncpy_s(ovPerfis[2].nome, OV_NOME_MAX, "Full", _TRUNCATE);
     ovPerfis[2].fontePt = 13;
     strncpy_s(ovPerfis[2].fonteNome, sizeof(ovPerfis[2].fonteNome), "Consolas", _TRUNCATE);
     ovPerfis[2].opacidade = 210;
@@ -698,7 +698,7 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
             else
             {
                 snprintf(vBuf, sizeof(vBuf), "N/A");
-                snprintf(sBuf, sizeof(sBuf), "sem contador");
+                snprintf(sBuf, sizeof(sBuf), "no counter");
             }
             col = (OvColuna){"FREQ", ovPerfis[ovPerfilActivo].corTextoLabel, vBuf, sBuf,
                              -1.0, ovPerfis[ovPerfilActivo].corBarraCpu};
@@ -751,14 +751,14 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
             {
                 /* GPU sem engine 3D (ex: iGPU sem DX) — mostrar N/A para 3D */
                 snprintf(vBuf, sizeof(vBuf), "N/A");
-                snprintf(sBuf, sizeof(sBuf), "Sem engine 3D");
+                snprintf(sBuf, sizeof(sBuf), "No 3D engine");
                 col = (OvColuna){"GPU", ovPerfis[ovPerfilActivo].corTextoLabel, vBuf, sBuf,
                                  -1.0, 0};
             }
             else
             {
                 col = (OvColuna){"GPU", ovPerfis[ovPerfilActivo].corTextoLabel, "N/A",
-                                 "WDDM indisponivel", -1.0, 0};
+                                 "WDDM unavailable", -1.0, 0};
             }
             DrawOvColuna(hdc, cx, cy, fLabel, fValor, fSub, &col);
             cx += ovColW;
@@ -784,16 +784,16 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
                 {
                     char tot[24];
                     FormatarMemMB(g_vramTotalMB, tot, sizeof(tot));
-                    snprintf(sBuf, sizeof(sBuf), "de %s", tot);
+                    snprintf(sBuf, sizeof(sBuf), "of %s", tot);
                     pct = ultimaVramUsadaMB / g_vramTotalMB * 100.0;
                 }
                 else
-                    snprintf(sBuf, sizeof(sBuf), "em uso");
+                    snprintf(sBuf, sizeof(sBuf), "in use");
             }
             else
             {
                 snprintf(vBuf, sizeof(vBuf), "N/A");
-                snprintf(sBuf, sizeof(sBuf), "sem contador");
+                snprintf(sBuf, sizeof(sBuf), "no counter");
             }
             col = (OvColuna){g_vramIntegrada ? "GMEM" : "VRAM", ovPerfis[ovPerfilActivo].corTextoLabel,
                              vBuf, sBuf, pct, RGB(170, 120, 220)};
@@ -837,23 +837,23 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
             if (!pe.ativo)
             {
                 snprintf(vBuf, sizeof(vBuf), "--");
-                snprintf(sBuf, sizeof(sBuf), "a iniciar");
+                snprintf(sBuf, sizeof(sBuf), "starting");
             }
             else if (pe.semGateway)
             {
                 snprintf(vBuf, sizeof(vBuf), "N/A");
-                snprintf(sBuf, sizeof(sBuf), "sem gateway");
+                snprintf(sBuf, sizeof(sBuf), "no gateway");
             }
             else if (isnan(pe.ultimoMs))
             {
                 snprintf(vBuf, sizeof(vBuf), "--");
-                snprintf(sBuf, sizeof(sBuf), "a medir");
+                snprintf(sBuf, sizeof(sBuf), "measuring");
             }
             else if (pe.ultimoMs < 0.0)
             {
                 /* pacote perdido */
-                snprintf(vBuf, sizeof(vBuf), "perdido");
-                snprintf(sBuf, sizeof(sBuf), "perda %.0f%%", pe.perdaJanela);
+                snprintf(vBuf, sizeof(vBuf), "lost");
+                snprintf(sBuf, sizeof(sBuf), "loss %.0f%%", pe.perdaJanela);
                 bPct = 100.0;
                 cPing = RGB(220, 60, 60);
             }
@@ -861,7 +861,7 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
             {
                 snprintf(vBuf, sizeof(vBuf), "%.0f ms", pe.ultimoMs);
                 if (pe.perdaJanela > 0.0)
-                    snprintf(sBuf, sizeof(sBuf), "perda %.0f%%", pe.perdaJanela);
+                    snprintf(sBuf, sizeof(sBuf), "loss %.0f%%", pe.perdaJanela);
                 else
                     snprintf(sBuf, sizeof(sBuf), "jit %.1f ms", pe.jitterMs);
                 bPct = (pe.ultimoMs > 200.0 ? 200.0 : pe.ultimoMs) / 2.0;
@@ -926,7 +926,7 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
             FormatarBytes(ultimoDiskWrite, uBuf, sizeof(uBuf));
             snprintf(vBuf, sizeof(vBuf), "R %s/s", dBuf);
             snprintf(sBuf, sizeof(sBuf), "W %s/s", uBuf);
-            col = (OvColuna){"DISCO", ovPerfis[ovPerfilActivo].corTextoLabel, vBuf, sBuf, -1.0, ovPerfis[ovPerfilActivo].corBarraDisco};
+            col = (OvColuna){"DISK", ovPerfis[ovPerfilActivo].corTextoLabel, vBuf, sBuf, -1.0, ovPerfis[ovPerfilActivo].corBarraDisco};
             DrawOvColuna(hdc, cx, cy, fLabel, fValor, fSub, &col);
         }
 
@@ -1082,7 +1082,7 @@ static INT_PTR CALLBACK DialogoConfigOverlayProc(HWND hDlg, UINT uMsg,
             {
                 char nome[64];
                 snprintf(nome, sizeof(nome), "Monitor %d%s", mi + 1,
-                         mi == 0 ? " (principal)" : "");
+                         mi == 0 ? " (primary)" : "");
                 SendMessageA(hMon, CB_ADDSTRING, 0, (LPARAM)nome);
             }
         }
@@ -1216,11 +1216,11 @@ static INT_PTR CALLBACK DialogoConfigOverlayProc(HWND hDlg, UINT uMsg,
         {
             if (ovNumPerfis >= OV_MAX_PERFIS)
             {
-                MessageBoxA(hDlg, "Limite de perfis atingido.", "WinMon", MB_OK | MB_ICONWARNING);
+                MessageBoxA(hDlg, "Profile limit reached.", "WinMon", MB_OK | MB_ICONWARNING);
                 return TRUE;
             }
             ovPerfis[ovNumPerfis] = ovPerfis[ovPerfilActivo];
-            snprintf(ovPerfis[ovNumPerfis].nome, OV_NOME_MAX, "Perfil %d", ovNumPerfis + 1);
+            snprintf(ovPerfis[ovNumPerfis].nome, OV_NOME_MAX, "Profile %d", ovNumPerfis + 1);
             ovNumPerfis++;
             ovPerfilActivo = ovNumPerfis - 1;
 
@@ -1255,7 +1255,7 @@ static INT_PTR CALLBACK DialogoConfigOverlayProc(HWND hDlg, UINT uMsg,
 
             GetDlgItemTextA(hDlg, IDC_OV_NOME, ovPerfis[sel].nome, OV_NOME_MAX);
             if (ovPerfis[sel].nome[0] == '\0')
-                snprintf(ovPerfis[sel].nome, OV_NOME_MAX, "Perfil %d", sel + 1);
+                snprintf(ovPerfis[sel].nome, OV_NOME_MAX, "Profile %d", sel + 1);
 
             SendDlgItemMessageA(hDlg, IDC_OV_PERFIL_CB, CB_DELETESTRING, (WPARAM)sel, 0);
             SendDlgItemMessageA(hDlg, IDC_OV_PERFIL_CB, CB_INSERTSTRING, (WPARAM)sel, (LPARAM)ovPerfis[sel].nome);
@@ -1380,59 +1380,59 @@ static void MostrarDialogoConfigOverlay(HWND hwndPai)
     p += sizeof(DLGTEMPLATE) / sizeof(WORD);
     *p++ = 0;
     *p++ = 0;
-    WRITE_STR_W(L"Configurar Overlay");
+    WRITE_STR_W(L"Configure Overlay");
     *p++ = 9;
     WRITE_STR_W(L"Segoe UI");
 
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 8, 40, 10, -1, 0x0082, L"Perfil:");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 8, 40, 10, -1, 0x0082, L"Profile:");
     ADD_CTRL(WS_CHILD | WS_VISIBLE | WS_BORDER | CBS_DROPDOWNLIST | WS_VSCROLL, 0, 48, 6, 120, 80, IDC_OV_PERFIL_CB, 0x0085, L"");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 172, 6, 30, 13, IDC_OV_BTN_NOVO, 0x0080, L"Novo");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 205, 6, 30, 13, IDC_OV_BTN_APAGAR, 0x0080, L"Apagar");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 172, 6, 30, 13, IDC_OV_BTN_NOVO, 0x0080, L"New");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 205, 6, 30, 13, IDC_OV_BTN_APAGAR, 0x0080, L"Delete");
 
     ADD_CTRL(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 25, 45, 10, -1, 0x0082, L"Monitor:");
     ADD_CTRL(WS_CHILD | WS_VISIBLE | WS_BORDER | CBS_DROPDOWNLIST | WS_VSCROLL, 0, 55, 23, 180, 80, IDC_OV_MONITOR, 0x0085, L"");
 
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 44, 40, 10, -1, 0x0082, L"Nome:");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 44, 40, 10, -1, 0x0082, L"Name:");
     ADD_CTRL(WS_CHILD | WS_VISIBLE | WS_BORDER, 0, 48, 42, 187, 12, IDC_OV_NOME, 0x0081, L"");
 
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 61, 40, 10, -1, 0x0082, L"Fonte pt:");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 61, 40, 10, -1, 0x0082, L"Font pt:");
     ADD_CTRL(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 48, 59, 28, 12, IDC_OV_FONTSIZE, 0x0081, L"");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 82, 61, 40, 10, -1, 0x0082, L"Nome:");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 82, 61, 40, 10, -1, 0x0082, L"Font:");
     ADD_CTRL(WS_CHILD | WS_VISIBLE | WS_BORDER, 0, 120, 59, 115, 12, IDC_OV_FONTNAME, 0x0081, L"");
 
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 78, 75, 10, -1, 0x0082, L"Opac. (0-255):");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 78, 75, 10, -1, 0x0082, L"Opacity (0-255):");
     ADD_CTRL(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 90, 76, 35, 12, IDC_OV_OPACITY, 0x0081, L"");
 
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 7, 96, 38, 12, IDC_OV_NET, 0x0080, L"Rede");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 47, 96, 60, 12, IDC_OV_TEMP, 0x0080, L"Temperatura");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 108, 96, 52, 12, IDC_OV_DISCO, 0x0080, L"Disco I/O");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 7, 96, 38, 12, IDC_OV_NET, 0x0080, L"Net");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 47, 96, 60, 12, IDC_OV_TEMP, 0x0080, L"Temperature");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 108, 96, 52, 12, IDC_OV_DISCO, 0x0080, L"Disk I/O");
     ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 161, 96, 34, 12, IDC_OV_GPU, 0x0080, L"GPU");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 197, 96, 55, 12, IDC_OV_PING, 0x0080, L"Lat\u00EAncia");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 197, 96, 55, 12, IDC_OV_PING, 0x0080, L"Latency");
     ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 7, 113, 40, 12, IDC_OV_VRAM, 0x0080, L"VRAM");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 47, 113, 85, 12, IDC_OV_FREQ, 0x0080, L"Frequ\u00EAncia CPU");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 47, 113, 85, 12, IDC_OV_FREQ, 0x0080, L"CPU Frequency");
 
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 7, 128, 226, 12, IDC_OV_CLICKTHRU, 0x0080, L"Click-through (cliques passam para janelas por baixo)");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 7, 141, 226, 12, IDC_OV_TRANSPARENTE, 0x0080, L"Modo transparente (remove a cor de fundo)");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 7, 128, 226, 12, IDC_OV_CLICKTHRU, 0x0080, L"Click-through (clicks pass to windows underneath)");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 7, 141, 226, 12, IDC_OV_TRANSPARENTE, 0x0080, L"Transparent mode (removes background color)");
 
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 7, 161, 70, 13, IDC_OV_BTN_COR_BG, 0x0080, L"Cor Fundo");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 82, 161, 70, 13, IDC_OV_BTN_COR_BORDA, 0x0080, L"Cor Borda");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 157, 161, 75, 13, IDC_OV_BTN_COR_LABEL, 0x0080, L"Cor Labels");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 7, 177, 70, 13, IDC_OV_BTN_COR_VALOR, 0x0080, L"Cor Valores");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 82, 177, 70, 13, IDC_OV_BTN_COR_CPU, 0x0080, L"Cor Barra CPU");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 157, 177, 75, 13, IDC_OV_BTN_COR_RAM, 0x0080, L"Cor Barra RAM");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 7, 193, 85, 13, IDC_OV_BTN_COR_TEMP, 0x0080, L"Cor Temp");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 97, 193, 85, 13, IDC_OV_BTN_COR_DISCO, 0x0080, L"Cor Disco");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 187, 193, 45, 13, IDC_OV_BTN_COR_NET, 0x0080, L"Cor Net");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 7, 210, 85, 13, IDC_OV_BTN_COR_SEP, 0x0080, L"Cor Separador");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 97, 210, 75, 13, IDC_OV_BARRAS, 0x0080, L"Mostrar barras");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 174, 210, 80, 13, IDC_OV_SEPARADORES, 0x0080, L"Separadores");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 228, 95, 10, -1, 0x0082, L"Espessura borda:");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 7, 161, 70, 13, IDC_OV_BTN_COR_BG, 0x0080, L"Bg Color");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 82, 161, 70, 13, IDC_OV_BTN_COR_BORDA, 0x0080, L"Border Color");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 157, 161, 75, 13, IDC_OV_BTN_COR_LABEL, 0x0080, L"Label Color");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 7, 177, 70, 13, IDC_OV_BTN_COR_VALOR, 0x0080, L"Value Color");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 82, 177, 70, 13, IDC_OV_BTN_COR_CPU, 0x0080, L"CPU Bar Color");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 157, 177, 75, 13, IDC_OV_BTN_COR_RAM, 0x0080, L"RAM Bar Color");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 7, 193, 85, 13, IDC_OV_BTN_COR_TEMP, 0x0080, L"Temp Color");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 97, 193, 85, 13, IDC_OV_BTN_COR_DISCO, 0x0080, L"Disk Color");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 187, 193, 45, 13, IDC_OV_BTN_COR_NET, 0x0080, L"Net Color");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 7, 210, 85, 13, IDC_OV_BTN_COR_SEP, 0x0080, L"Separator Color");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 97, 210, 75, 13, IDC_OV_BARRAS, 0x0080, L"Show bars");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 174, 210, 80, 13, IDC_OV_SEPARADORES, 0x0080, L"Separators");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 228, 95, 10, -1, 0x0082, L"Border width:");
     ADD_CTRL(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 105, 226, 28, 12, IDC_OV_BORDERW, 0x0081, L"1");
 
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 244, 260, 10, -1, 0x0082, L"Scroll no overlay altera o tamanho da fonte.");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 244, 260, 10, -1, 0x0082, L"Scrolling on the overlay changes font size.");
 
     ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 0, 70, 257, 60, 14, IDOK, 0x0080, L"OK");
-    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 145, 257, 60, 14, IDCANCEL, 0x0080, L"Cancelar");
+    ADD_CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 145, 257, 60, 14, IDCANCEL, 0x0080, L"Cancel");
 
     DialogBoxIndirectA(GetModuleHandle(NULL), (LPDLGTEMPLATE)dlgBuf, hwndPai, DialogoConfigOverlayProc);
 
@@ -1485,7 +1485,7 @@ static void MostrarAlertaAbaixoOverlay(const char *titulo, const char *mensagem)
     GetWindowRect(hOverlay, &wr); w = wr.right - wr.left;
     x = wr.left; y = wr.bottom + 5;
     hOverlayToast = CreateWindowExA(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-        "WinMonOverlayToast", "WinMon Alerta", WS_POPUP, x, y, w, h,
+        "WinMonOverlayToast", "WinMon Alert", WS_POPUP, x, y, w, h,
         NULL, NULL, GetModuleHandleA(NULL), NULL);
     if (!hOverlayToast) return;
     SetLayeredWindowAttributes(hOverlayToast, 0, 238, LWA_ALPHA);

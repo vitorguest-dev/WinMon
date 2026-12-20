@@ -17,11 +17,11 @@ static const struct
     DWORD classe;
     const char *nome;
 } k_ptPrio[PT_PRIO_N] = {
-    {IDLE_PRIORITY_CLASS, "Baixa"},
-    {BELOW_NORMAL_PRIORITY_CLASS, "Abaixo do normal"},
+    {IDLE_PRIORITY_CLASS, "Low"},
+    {BELOW_NORMAL_PRIORITY_CLASS, "Below normal"},
     {NORMAL_PRIORITY_CLASS, "Normal"},
-    {ABOVE_NORMAL_PRIORITY_CLASS, "Acima do normal"},
-    {HIGH_PRIORITY_CLASS, "Alta"}};
+    {ABOVE_NORMAL_PRIORITY_CLASS, "Above normal"},
+    {HIGH_PRIORITY_CLASS, "High"}};
 
 #define PT_BITS ((int)(sizeof(DWORD_PTR) * 8))
 #define PT_BIT(i) (((DWORD_PTR)1) << (i))
@@ -168,8 +168,8 @@ static const char *PtNomePrioridade(DWORD c)
         if (k_ptPrio[i].classe == c)
             return k_ptPrio[i].nome;
     if (c == REALTIME_PRIORITY_CLASS)
-        return "Tempo real";
-    return "indisponivel";
+        return "Realtime";
+    return "unavailable";
 }
 
 /* ------------------------------------------------------------------------- */
@@ -229,9 +229,9 @@ static void PtFormatarMascara(DWORD_PTR mask, DWORD_PTR sys, char *out, size_t n
     }
 
     if (sel == total)
-        snprintf(out, n, "Todos os CPUs (%d)", total);
+        snprintf(out, n, "All CPUs (%d)", total);
     else
-        snprintf(out, n, "CPUs %s (%d de %d)", tmp, sel, total);
+        snprintf(out, n, "CPUs %s (%d of %d)", tmp, sel, total);
 }
 
 static LRESULT CALLBACK PtAfinidadeProc(HWND h, UINT m, WPARAM w, LPARAM l)
@@ -256,7 +256,7 @@ static LRESULT CALLBACK PtAfinidadeProc(HWND h, UINT m, WPARAM w, LPARAM l)
                     mask |= PT_BIT(g_ptAff.cpu[i]);
             if (!mask)
             {
-                MessageBoxA(h, "Selecione pelo menos um CPU.", "WinMon",
+                MessageBoxA(h, "Select at least one CPU.", "WinMon",
                             MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
@@ -297,8 +297,8 @@ static void ProcDialogoAfinidade(HWND owner, DWORD pid, const char *nome)
         if (h)
             CloseHandle(h);
         MessageBoxA(owner,
-                    "Nao foi possivel ler a afinidade deste processo "
-                    "(processo protegido ou ja terminado).",
+                    "Could not read affinity for this process "
+                    "(protected or already terminated).",
                     "WinMon", MB_OK | MB_ICONWARNING);
         return;
     }
@@ -324,14 +324,14 @@ static void ProcDialogoAfinidade(HWND owner, DWORD pid, const char *nome)
     AdjustWindowRectEx(&rc, estilo, FALSE, exEstilo);
     PtCentrar(owner, rc.right - rc.left, rc.bottom - rc.top, &x, &y);
 
-    snprintf(tit, sizeof(tit), "Afinidade de CPU - %s (PID %lu)", nome, (unsigned long)pid);
+    snprintf(tit, sizeof(tit), "CPU Affinity - %s (PID %lu)", nome, (unsigned long)pid);
     dlg = CreateWindowExA(exEstilo, PT_AFF_CLASSE, tit, estilo, x, y,
                           rc.right - rc.left, rc.bottom - rc.top,
                           owner, NULL, hi, NULL);
     if (!dlg)
         return;
 
-    lbl = CreateWindowExA(0, "STATIC", "CPUs onde o processo pode executar:",
+    lbl = CreateWindowExA(0, "STATIC", "CPUs allowed to run this process:",
                           WS_CHILD | WS_VISIBLE | SS_LEFT,
                           margem, 10, wCli - 2 * margem, 20, dlg, NULL, hi, NULL);
     PtFonte(lbl);
@@ -349,13 +349,13 @@ static void ProcDialogoAfinidade(HWND owner, DWORD pid, const char *nome)
             Button_SetCheck(g_ptAff.chk[i], BST_CHECKED);
     }
 
-    PtFonte(CreateWindowExA(0, "BUTTON", "Todos",
+    PtFonte(CreateWindowExA(0, "BUTTON", "All",
                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
                             margem, yBtn, 72, 26, dlg, (HMENU)(UINT_PTR)IDC_AFF_TODOS, hi, NULL));
     PtFonte(CreateWindowExA(0, "BUTTON", "OK",
                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
                             wCli - margem - 160, yBtn, 76, 26, dlg, (HMENU)(UINT_PTR)IDOK, hi, NULL));
-    PtFonte(CreateWindowExA(0, "BUTTON", "Cancelar",
+    PtFonte(CreateWindowExA(0, "BUTTON", "Cancel",
                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
                             wCli - margem - 80, yBtn, 80, 26, dlg, (HMENU)(UINT_PTR)IDCANCEL, hi, NULL));
 
@@ -366,8 +366,8 @@ static void ProcDialogoAfinidade(HWND owner, DWORD pid, const char *nome)
         h = OpenProcess(PROCESS_SET_INFORMATION, FALSE, pid);
         if (!h || !SetProcessAffinityMask(h, g_ptAff.novaMask))
             MessageBoxA(owner,
-                        "O Windows recusou a alteracao da afinidade "
-                        "(processo protegido ou de outro utilizador).",
+                        "Windows denied changing CPU affinity "
+                        "(protected process or another user).",
                         "WinMon", MB_OK | MB_ICONWARNING);
         if (h)
             CloseHandle(h);
@@ -494,7 +494,7 @@ static void PtDescreverPai(const ProcessoInfo *p, char *out, size_t n)
             return;
         }
     }
-    snprintf(out, n, "(ja terminou) PID %lu", (unsigned long)p->ppid);
+    snprintf(out, n, "(exited) PID %lu", (unsigned long)p->ppid);
 }
 
 static void PtConstruirDetalhes(const ProcessoInfo *p, char *out, size_t cap)
@@ -504,23 +504,23 @@ static void PtConstruirDetalhes(const ProcessoInfo *p, char *out, size_t cap)
     HANDLE h;
 
     out[0] = '\0';
-    PtAnexar(out, cap, "DETALHES DO PROCESSO\r\n\r\n");
-    PtAnexar(out, cap, "Nome: %s\r\n", p->exeFile);
+    PtAnexar(out, cap, "PROCESS DETAILS\r\n\r\n");
+    PtAnexar(out, cap, "Name: %s\r\n", p->exeFile);
     PtAnexar(out, cap, "PID: %lu\r\n", (unsigned long)p->pid);
 
     PtDescreverPai(p, pai, sizeof(pai));
-    PtAnexar(out, cap, "Processo pai: %s\r\n", pai);
+    PtAnexar(out, cap, "Parent process: %s\r\n", pai);
 
-    PtAnexar(out, cap, "Prioridade: %s\r\n", PtNomePrioridade(ProcPrioridadeAtual(p->pid)));
+    PtAnexar(out, cap, "Priority: %s\r\n", PtNomePrioridade(ProcPrioridadeAtual(p->pid)));
 
     h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, p->pid);
     if (h && GetProcessAffinityMask(h, &procMask, &sysMask) && sysMask)
     {
         PtFormatarMascara(procMask, sysMask, afin, sizeof(afin));
-        PtAnexar(out, cap, "Afinidade: %s\r\n", afin);
+        PtAnexar(out, cap, "Affinity: %s\r\n", afin);
     }
     else
-        PtAnexar(out, cap, "Afinidade: indisponivel\r\n");
+        PtAnexar(out, cap, "Affinity: unavailable\r\n");
     if (h)
         CloseHandle(h);
 
@@ -528,14 +528,14 @@ static void PtConstruirDetalhes(const ProcessoInfo *p, char *out, size_t cap)
              p->cpuPercent, (unsigned long)p->memUsageMB);
 
     if (ProcCaminho(p->pid, caminho, sizeof(caminho)))
-        PtAnexar(out, cap, "Caminho:\r\n%s\r\n\r\n", caminho);
+        PtAnexar(out, cap, "Path:\r\n%s\r\n\r\n", caminho);
     else
-        PtAnexar(out, cap, "Caminho:\r\n(indisponivel - processo protegido ou terminado)\r\n\r\n");
+        PtAnexar(out, cap, "Path:\r\n(unavailable - protected or terminated process)\r\n\r\n");
 
     if (ProcLinhaComandos(p->pid, linha, sizeof(linha)))
-        PtAnexar(out, cap, "Linha de comandos:\r\n%s\r\n", linha);
+        PtAnexar(out, cap, "Command line:\r\n%s\r\n", linha);
     else
-        PtAnexar(out, cap, "Linha de comandos:\r\n(indisponivel - processo protegido ou terminado)\r\n");
+        PtAnexar(out, cap, "Command line:\r\n(unavailable - protected or terminated process)\r\n");
 }
 
 #define PT_TXT_CLASSE "WinMonTextoDlg"
@@ -624,10 +624,10 @@ static void PtMostrarTexto(HWND owner, const char *titulo, const char *texto)
         WS_EX_CLIENTEDGE, "EDIT", texto,
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
         8, 8, 660, 328, dlg, (HMENU)(UINT_PTR)IDC_TXT_EDIT, hi, NULL);
-    bCop = CreateWindowExA(0, "BUTTON", "Copiar",
+    bCop = CreateWindowExA(0, "BUTTON", "Copy",
                            WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
                            504, 344, 80, 26, dlg, (HMENU)(UINT_PTR)IDC_TXT_COPIAR, hi, NULL);
-    bFechar = CreateWindowExA(0, "BUTTON", "Fechar",
+    bFechar = CreateWindowExA(0, "BUTTON", "Close",
                               WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
                               592, 344, 80, 26, dlg, (HMENU)(UINT_PTR)IDCANCEL, hi, NULL);
     PtFonte(g_ptTxtEdit);
@@ -649,7 +649,7 @@ static void ProcMostrarDetalhes(HWND owner, const ProcessoInfo *p)
     if (!txt)
         return;
     PtConstruirDetalhes(p, txt, 16384);
-    snprintf(tit, sizeof(tit), "Detalhes - %s (PID %lu)", p->exeFile, (unsigned long)p->pid);
+    snprintf(tit, sizeof(tit), "Details - %s (PID %lu)", p->exeFile, (unsigned long)p->pid);
     PtMostrarTexto(owner, tit, txt);
     free(txt);
 }
@@ -679,15 +679,15 @@ static void MenuContextoProcesso(HWND hwnd, const ProcessoInfo *src)
 
     ProcAnexarMenuPrioridade(sub, ProcPrioridadeAtual(p.pid), 20);
 
-    AppendMenuA(m, MF_STRING, 1, "Terminar Processo");
-    AppendMenuA(m, MF_POPUP, (UINT_PTR)sub, "Prioridade");
-    AppendMenuA(m, MF_STRING, 30, "Afinidade de CPU...");
+    AppendMenuA(m, MF_STRING, 1, "Terminate Process");
+    AppendMenuA(m, MF_POPUP, (UINT_PTR)sub, "Priority");
+    AppendMenuA(m, MF_STRING, 30, "CPU Affinity...");
     AppendMenuA(m, MF_SEPARATOR, 0, NULL);
-    AppendMenuA(m, MF_STRING, 40, "Detalhes (caminho e linha de comandos)...");
-    AppendMenuA(m, MF_STRING, 41, "Copiar linha de comandos");
-    AppendMenuA(m, MF_STRING, 3, "Abrir Localizacao do Ficheiro");
-    AppendMenuA(m, MF_STRING, 4, "Copiar PID");
-    AppendMenuA(m, MF_STRING, 5, "Ver ligacoes deste processo");
+    AppendMenuA(m, MF_STRING, 40, "Details (path & command line)...");
+    AppendMenuA(m, MF_STRING, 41, "Copy command line");
+    AppendMenuA(m, MF_STRING, 3, "Open File Location");
+    AppendMenuA(m, MF_STRING, 4, "Copy PID");
+    AppendMenuA(m, MF_STRING, 5, "View connections for this process");
 
     GetCursorPos(&pt);
     cmd = (UINT)TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, NULL);
@@ -697,8 +697,8 @@ static void MenuContextoProcesso(HWND hwnd, const ProcessoInfo *src)
     {
         if (!ProcDefinirPrioridade(p.pid, k_ptPrio[cmd - 20].classe))
             MessageBoxA(hwnd,
-                        "O Windows recusou a alteracao da prioridade "
-                        "(processo protegido ou de outro utilizador).",
+                        "Windows denied changing priority "
+                        "(protected process or another user).",
                         "WinMon", MB_OK | MB_ICONWARNING);
         return;
     }
@@ -706,13 +706,13 @@ static void MenuContextoProcesso(HWND hwnd, const ProcessoInfo *src)
     switch (cmd)
     {
     case 1:
-        if (MessageBoxA(hwnd, "Terminar este processo pode causar instabilidade. Deseja continuar?",
-                        "Aviso", MB_YESNO | MB_ICONWARNING) == IDYES)
+        if (MessageBoxA(hwnd, "Terminating this process may cause instability. Do you want to continue?",
+                        "Warning", MB_YESNO | MB_ICONWARNING) == IDYES)
         {
             HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, p.pid);
 
             if (!h || !TerminateProcess(h, 0))
-                MessageBoxA(hwnd, "O Windows recusou terminar este processo.",
+                MessageBoxA(hwnd, "Windows denied terminating this process.",
                             "WinMon", MB_OK | MB_ICONWARNING);
             if (h)
                 CloseHandle(h);
@@ -728,7 +728,7 @@ static void MenuContextoProcesso(HWND hwnd, const ProcessoInfo *src)
         if (ProcLinhaComandos(p.pid, buf, sizeof(buf)))
             CopiarTextoClipboard(hwnd, buf);
         else
-            MessageBoxA(hwnd, "Linha de comandos indisponivel (processo protegido ou terminado).",
+            MessageBoxA(hwnd, "Command line unavailable (protected or terminated process).",
                         "WinMon", MB_OK | MB_ICONINFORMATION);
         break;
     case 3:

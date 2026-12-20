@@ -274,10 +274,10 @@ static void AtualizarLabelContagemProc(void)
         return;
 
     if (g_lvAgrupar)
-        snprintf(buf, sizeof(buf), "%d processos em %d grupos",
+        snprintf(buf, sizeof(buf), "%d processes in %d groups",
                  g_totalProcessosBruto, g_lvTotal);
     else
-        snprintf(buf, sizeof(buf), "%d processos  (%d visíveis)",
+        snprintf(buf, sizeof(buf), "%d processes  (%d visible)",
                  g_totalProcessosBruto, g_lvTotal);
     SetWindowTextA(hLabelProcCount, buf);
 }
@@ -357,9 +357,9 @@ static void MenuContextoGrupo(HWND hwnd, const ProcessoInfo *grupo)
     if (!hMenu)
         return;
 
-    snprintf(txt, sizeof(txt), "Terminar todas as instancias (%d)", inst);
+    snprintf(txt, sizeof(txt), "Terminate all instances (%d)", inst);
     AppendMenuA(hMenu, MF_STRING, 1, txt);
-    snprintf(txt, sizeof(txt), "Prioridade (%d instancias)", inst);
+    snprintf(txt, sizeof(txt), "Priority (%d instances)", inst);
     hSub = CreatePopupMenu();
     if (hSub)
     {
@@ -367,10 +367,10 @@ static void MenuContextoGrupo(HWND hwnd, const ProcessoInfo *grupo)
         AppendMenuA(hMenu, MF_POPUP, (UINT_PTR)hSub, txt);
     }
     AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
-    AppendMenuA(hMenu, MF_STRING, 3, "Ver instancias individuais");
-    AppendMenuA(hMenu, MF_STRING, 4, "Abrir Localizacao do Ficheiro");
-    AppendMenuA(hMenu, MF_STRING, 5, "Copiar nome");
-    AppendMenuA(hMenu, MF_STRING, 6, "Ver ligacoes deste processo");
+    AppendMenuA(hMenu, MF_STRING, 3, "View individual instances");
+    AppendMenuA(hMenu, MF_STRING, 4, "Open File Location");
+    AppendMenuA(hMenu, MF_STRING, 5, "Copy name");
+    AppendMenuA(hMenu, MF_STRING, 6, "View connections for this process");
 
     GetCursorPos(&pt);
     cmd = (UINT)TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
@@ -392,8 +392,8 @@ static void MenuContextoGrupo(HWND hwnd, const ProcessoInfo *grupo)
         if (ok < total)
         {
             snprintf(txt, sizeof(txt),
-                     "Prioridade alterada em %d de %d instancias "
-                     "(as restantes exigem mais permissoes).",
+                     "Priority changed for %d of %d instances "
+                     "(remaining require higher privileges).",
                      ok, total);
             MessageBoxA(hwnd, txt, "WinMon", MB_OK | MB_ICONINFORMATION);
         }
@@ -407,10 +407,10 @@ static void MenuContextoGrupo(HWND hwnd, const ProcessoInfo *grupo)
         int total = 0, ok = 0;
 
         snprintf(txt, sizeof(txt),
-                 "Terminar as %d instancias de %s?\n"
-                 "Isto pode causar perda de dados e instabilidade.",
+                 "Terminate all %d instances of %s?\n"
+                 "This may cause data loss and instability.",
                  inst, nome);
-        if (MessageBoxA(hwnd, txt, "Aviso", MB_YESNO | MB_ICONWARNING) != IDYES)
+        if (MessageBoxA(hwnd, txt, "Warning", MB_YESNO | MB_ICONWARNING) != IDYES)
             break;
 
         for (i = 0; i < totalListaProcessos; i++)
@@ -431,8 +431,8 @@ static void MenuContextoGrupo(HWND hwnd, const ProcessoInfo *grupo)
         if (ok < total)
         {
             snprintf(txt, sizeof(txt),
-                     "Foram terminadas %d de %d instancias "
-                     "(as restantes exigem mais permissoes).",
+                     "Terminated %d of %d instances "
+                     "(remaining require higher privileges).",
                      ok, total);
             MessageBoxA(hwnd, txt, "WinMon", MB_OK | MB_ICONINFORMATION);
         }
@@ -663,7 +663,7 @@ static void CxNomeProcesso(DWORD pid, char *out, size_t n)
 
     if (pid == 0)
     {
-        strncpy_s(out, n, "(sistema)", _TRUNCATE);
+        strncpy_s(out, n, "(system)", _TRUNCATE);
         return;
     }
     if (pid == 4)
@@ -721,17 +721,17 @@ static DWORD WINAPI CxResolverThread(LPVOID arg)
     else { a4=(struct sockaddr_in*)&ss; a4->sin_family=AF_INET; if(InetPtonA(AF_INET,ip,&a4->sin_addr)==1) rc=getnameinfo((struct sockaddr*)a4,sizeof(*a4),host,sizeof(host),NULL,0,NI_NAMEREQD); }
     EnterCriticalSection(&g_cxDnsLock);
     if(rc==0) strncpy_s(g_cxDns[idx].name,sizeof(g_cxDns[idx].name),host,_TRUNCATE);
-    else strncpy_s(g_cxDns[idx].name,sizeof(g_cxDns[idx].name),"(sem DNS inverso)",_TRUNCATE);
+    else strncpy_s(g_cxDns[idx].name,sizeof(g_cxDns[idx].name),"(no reverse DNS)",_TRUNCATE);
     InterlockedExchange(&g_cxDns[idx].state,2);
     LeaveCriticalSection(&g_cxDnsLock); InterlockedDecrement(&g_cxDnsThreads); return 0;
 }
 static const char *CxDnsNome(const char *endpoint)
 {
-    char ip[64]; int i,freeIdx=-1; static char pending[]="a resolver...";
-    if(!g_cxDnsLockReady) return "(DNS indisponivel)";
+    char ip[64]; int i,freeIdx=-1; static char pending[]="resolving...";
+    if(!g_cxDnsLockReady) return "(DNS unavailable)";
     if(!CxExtrairIP(endpoint,ip,sizeof(ip))) return "-";
     /* Evita resolver enderecos privados/loopback, onde DNS inverso raramente ajuda. */
-    if(strcmp(ip,"127.0.0.1")==0 || strcmp(ip,"::1")==0 || strncmp(ip,"10.",3)==0 || strncmp(ip,"192.168.",8)==0 || strncmp(ip,"172.16.",7)==0) return "(privado)";
+    if(strcmp(ip,"127.0.0.1")==0 || strcmp(ip,"::1")==0 || strncmp(ip,"10.",3)==0 || strncmp(ip,"192.168.",8)==0 || strncmp(ip,"172.16.",7)==0) return "(private)";
     EnterCriticalSection(&g_cxDnsLock);
     for(i=0;i<CX_DNS_CACHE;i++) { if(g_cxDns[i].state && strcmp(g_cxDns[i].ip,ip)==0) { const char *r=(g_cxDns[i].state==2)?g_cxDns[i].name:pending; LeaveCriticalSection(&g_cxDnsLock); return r; } if(!g_cxDns[i].state && freeIdx<0) freeIdx=i; }
     if(freeIdx>=0) { strncpy_s(g_cxDns[freeIdx].ip,sizeof(g_cxDns[freeIdx].ip),ip,_TRUNCATE); g_cxDns[freeIdx].name[0]=0; InterlockedExchange(&g_cxDns[freeIdx].state,1); }
@@ -755,7 +755,7 @@ static void CxVerificarNovasLigacoes(void)
     for(i=0;i<g_conexoesTotal;i++) { ConexaoInfo*c=&g_conexoes[i]; if(CxEhConhecida(c)) continue;
         if(g_cxConhecidasN>=CX_CONHECIDAS_MAX) { g_cxConhecidasN=0; break; }
         { CxConhecida*k=&g_cxConhecidas[g_cxConhecidasN++];k->pid=c->pid;k->udp=c->udp;k->v6=c->v6;strncpy_s(k->local,sizeof(k->local),c->local,_TRUNCATE);strncpy_s(k->remoto,sizeof(k->remoto),c->remoto,_TRUNCATE); }
-        if(!alertou && !c->udp && c->estabelecida && strcmp(c->remoto,"*")!=0 && now-g_cxUltimoAlerta>15000) { char msg[180]; snprintf(msg,sizeof(msg),"Nova ligacao de %s (PID %lu): %s",c->proc,(unsigned long)c->pid,c->remoto); EnviarBalloon("WinMon — nova ligacao",msg); g_cxUltimoAlerta=now; alertou=1; }
+        if(!alertou && !c->udp && c->estabelecida && strcmp(c->remoto,"*")!=0 && now-g_cxUltimoAlerta>15000) { char msg[180]; snprintf(msg,sizeof(msg),"New connection from %s (PID %lu): %s",c->proc,(unsigned long)c->pid,c->remoto); EnviarBalloon("WinMon — New Connection",msg); g_cxUltimoAlerta=now; alertou=1; }
     }
 }
 
@@ -895,15 +895,15 @@ static const char *CxEstadoTxt(const ConexaoInfo *c)
     switch (c->estado)
     {
     case 1:
-        return "Fechada";
+        return "Closed";
     case 2:
-        return "A escutar";
+        return "Listening";
     case 3:
-        return "SYN enviado";
+        return "SYN_SENT";
     case 4:
-        return "SYN recebido";
+        return "SYN_RCVD";
     case 5:
-        return "Estabelecida";
+        return "Established";
     case 6:
         return "FIN_WAIT_1";
     case 7:
@@ -917,7 +917,7 @@ static const char *CxEstadoTxt(const ConexaoInfo *c)
     case 11:
         return "TIME_WAIT";
     case 12:
-        return "A eliminar";
+        return "Deleting";
     default:
         return "?";
     }
@@ -1049,9 +1049,9 @@ static void AtualizarLigacoes(void)
     if (hLabelLigCount)
     {
         char txt[160];
-        snprintf(txt, sizeof(txt), "%d/%d ligacoes (%d estabelecidas) | vermelho = porta de risco%s",
+        snprintf(txt, sizeof(txt), "%d/%d connections (%d established) | red = high-risk port%s",
                  g_cxVisiveis, g_conexoesTotal, estab,
-                 g_cxTruncadas ? " [lista truncada]" : "");
+                 g_cxTruncadas ? " [list truncated]" : "");
         SetWindowTextA(hLabelLigCount, txt);
     }
 }
@@ -1159,15 +1159,15 @@ static void MenuContextoLigacao(HWND hwnd, int visIdx)
     if (!hMenu)
         return;
 
-    snprintf(txt, sizeof(txt), "Filtrar por %s", proc);
+    snprintf(txt, sizeof(txt), "Filter by %s", proc);
     AppendMenuA(hMenu, MF_STRING, 1, txt);
     AppendMenuA(hMenu, MF_STRING | (strcmp(remoto, "*") == 0 ? MF_GRAYED : 0), 2,
-                "Copiar endereco remoto");
-    AppendMenuA(hMenu, MF_STRING, 3, "Copiar endereco local");
-    AppendMenuA(hMenu, MF_STRING | (strcmp(remoto, "*")==0 ? MF_GRAYED : 0), 6, "Geolocalizar IP remoto no browser");
+                "Copy remote address");
+    AppendMenuA(hMenu, MF_STRING, 3, "Copy local address");
+    AppendMenuA(hMenu, MF_STRING | (strcmp(remoto, "*")==0 ? MF_GRAYED : 0), 6, "Geolocate remote IP in browser");
     AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
-    AppendMenuA(hMenu, MF_STRING | (pid <= 4 ? MF_GRAYED : 0), 4, "Abrir historico do processo");
-    AppendMenuA(hMenu, MF_STRING | (pid <= 4 ? MF_GRAYED : 0), 5, "Terminar processo");
+    AppendMenuA(hMenu, MF_STRING | (pid <= 4 ? MF_GRAYED : 0), 4, "Open process history");
+    AppendMenuA(hMenu, MF_STRING | (pid <= 4 ? MF_GRAYED : 0), 5, "Terminate process");
 
     GetCursorPos(&pt);
     cmd = (UINT)TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
@@ -1187,14 +1187,14 @@ static void MenuContextoLigacao(HWND hwnd, int visIdx)
         CopiarTextoClipboard(hwnd, local);
         break;
     case 6:
-        { char ip[64], url[160]; if(CxExtrairIP(remoto,ip,sizeof(ip)) && !(strncmp(ip,"10.",3)==0 || strncmp(ip,"192.168.",8)==0 || strncmp(ip,"127.",4)==0 || strcmp(ip,"::1")==0)) { snprintf(url,sizeof(url),"https://ipinfo.io/%s",ip); ShellExecuteA(NULL,"open",url,NULL,NULL,SW_SHOWNORMAL); } else MessageBoxA(hwnd,"O endereco e local/privado ou nao pode ser interpretado.","WinMon",MB_OK|MB_ICONINFORMATION); }
+        { char ip[64], url[160]; if(CxExtrairIP(remoto,ip,sizeof(ip)) && !(strncmp(ip,"10.",3)==0 || strncmp(ip,"192.168.",8)==0 || strncmp(ip,"127.",4)==0 || strcmp(ip,"::1")==0)) { snprintf(url,sizeof(url),"https://ipinfo.io/%s",ip); ShellExecuteA(NULL,"open",url,NULL,NULL,SW_SHOWNORMAL); } else MessageBoxA(hwnd,"The address is local/private or cannot be parsed.","WinMon",MB_OK|MB_ICONINFORMATION); }
         break;
     case 4:
         AbrirDetalheProcesso(pid, proc);
         break;
     case 5:
-        if (MessageBoxA(hwnd, "Terminar este processo pode causar instabilidade. Deseja continuar?",
-                        "Aviso", MB_YESNO | MB_ICONWARNING) == IDYES)
+        if (MessageBoxA(hwnd, "Terminating this process may cause instability. Do you want to continue?",
+                        "Warning", MB_YESNO | MB_ICONWARNING) == IDYES)
         {
             HANDLE hProc = OpenProcess(PROCESS_TERMINATE, FALSE, pid);
             if (hProc)

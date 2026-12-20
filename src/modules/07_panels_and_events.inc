@@ -98,67 +98,67 @@ static void RedeLocalRedimensionar(int x, int y, int w, int h)
 
 static void CriarPainelRedeLocal(HWND pai)
 {
-    hRedeModo[0] = RedeCriarCtl(pai, "BUTTON", "Dispositivos", BS_AUTORADIOBUTTON | BS_PUSHLIKE | WS_GROUP, 0, IDC_REDE_MODO_LAN);
+    hRedeModo[0] = RedeCriarCtl(pai, "BUTTON", "Devices", BS_AUTORADIOBUTTON | BS_PUSHLIKE | WS_GROUP, 0, IDC_REDE_MODO_LAN);
     hRedeModo[1] = RedeCriarCtl(pai, "BUTTON", "Traceroute", BS_AUTORADIOBUTTON | BS_PUSHLIKE, 0, IDC_REDE_MODO_TRACE);
-    hRedeModo[2] = RedeCriarCtl(pai, "BUTTON", "Teste de DNS", BS_AUTORADIOBUTTON | BS_PUSHLIKE, 0, IDC_REDE_MODO_DNS);
-    hRedeExtras = RedeCriarCtl(pai, "BUTTON", "Ferramentas de rede...", BS_PUSHBUTTON, 0, ID_NET_EXTRAS);
+    hRedeModo[2] = RedeCriarCtl(pai, "BUTTON", "DNS Test", BS_AUTORADIOBUTTON | BS_PUSHLIKE, 0, IDC_REDE_MODO_DNS);
+    hRedeExtras = RedeCriarCtl(pai, "BUTTON", "Network tools...", BS_PUSHBUTTON, 0, ID_NET_EXTRAS);
 
-    /* --- Dispositivos --- */
-    hLanScan = RedeCriarCtl(pai, "BUTTON", "Procurar dispositivos", BS_PUSHBUTTON, 0, IDC_LAN_SCAN);
-    hLanAceitar = RedeCriarCtl(pai, "BUTTON", "Marcar como conhecidos", BS_PUSHBUTTON, 0, IDC_LAN_ACEITAR);
-    hLanStatus = RedeCriarCtl(pai, "STATIC", "ARP ativo a sub-rede local; dispositivos novos sao assinalados.",
+    /* --- Devices --- */
+    hLanScan = RedeCriarCtl(pai, "BUTTON", "Scan devices", BS_PUSHBUTTON, 0, IDC_LAN_SCAN);
+    hLanAceitar = RedeCriarCtl(pai, "BUTTON", "Mark as known", BS_PUSHBUTTON, 0, IDC_LAN_ACEITAR);
+    hLanStatus = RedeCriarCtl(pai, "STATIC", "Active ARP scan on local subnet; new devices are flagged.",
                               SS_LEFT | SS_CENTERIMAGE, 0, IDC_LAN_STATUS);
     hLanList = RedeCriarLista(pai, IDC_LAN_LIST);
     if (hLanAceitar)
         EnableWindow(hLanAceitar, FALSE);
     if (hLanList)
     {
-        RedeAddCol(hLanList, 0, "Endereco IPv4", 130, LVCFMT_LEFT);
-        RedeAddCol(hLanList, 1, "Endereco MAC", 150, LVCFMT_LEFT);
-        RedeAddCol(hLanList, 2, "Fabricante", 190, LVCFMT_LEFT);
-        RedeAddCol(hLanList, 3, "Nome", 220, LVCFMT_LEFT);
-        RedeAddCol(hLanList, 4, "Estado", 90, LVCFMT_LEFT);
+        RedeAddCol(hLanList, 0, "IPv4 Address", 130, LVCFMT_LEFT);
+        RedeAddCol(hLanList, 1, "MAC Address", 150, LVCFMT_LEFT);
+        RedeAddCol(hLanList, 2, "Vendor", 190, LVCFMT_LEFT);
+        RedeAddCol(hLanList, 3, "Hostname", 220, LVCFMT_LEFT);
+        RedeAddCol(hLanList, 4, "Status", 90, LVCFMT_LEFT);
     }
 
     /* --- Traceroute --- */
-    hTraceLbl = RedeCriarCtl(pai, "STATIC", "Destino", SS_LEFT | SS_CENTERIMAGE, 0, 0);
+    hTraceLbl = RedeCriarCtl(pai, "STATIC", "Target", SS_LEFT | SS_CENTERIMAGE, 0, 0);
     hTraceHost = RedeCriarCtl(pai, "EDIT", "8.8.8.8", ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, IDC_TRACE_HOST);
-    hTraceGo = RedeCriarCtl(pai, "BUTTON", "Tracar rota", BS_PUSHBUTTON, 0, IDC_TRACE_GO);
-    hTraceNomes = RedeCriarCtl(pai, "BUTTON", "Resolver nomes", BS_AUTOCHECKBOX, 0, IDC_TRACE_NOMES);
-    hTraceStatus = RedeCriarCtl(pai, "STATIC", "Latencia por salto (3 sondas ICMP por salto, ate 30 saltos).",
+    hTraceGo = RedeCriarCtl(pai, "BUTTON", "Trace route", BS_PUSHBUTTON, 0, IDC_TRACE_GO);
+    hTraceNomes = RedeCriarCtl(pai, "BUTTON", "Resolve names", BS_AUTOCHECKBOX, 0, IDC_TRACE_NOMES);
+    hTraceStatus = RedeCriarCtl(pai, "STATIC", "Latency per hop (3 ICMP probes per hop, up to 30 hops).",
                                 SS_LEFT | SS_CENTERIMAGE, 0, IDC_TRACE_STATUS);
     hTraceList = RedeCriarLista(pai, IDC_TRACE_LIST);
     if (hTraceNomes)
         Button_SetCheck(hTraceNomes, BST_CHECKED);
     if (hTraceList)
     {
-        RedeAddCol(hTraceList, 0, "Salto", 50, LVCFMT_RIGHT);
-        RedeAddCol(hTraceList, 1, "Endereco", 130, LVCFMT_LEFT);
-        RedeAddCol(hTraceList, 2, "Nome", 260, LVCFMT_LEFT);
-        RedeAddCol(hTraceList, 3, "Sonda 1", 80, LVCFMT_RIGHT);
-        RedeAddCol(hTraceList, 4, "Sonda 2", 80, LVCFMT_RIGHT);
-        RedeAddCol(hTraceList, 5, "Sonda 3", 80, LVCFMT_RIGHT);
-        RedeAddCol(hTraceList, 6, "Media", 80, LVCFMT_RIGHT);
-        RedeAddCol(hTraceList, 7, "Perda", 60, LVCFMT_RIGHT);
+        RedeAddCol(hTraceList, 0, "Hop", 50, LVCFMT_RIGHT);
+        RedeAddCol(hTraceList, 1, "Address", 130, LVCFMT_LEFT);
+        RedeAddCol(hTraceList, 2, "Hostname", 260, LVCFMT_LEFT);
+        RedeAddCol(hTraceList, 3, "Probe 1", 80, LVCFMT_RIGHT);
+        RedeAddCol(hTraceList, 4, "Probe 2", 80, LVCFMT_RIGHT);
+        RedeAddCol(hTraceList, 5, "Probe 3", 80, LVCFMT_RIGHT);
+        RedeAddCol(hTraceList, 6, "Avg", 80, LVCFMT_RIGHT);
+        RedeAddCol(hTraceList, 7, "Loss", 60, LVCFMT_RIGHT);
     }
 
-    /* --- Teste de DNS --- */
-    hDnsLbl = RedeCriarCtl(pai, "STATIC", "Dominio", SS_LEFT | SS_CENTERIMAGE, 0, 0);
+    /* --- DNS Test --- */
+    hDnsLbl = RedeCriarCtl(pai, "STATIC", "Domain", SS_LEFT | SS_CENTERIMAGE, 0, 0);
     hDnsDominio = RedeCriarCtl(pai, "EDIT", "example.com", ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, IDC_DNS_DOMINIO);
-    hDnsGo = RedeCriarCtl(pai, "BUTTON", "Testar DNS", BS_PUSHBUTTON, 0, IDC_DNS_GO);
-    hDnsStatus = RedeCriarCtl(pai, "STATIC", "Tempo de resolucao por servidor DNS (do sistema e publicos).",
+    hDnsGo = RedeCriarCtl(pai, "BUTTON", "Test DNS", BS_PUSHBUTTON, 0, IDC_DNS_GO);
+    hDnsStatus = RedeCriarCtl(pai, "STATIC", "Resolution time per DNS server (system and public).",
                               SS_LEFT | SS_CENTERIMAGE, 0, IDC_DNS_STATUS);
     hDnsList = RedeCriarLista(pai, IDC_DNS_LIST);
     if (hDnsList)
     {
-        RedeAddCol(hDnsList, 0, "Servidor", 130, LVCFMT_LEFT);
-        RedeAddCol(hDnsList, 1, "Origem", 100, LVCFMT_LEFT);
-        RedeAddCol(hDnsList, 2, "1a consulta", 90, LVCFMT_RIGHT);
-        RedeAddCol(hDnsList, 3, "Media", 80, LVCFMT_RIGHT);
+        RedeAddCol(hDnsList, 0, "Server", 130, LVCFMT_LEFT);
+        RedeAddCol(hDnsList, 1, "Source", 100, LVCFMT_LEFT);
+        RedeAddCol(hDnsList, 2, "1st query", 90, LVCFMT_RIGHT);
+        RedeAddCol(hDnsList, 3, "Avg", 80, LVCFMT_RIGHT);
         RedeAddCol(hDnsList, 4, "Min", 80, LVCFMT_RIGHT);
         RedeAddCol(hDnsList, 5, "Max", 80, LVCFMT_RIGHT);
-        RedeAddCol(hDnsList, 6, "Falhas", 70, LVCFMT_RIGHT);
-        RedeAddCol(hDnsList, 7, "Resposta", 160, LVCFMT_LEFT);
+        RedeAddCol(hDnsList, 6, "Failures", 70, LVCFMT_RIGHT);
+        RedeAddCol(hDnsList, 7, "Response", 160, LVCFMT_LEFT);
     }
 
     g_redeModo = REDE_MODO_LAN;
@@ -236,16 +236,16 @@ static void CriarPainelLigacoes(HWND hwndPai)
         int larg;
         int fmt;
     } cols[] = {
-        {"Processo", 170, LVCFMT_LEFT},
+        {"Process", 170, LVCFMT_LEFT},
         {"PID", 60, LVCFMT_RIGHT},
         {"Proto", 56, LVCFMT_LEFT},
-        {"Endereco local", 220, LVCFMT_LEFT},
-        {"Endereco remoto", 220, LVCFMT_LEFT},
-        {"Estado", 110, LVCFMT_LEFT},
-        {"DNS inverso", 210, LVCFMT_LEFT}};
+        {"Local address", 220, LVCFMT_LEFT},
+        {"Remote address", 220, LVCFMT_LEFT},
+        {"Status", 110, LVCFMT_LEFT},
+        {"Reverse DNS", 210, LVCFMT_LEFT}};
     int i;
 
-    hPainelLig = CreateWindowExA(0, "STATIC", "Filtrar ligacoes",
+    hPainelLig = CreateWindowExA(0, "STATIC", "Filter connections",
                                  WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
                                  0, 0, 104, 24, hwndPai, NULL, hInst, NULL);
 
@@ -254,12 +254,12 @@ static void CriarPainelLigacoes(HWND hwndPai)
                                0, 0, 220, 24, hwndPai,
                                (HMENU)(UINT_PTR)IDC_EDIT_PESQUISA_CX, hInst, NULL);
 
-    hChkLigAtivas = CreateWindowExA(0, "BUTTON", "Apenas estabelecidas",
+    hChkLigAtivas = CreateWindowExA(0, "BUTTON", "Established only",
                                     WS_CHILD | BS_AUTOCHECKBOX,
                                     0, 0, 165, 24, hwndPai,
                                     (HMENU)(UINT_PTR)IDC_CHK_CX_ATIVAS, hInst, NULL);
 
-    hLabelLigCount = CreateWindowExA(0, "STATIC", "0 ligacoes",
+    hLabelLigCount = CreateWindowExA(0, "STATIC", "0 connections",
                                      WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
                                      0, 0, 260, 24, hwndPai,
                                      (HMENU)(UINT_PTR)IDC_LABEL_CX_COUNT, hInst, NULL);
@@ -312,7 +312,7 @@ static void CriarPainelProcessos(HWND hwndPai)
 
     /* Label "Pesquisar:" — filho directo da janela principal */
     hPainelProcessos = CreateWindowExA(/* reutilizamos como label */
-                                       0, "STATIC", "Pesquisar processos",
+                                       0, "STATIC", "Search processes",
                                        WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
                                        0, 0, 112, 24,
                                        hwndPai, NULL, hInst, NULL);
@@ -328,25 +328,25 @@ static void CriarPainelProcessos(HWND hwndPai)
 
     /* Label de contagem */
     hLabelProcCount = CreateWindowExA(
-        0, "STATIC", "0 processos",
+        0, "STATIC", "0 processes",
         WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
         0, 0, 260, 24,
         hwndPai,
         (HMENU)(UINT_PTR)IDC_LABEL_PROC_COUNT,
         hInst, NULL);
 
-    /* Checkbox "Nome" */
+    /* Checkbox "Group" */
     hChkAgrupar = CreateWindowExA(
-        0, "BUTTON", "Agrupar",
+        0, "BUTTON", "Group",
         WS_CHILD | BS_AUTOCHECKBOX,
         0, 0, 86, 24,
         hwndPai,
         (HMENU)(UINT_PTR)IDC_CHK_AGRUPAR,
         hInst, NULL);
 
-    /* Checkbox "Arvore" (pai/filho) */
+    /* Checkbox "Tree" (parent/child) */
     hChkArvore = CreateWindowExA(
-        0, "BUTTON", "Arvore",
+        0, "BUTTON", "Tree",
         WS_CHILD | BS_AUTOCHECKBOX,
         0, 0, 86, 24,
         hwndPai,
@@ -393,7 +393,7 @@ static void CriarPainelProcessos(HWND hwndPai)
     ZeroMemory(&lvc, sizeof(lvc));
     lvc.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT;
 
-    lvc.pszText = "Nome";
+    lvc.pszText = "Name";
     lvc.cx = 220;
     lvc.fmt = LVCFMT_LEFT;
     ListView_InsertColumn(hListViewProc, 0, &lvc);
@@ -425,7 +425,6 @@ static void RedimensionarPainelProcessos(HWND hwndPai)
 }
 
 static HWND hSettingsThemeBtns[4] = {NULL, NULL, NULL, NULL};
-static HWND hSettingsLangBtns[3] = {NULL, NULL, NULL};
 
 static int SettingsSectionActionCount(int sec)
 {
@@ -454,12 +453,12 @@ static void AtualizarDefinicoesVisibilidade(void)
             const char *nome;
             switch (i)
             {
-            case 0: nome = UiTr("Alertas e limites", "Alerts & thresholds", "Alertas y limites"); break;
-            case 1: nome = UiTr("Aparencia, tema e idioma", "Appearance, theme & language", "Apariencia, tema e idioma"); break;
-            case 2: nome = UiTr("Overlay e modo compacto", "Overlay & compact mode", "Overlay y modo compacto"); break;
-            case 3: nome = UiTr("Bandeja do sistema (Tray)", "System tray", "Bandeja del sistema"); break;
-            case 4: nome = UiTr("Atualizacao e dados", "Refresh & data", "Actualizacion y datos"); break;
-            default: nome = UiTr("Sintese por voz (TTS)", "Voice synthesis (TTS)", "Sintesis por voz (TTS)"); break;
+            case 0: nome = "Alerts & thresholds"; break;
+            case 1: nome = "Appearance & theme"; break;
+            case 2: nome = "Overlay & compact mode"; break;
+            case 3: nome = "System tray"; break;
+            case 4: nome = "Refresh & data"; break;
+            default: nome = "Voice synthesis (TTS)"; break;
             }
             SetWindowTextA(hSettingsHeaders[i], nome);
             ShowWindow(hSettingsHeaders[i], abaAtual == 9 ? SW_SHOW : SW_HIDE);
@@ -484,10 +483,10 @@ static void AtualizarDefinicoesVisibilidade(void)
         if (hSettingsThemeBtns[i])
         {
             const char *tNames[4] = {
-                UiTr("Tema: Escuro", "Theme: Dark", "Tema: Oscuro"),
-                UiTr("Tema: Claro", "Theme: Light", "Tema: Claro"),
-                "Tema: OLED",
-                UiTr("Tema: Sistema", "Theme: System", "Tema: Sistema")};
+                "Theme: Dark",
+                "Theme: Light",
+                "Theme: OLED",
+                "Theme: System"};
             SetWindowTextA(hSettingsThemeBtns[i], tNames[i]);
             ShowWindow(hSettingsThemeBtns[i],
                        (abaAtual == 9 && g_settingsOpen[1]) ? SW_SHOW : SW_HIDE);
@@ -495,31 +494,21 @@ static void AtualizarDefinicoesVisibilidade(void)
         }
     }
 
-    for (i = 0; i < 3; i++)
-    {
-        if (hSettingsLangBtns[i])
-        {
-            ShowWindow(hSettingsLangBtns[i],
-                       (abaAtual == 9 && g_settingsOpen[1]) ? SW_SHOW : SW_HIDE);
-            InvalidateRect(hSettingsLangBtns[i], NULL, FALSE);
-        }
-    }
-
-    if (hSettingsActions[0][0]) SetWindowTextA(hSettingsActions[0][0], UiTr("Configurar limites de alerta", "Configure alert thresholds", "Configurar limites de alerta"));
-    if (hSettingsActions[0][1]) SetWindowTextA(hSettingsActions[0][1], UiTr("Historico de alertas", "Alert history", "Historial de alertas"));
-    if (hSettingsActions[1][0]) SetWindowTextA(hSettingsActions[1][0], UiTr("Cores e fontes personalizadas...", "Custom colors & fonts...", "Colores y fuentes personalizadas..."));
-    if (hSettingsActions[2][0]) SetWindowTextA(hSettingsActions[2][0], UiTr("Configurar overlay", "Configure overlay", "Configurar overlay"));
-    if (hSettingsActions[2][1]) SetWindowTextA(hSettingsActions[2][1], overlayAtivo ? UiTr("Desativar overlay", "Disable overlay", "Desactivar overlay") : UiTr("Ativar overlay", "Enable overlay", "Activar overlay"));
-    if (hSettingsActions[2][2]) SetWindowTextA(hSettingsActions[2][2], g_compactMode ? UiTr("Sair do modo compacto", "Exit compact mode", "Salir del modo compacto") : UiTr("Modo compacto", "Compact mode", "Modo compacto"));
-    if (hSettingsActions[3][0]) SetWindowTextA(hSettingsActions[3][0], UiTr("Personalizar icone da bandeja", "Customize tray icon", "Personalizar icono de bandeja"));
-    if (hSettingsActions[4][0]) SetWindowTextA(hSettingsActions[4][0], UiTr("Mudar intervalo", "Change interval", "Cambiar intervalo"));
-    if (hSettingsActions[4][1]) SetWindowTextA(hSettingsActions[4][1], logAtivo ? UiTr("Parar log CSV", "Stop CSV log", "Detener registro CSV") : UiTr("Iniciar log CSV", "Start CSV log", "Iniciar registro CSV"));
-    if (hSettingsActions[4][2]) SetWindowTextA(hSettingsActions[4][2], UiTr("Exportar snapshot", "Export snapshot", "Exportar captura"));
-    if (hSettingsActions[4][3]) SetWindowTextA(hSettingsActions[4][3], UiTr("Atalhos e ajuda", "Shortcuts & help", "Atajos y ayuda"));
-    if (hSettingsActions[5][0]) SetWindowTextA(hSettingsActions[5][0], TtsEstaAtivo() ? UiTr("Desativar sintese por voz", "Disable voice synthesis", "Desactivar sintesis por voz") : UiTr("Ativar sintese por voz", "Enable voice synthesis", "Activar sintesis por voz"));
-    if (hSettingsActions[5][1]) SetWindowTextA(hSettingsActions[5][1], UiTr("Ler resumo agora [Ctrl+R]", "Read summary now [Ctrl+R]", "Leer resumen ahora [Ctrl+R]"));
-    if (hSettingsActions[5][2]) SetWindowTextA(hSettingsActions[5][2], UiTr("Trocar voz (proxima)", "Switch voice (next)", "Cambiar voz (siguiente)"));
-    if (hSettingsActions[5][3]) SetWindowTextA(hSettingsActions[5][3], UiTr("Configurar voz e idioma...", "Voice & language setup...", "Configurar voz e idioma..."));
+    if (hSettingsActions[0][0]) SetWindowTextA(hSettingsActions[0][0], "Configure alert thresholds");
+    if (hSettingsActions[0][1]) SetWindowTextA(hSettingsActions[0][1], "Alert history");
+    if (hSettingsActions[1][0]) SetWindowTextA(hSettingsActions[1][0], "Custom colors & fonts...");
+    if (hSettingsActions[2][0]) SetWindowTextA(hSettingsActions[2][0], "Configure overlay");
+    if (hSettingsActions[2][1]) SetWindowTextA(hSettingsActions[2][1], overlayAtivo ? "Disable overlay" : "Enable overlay");
+    if (hSettingsActions[2][2]) SetWindowTextA(hSettingsActions[2][2], g_compactMode ? "Exit compact mode" : "Compact mode");
+    if (hSettingsActions[3][0]) SetWindowTextA(hSettingsActions[3][0], "Customize tray icon");
+    if (hSettingsActions[4][0]) SetWindowTextA(hSettingsActions[4][0], "Change interval");
+    if (hSettingsActions[4][1]) SetWindowTextA(hSettingsActions[4][1], logAtivo ? "Stop CSV log" : "Start CSV log");
+    if (hSettingsActions[4][2]) SetWindowTextA(hSettingsActions[4][2], "Export snapshot");
+    if (hSettingsActions[4][3]) SetWindowTextA(hSettingsActions[4][3], "Shortcuts & help");
+    if (hSettingsActions[5][0]) SetWindowTextA(hSettingsActions[5][0], TtsEstaAtivo() ? "Disable voice synthesis" : "Enable voice synthesis");
+    if (hSettingsActions[5][1]) SetWindowTextA(hSettingsActions[5][1], "Read summary now [Ctrl+R]");
+    if (hSettingsActions[5][2]) SetWindowTextA(hSettingsActions[5][2], "Switch voice (next)");
+    if (hSettingsActions[5][3]) SetWindowTextA(hSettingsActions[5][3], "Voice settings...");
 }
 
 static void RedimensionarDefinicoes(const RECT *content)
@@ -558,14 +547,6 @@ static void RedimensionarDefinicoes(const RECT *content)
                         MoveWindow(hSettingsThemeBtns[j], x + 16 + j * (tw + 8), y, tw, 28, TRUE);
                 }
                 y += 34;
-
-                /* Quick language selector pills row */
-                for (j = 0; j < 3; j++)
-                {
-                    if (hSettingsLangBtns[j])
-                        MoveWindow(hSettingsLangBtns[j], x + 16 + j * 124, y, 116, 28, TRUE);
-                }
-                y += 34;
             }
 
             {
@@ -595,15 +576,15 @@ static void CriarPainelDefinicoes(HWND hwndPai)
 {
     HINSTANCE hInst = GetModuleHandle(NULL);
     const char *headers[SETTINGS_SECTIONS] = {
-        "Alertas e limites", "Aparencia e tema", "Overlay e modo compacto",
-        "Bandeja do sistema (Tray)", "Atualizacao e dados", "Sintese por voz (TTS)"};
+        "Alerts & thresholds", "Appearance & theme", "Overlay & compact mode",
+        "System tray", "Refresh & data", "Voice synthesis (TTS)"};
     const char *actions[SETTINGS_SECTIONS][4] = {
-        {"Configurar limites de alerta", "Historico de alertas", NULL, NULL},
-        {"Cores e fontes personalizadas...", NULL, NULL, NULL},
-        {"Configurar overlay", "Ativar overlay", "Modo compacto", NULL},
-        {"Personalizar icone da bandeja", NULL, NULL, NULL},
-        {"Mudar intervalo", "Iniciar/parar log CSV", "Exportar snapshot", "Atalhos e ajuda"},
-        {"Ativar sintese por voz", "Ler resumo agora [Ctrl+R]", "Trocar voz (proxima)", "Configurar voz e idioma..."}};
+        {"Configure alert thresholds", "Alert history", NULL, NULL},
+        {"Custom colors & fonts...", NULL, NULL, NULL},
+        {"Configure overlay", "Enable overlay", "Compact mode", NULL},
+        {"Customize tray icon", NULL, NULL, NULL},
+        {"Change interval", "Start/stop CSV log", "Export snapshot", "Shortcuts & help"},
+        {"Enable voice synthesis", "Read summary now [Ctrl+R]", "Switch voice (next)", "Voice settings..."}};
     const int headerIds[SETTINGS_SECTIONS] = {
         IDC_SETTINGS_HDR_ALERT, IDC_SETTINGS_HDR_APAR, IDC_SETTINGS_HDR_OVER,
         IDC_SETTINGS_HDR_TRAY, IDC_SETTINGS_HDR_DADOS, IDC_SETTINGS_HDR_VOZ};
@@ -614,14 +595,14 @@ static void CriarPainelDefinicoes(HWND hwndPai)
         {IDC_SETTINGS_TRAY, 0, 0, 0},
         {IDC_SETTINGS_INTERVAL, IDC_SETTINGS_LOG, IDC_SETTINGS_SNAPSHOT, ID_SETTINGS_HELP},
         {IDC_SETTINGS_VOZ_TOGGLE, IDC_SETTINGS_VOZ_READ, IDC_SETTINGS_VOZ_NEXT, IDC_SETTINGS_VOZ_CFG}};
-    const char *themeNames[4] = {"Tema: Escuro", "Tema: Claro", "Tema: OLED", "Tema: Sistema"};
+    const char *themeNames[4] = {"Theme: Dark", "Theme: Light", "Theme: OLED", "Theme: System"};
     const int themeIds[4] = {
         IDC_SETTINGS_THEME_DARK, IDC_SETTINGS_THEME_LIGHT,
         IDC_SETTINGS_THEME_OLED, IDC_SETTINGS_THEME_SYS};
     int i, j;
 
     hSettingsTitle = CreateWindowExA(
-        0, "STATIC", "Definicoes do WinMon",
+        0, "STATIC", "WinMon Settings",
         WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
         0, 0, 300, 30, hwndPai,
         (HMENU)(UINT_PTR)IDC_SETTINGS_TITLE, hInst, NULL);
@@ -636,20 +617,6 @@ static void CriarPainelDefinicoes(HWND hwndPai)
             0, 0, 120, 28, hwndPai,
             (HMENU)(UINT_PTR)themeIds[i], hInst, NULL);
         UiEnableHoverButton(hSettingsThemeBtns[i]);
-    }
-
-    {
-        const char *langNames[3] = {"Portugues (PT)", "English (EN)", "Espanol (ES)"};
-        const int langIds[3] = {IDC_SETTINGS_LANG_PT, IDC_SETTINGS_LANG_EN, IDC_SETTINGS_LANG_ES};
-        for (i = 0; i < 3; i++)
-        {
-            hSettingsLangBtns[i] = CreateWindowExA(
-                0, "BUTTON", langNames[i],
-                WS_CHILD | BS_PUSHBUTTON | BS_OWNERDRAW,
-                0, 0, 116, 28, hwndPai,
-                (HMENU)(UINT_PTR)langIds[i], hInst, NULL);
-            UiEnableHoverButton(hSettingsLangBtns[i]);
-        }
     }
 
     for (i = 0; i < SETTINGS_SECTIONS; i++)
@@ -679,7 +646,7 @@ static void CriarAbas(HWND hwnd)
 {
     TCITEMA item;
     const char *nomes[] = {
-        "Resumo", "CPU", "Memoria", "Temperatura", "Disco", "Rede", "GPU", "Processos", "Ligacoes", "Definicoes", "Rede Local", "Servicos", "Bateria", "Ventoinhas", "Sistema"};
+        "Overview", "CPU", "Memory", "Temperature", "Disk", "Network", "GPU", "Processes", "Connections", "Settings", "Local Network", "Services", "Battery", "Fans", "System"};
     int i;
 
     hTab = CreateWindowExA(
@@ -699,7 +666,7 @@ static void CriarAbas(HWND hwnd)
 
     {
         const char *navNomes[] = {
-            "Visao geral", "CPU", "Memoria", "Temperatura", "Disco", "Rede", "GPU", "Processos", "Ligacoes", "Definicoes", "Rede Local", "Servicos", "Bateria", "Ventoinhas", "Sistema"};
+            "Overview", "CPU", "Memory", "Temperature", "Disk", "Network", "GPU", "Processes", "Connections", "Settings", "Local Network", "Services", "Battery", "Fans", "System"};
 
         for (i = 0; i < NUM_ABAS; i++)
         {
@@ -725,14 +692,14 @@ static void CriarAbas(HWND hwnd)
         hwnd, NULL, GetModuleHandle(NULL), NULL);
 
     hAppSubtitle = CreateWindowExA(
-        0, "STATIC", "Monitor de Hardware",
+        0, "STATIC", "Hardware Monitor",
         WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
         18, 38, NAV_LARGURA - 36, 18,
         hwnd, NULL, GetModuleHandle(NULL), NULL);
 
     /* Status badge is drawn directly in the header bar; keep hAppStatus hidden for compat */
     hAppStatus = CreateWindowExA(
-        0, "STATIC", "[OK] Sistema normal",
+        0, "STATIC", "[OK] System normal",
         WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
         0, 0, 1, 1,
         hwnd, NULL, GetModuleHandle(NULL), NULL);
@@ -743,7 +710,7 @@ static void CriarAbas(HWND hwnd)
         SendMessage(hAppSubtitle, WM_SETFONT, (WPARAM)g_fontSmall, TRUE);
 
     hEdit = CreateWindowExA(
-        0, "RICHEDIT50W", "A recolher dados do sistema...",
+        0, "RICHEDIT50W", "Collecting system data...",
         WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_BORDER |
             ES_MULTILINE | ES_READONLY,
         0, 0, 100, 100,
@@ -791,35 +758,35 @@ static void CriarAbas(HWND hwnd)
         GetModuleHandle(NULL), NULL);
 
     hBtnInterval = CreateWindowExA(
-        0, "BUTTON", "Atualizacao: 1 s",
+        0, "BUTTON", "Refresh: 1 s",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
         0, 0, 120, 28,
         hwnd, (HMENU)(UINT_PTR)ID_CYCLE_INTERVAL,
         GetModuleHandle(NULL), NULL);
 
     hBtnTheme = CreateWindowExA(
-        0, "BUTTON", "Tema: Escuro",
+        0, "BUTTON", "Theme: Dark",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
         0, 0, 104, 28,
         hwnd, (HMENU)(UINT_PTR)ID_CYCLE_THEME,
         GetModuleHandle(NULL), NULL);
 
     hBtnVoice = CreateWindowExA(
-        0, "BUTTON", "Voz: OFF",
+        0, "BUTTON", "Voice: OFF",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
         0, 0, 80, 28,
         hwnd, (HMENU)(UINT_PTR)ID_TOGGLE_VOICE,
         GetModuleHandle(NULL), NULL);
 
     hBtnGraphPNG = CreateWindowExA(
-        0, "BUTTON", "Exportar PNG",
+        0, "BUTTON", "Export PNG",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
         0, 0, 84, 28,
         hwnd, (HMENU)(UINT_PTR)ID_EXPORT_GRAPH_PNG,
         GetModuleHandle(NULL), NULL);
 
     hBtnCfgOverlay = CreateWindowExA(
-        0, "BUTTON", "Config",
+        0, "BUTTON", "Setup",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
         0, 0, 68, 28,
         hwnd, (HMENU)(UINT_PTR)ID_CONFIG_OVERLAY,

@@ -57,15 +57,15 @@ static void SessaoAdicionarMarcador(const char *texto)
     {
         m = &g_sessionMarkers[g_sessionMarkerCount++];
         m->tickMs = GetTickCount64(); GetLocalTime(&m->timestamp);
-        strncpy_s(m->texto, sizeof(m->texto), (texto && texto[0]) ? texto : "Marcador", _TRUNCATE);
+        strncpy_s(m->texto, sizeof(m->texto), (texto && texto[0]) ? texto : "Marker", _TRUNCATE);
     }
     LeaveCriticalSection(&g_sessionLock);
     if (logAtivo && hLogCSV)
     {
         SYSTEMTIME st; GetLocalTime(&st);
-        fprintf(hLogCSV, "#MARCADOR,%04u-%02u-%02u %02u:%02u:%02u,%s\n",
+        fprintf(hLogCSV, "#MARKER,%04u-%02u-%02u %02u:%02u:%02u,%s\n",
                 st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond,
-                (texto && texto[0]) ? texto : "Marcador");
+                (texto && texto[0]) ? texto : "Marker");
         fflush(hLogCSV);
     }
 }
@@ -80,9 +80,9 @@ static void SessaoExportarRelatorio(void)
     EnterCriticalSection(&g_sessionLock);
     dur = (GetTickCount64() - g_session.inicioTickMs) / 1000.0;
     GetLocalTime(&st);
-    snprintf(nome, sizeof(nome), "winmon_sessao_%04d%02d%02d_%02d%02d%02d.html", st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond);
+    snprintf(nome, sizeof(nome), "winmon_session_%04d%02d%02d_%02d%02d%02d.html", st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond);
     CaminhoDados(nome, caminho, sizeof(caminho));
-    if (fopen_s(&f, caminho, "w") != 0 || !f) { LeaveCriticalSection(&g_sessionLock); MessageBoxA(hMainWindow,"Nao foi possivel exportar o relatorio HTML.","WinMon",MB_OK|MB_ICONERROR); return; }
+    if (fopen_s(&f, caminho, "w") != 0 || !f) { LeaveCriticalSection(&g_sessionLock); MessageBoxA(hMainWindow,"Could not export the HTML report.","WinMon",MB_OK|MB_ICONERROR); return; }
     if (g_sessionSampleCount)
     {
         cpu=(double*)malloc(g_sessionSampleCount*sizeof(double)); ram=(double*)malloc(g_sessionSampleCount*sizeof(double)); temp=(double*)malloc(g_sessionSampleCount*sizeof(double));
@@ -93,22 +93,22 @@ static void SessaoExportarRelatorio(void)
             { size_t ix=(size_t)ceil(0.95*(double)g_sessionSampleCount); if(ix>0)ix--; p95cpu=cpu[ix];p95ram=ram[ix];p95temp=temp[ix]; }
         }
     }
-    fprintf(f,"<!doctype html><html lang=\"pt\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Relatorio WinMon</title><style>body{font:16px Segoe UI,Arial,sans-serif;max-width:1000px;margin:32px auto;padding:0 18px;color:#17212b;background:#f4f7fa}h1{color:#12304a}.card{background:white;border-radius:12px;padding:18px;margin:14px 0;box-shadow:0 2px 10px #0001}table{width:100%%;border-collapse:collapse}th,td{text-align:left;padding:10px;border-bottom:1px solid #e4e9ef}th{background:#edf2f7}.muted{color:#64748b}</style></head><body><h1>WinMon — Relatorio da sessao</h1><p class=\"muted\">Gerado em %04u-%02u-%02u %02u:%02u:%02u</p><div class=\"card\"><b>Duracao:</b> %.1f s &nbsp; <b>Amostras:</b> %lu &nbsp; <b>Alertas:</b> %lu</div><div class=\"card\"><h2>Estatisticas</h2><table><tr><th>Metrica</th><th>Minimo</th><th>Media</th><th>Maximo</th><th>P95</th></tr>",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond,dur,g_session.amostras,g_session.alertas);
+    fprintf(f,"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>WinMon Report</title><style>body{font:16px Segoe UI,Arial,sans-serif;max-width:1000px;margin:32px auto;padding:0 18px;color:#17212b;background:#f4f7fa}h1{color:#12304a}.card{background:white;border-radius:12px;padding:18px;margin:14px 0;box-shadow:0 2px 10px #0001}table{width:100%%;border-collapse:collapse}th,td{text-align:left;padding:10px;border-bottom:1px solid #e4e9ef}th{background:#edf2f7}.muted{color:#64748b}</style></head><body><h1>WinMon — Session Report</h1><p class=\"muted\">Generated on %04u-%02u-%02u %02u:%02u:%02u</p><div class=\"card\"><b>Duration:</b> %.1f s &nbsp; <b>Samples:</b> %lu &nbsp; <b>Alerts:</b> %lu</div><div class=\"card\"><h2>Statistics</h2><table><tr><th>Metric</th><th>Min</th><th>Avg</th><th>Max</th><th>P95</th></tr>",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond,dur,g_session.amostras,g_session.alertas);
     fprintf(f,"<tr><td>CPU (%%)</td><td>%.2f</td><td>%.2f</td><td>%.2f</td><td>%.2f</td></tr>",g_session.minCpu,g_session.amostras?g_session.somaCpu/g_session.amostras:0,g_session.maxCpu,p95cpu);
     fprintf(f,"<tr><td>RAM (%%)</td><td>%.2f</td><td>%.2f</td><td>%.2f</td><td>%.2f</td></tr>",g_session.minRam,g_session.amostras?g_session.somaRam/g_session.amostras:0,g_session.maxRam,p95ram);
-    fprintf(f,"<tr><td>Temperatura (C)</td><td>%.2f</td><td>%.2f</td><td>%.2f</td><td>%.2f</td></tr>",g_session.minTemp,g_session.amostras?g_session.somaTemp/g_session.amostras:0,g_session.maxTemp,p95temp);
-    fprintf(f,"</table></div><div class=\"card\"><h2>Marcadores</h2><table><tr><th>Hora</th><th>Tempo desde o inicio (s)</th><th>Descricao</th></tr>");
+    fprintf(f,"<tr><td>Temperature (C)</td><td>%.2f</td><td>%.2f</td><td>%.2f</td><td>%.2f</td></tr>",g_session.minTemp,g_session.amostras?g_session.somaTemp/g_session.amostras:0,g_session.maxTemp,p95temp);
+    fprintf(f,"</table></div><div class=\"card\"><h2>Markers</h2><table><tr><th>Time</th><th>Elapsed (s)</th><th>Description</th></tr>");
     for(i=0;i<g_sessionMarkerCount;i++) fprintf(f,"<tr><td>%02u:%02u:%02u</td><td>%.1f</td><td>%s</td></tr>",g_sessionMarkers[i].timestamp.wHour,g_sessionMarkers[i].timestamp.wMinute,g_sessionMarkers[i].timestamp.wSecond,(g_sessionMarkers[i].tickMs-g_session.inicioTickMs)/1000.0,g_sessionMarkers[i].texto);
-    fprintf(f,"</table><p class=\"muted\">P95 calculado sobre as amostras registadas em memoria. O limite de armazenamento e %u amostras; graficos PNG nao estao incorporados nesta versao.</p></div></body></html>",SESSION_MAX_SAMPLES);
+    fprintf(f,"</table><p class=\"muted\">P95 computed over in-memory samples. Storage limit is %u samples; PNG charts are not embedded in this version.</p></div></body></html>",SESSION_MAX_SAMPLES);
     fclose(f); free(cpu);free(ram);free(temp);
-    snprintf(csvNome,sizeof(csvNome),"winmon_marcadores_%04d%02d%02d_%02d%02d%02d.csv",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond);
+    snprintf(csvNome,sizeof(csvNome),"winmon_markers_%04d%02d%02d_%02d%02d%02d.csv",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond);
     CaminhoDados(csvNome,csvPath,sizeof(csvPath));
-    { FILE *mf=NULL; if(fopen_s(&mf,csvPath,"w")==0 && mf){fprintf(mf,"hora,segundos_desde_inicio,marcador\n");for(i=0;i<g_sessionMarkerCount;i++)fprintf(mf,"%02u:%02u:%02u,%.1f,\"%s\"\n",g_sessionMarkers[i].timestamp.wHour,g_sessionMarkers[i].timestamp.wMinute,g_sessionMarkers[i].timestamp.wSecond,(g_sessionMarkers[i].tickMs-g_session.inicioTickMs)/1000.0,g_sessionMarkers[i].texto);fclose(mf);} }
+    { FILE *mf=NULL; if(fopen_s(&mf,csvPath,"w")==0 && mf){fprintf(mf,"time,seconds_since_start,marker\n");for(i=0;i<g_sessionMarkerCount;i++)fprintf(mf,"%02u:%02u:%02u,%.1f,\"%s\"\n",g_sessionMarkers[i].timestamp.wHour,g_sessionMarkers[i].timestamp.wMinute,g_sessionMarkers[i].timestamp.wSecond,(g_sessionMarkers[i].tickMs-g_session.inicioTickMs)/1000.0,g_sessionMarkers[i].texto);fclose(mf);} }
     LeaveCriticalSection(&g_sessionLock);
-    snprintf(msg,sizeof(msg),"Relatorio HTML exportado para:\n%s",caminho); MessageBoxA(hMainWindow,msg,"WinMon",MB_OK|MB_ICONINFORMATION);
+    snprintf(msg,sizeof(msg),"HTML report exported to:\n%s",caminho); MessageBoxA(hMainWindow,msg,"WinMon",MB_OK|MB_ICONINFORMATION);
 }
 
-static void SessaoResetar(void){SessaoIniciar();AtualizarDefinicoesVisibilidade();InvalidateRect(hDashboard,NULL,FALSE);}static void MostrarAjudaAtalhos(HWND hwndPai){MessageBoxA(hwndPai,"Ctrl+S  Exportar snapshot\nCtrl+L  Ligar/desligar log CSV\nCtrl+A  Alertas\nCtrl+E  Aparencia\nCtrl+O  Overlay\nCtrl+D  Definicoes\nCtrl+R  Ler resumo por voz agora\nCtrl+Shift+O  Overlay rapido\nCtrl+Shift+C  Modo compacto\nCtrl+Shift+V  Ativar/desativar sintese por voz\n\nDashboard: clique num cartao para abrir o grafico.\nProcessos: duplo clique abre o historico do processo.\nLigacoes: clique direito numa linha para filtrar, copiar o endereco ou terminar o processo.","Atalhos e ajuda do WinMon",MB_OK|MB_ICONINFORMATION);}
+static void SessaoResetar(void){SessaoIniciar();AtualizarDefinicoesVisibilidade();InvalidateRect(hDashboard,NULL,FALSE);}static void MostrarAjudaAtalhos(HWND hwndPai){MessageBoxA(hwndPai,"Ctrl+S  Export snapshot\nCtrl+L  Toggle CSV log\nCtrl+A  Alerts\nCtrl+E  Appearance\nCtrl+O  Overlay\nCtrl+D  Settings\nCtrl+R  Read voice summary now\nCtrl+Shift+O  Quick overlay\nCtrl+Shift+C  Compact mode\nCtrl+Shift+V  Toggle voice synthesis\n\nDashboard: click a card to open its chart.\nProcesses: double-click to open process history.\nConnections: right-click a row to filter, copy address, or terminate the process.","WinMon Shortcuts & Help",MB_OK|MB_ICONINFORMATION);}
 
 /* ------------------------------------------------------------------------- */
 /* Logging CSV Contínuo                                                      */
@@ -137,9 +137,9 @@ static void IniciarLogCSV(void)
     {
         char msg[MAX_PATH + 96];
         snprintf(msg, sizeof(msg),
-                 "Nao foi possivel criar o ficheiro de log:\n%s\n(erro %d)",
+                 "Could not create log file:\n%s\n(error %d)",
                  logNomeFicheiro, (int)err);
-        MessageBoxA(hMainWindow, msg, "Erro de Log", MB_OK | MB_ICONERROR);
+        MessageBoxA(hMainWindow, msg, "Log Error", MB_OK | MB_ICONERROR);
         hLogCSV = NULL;
         logAtivo = 0;
         return;
@@ -228,13 +228,9 @@ static void AtualizarTextoIntervalo(void)
         return;
 
     if (intervaloAtualizacaoMs < 1000)
-        snprintf(texto, sizeof(texto), "%s: %u ms",
-                 UiTr("Atualizacao", "Refresh", "Refresco"),
-                 intervaloAtualizacaoMs);
+        snprintf(texto, sizeof(texto), "Refresh: %u ms", intervaloAtualizacaoMs);
     else
-        snprintf(texto, sizeof(texto), "%s: %u s",
-                 UiTr("Atualizacao", "Refresh", "Refresco"),
-                 intervaloAtualizacaoMs / 1000);
+        snprintf(texto, sizeof(texto), "Refresh: %u s", intervaloAtualizacaoMs / 1000);
 
     SetWindowTextA(hBtnInterval, texto);
     InvalidateRect(hBtnInterval, NULL, FALSE);
@@ -267,13 +263,6 @@ static void CarregarConfigVisual(void)
 {
     char val[32];
     int tema = UI_THEME_DARK;
-
-    if (GetPrivateProfileStringA("Aparencia", "Idioma", "", val, sizeof(val), INI_FICHEIRO) > 0)
-    {
-        int lang = atoi(val);
-        if (lang >= 0 && lang < UI_LANG_COUNT)
-            g_uiLang = lang;
-    }
 
     if (GetPrivateProfileStringA("Aparencia", "Tema", "", val, sizeof(val), INI_FICHEIRO) > 0)
         tema = atoi(val);
@@ -328,7 +317,6 @@ static void GravarConfigVisual(void)
         snprintf(val, sizeof(val), "%lu", (unsigned long)(v));         \
         WritePrivateProfileStringA("Aparencia", k, val, INI_FICHEIRO); \
     } while (0)
-    WV("Idioma", g_uiLang);
     WV("Tema", g_uiThemeMode);
     WV("FundoEdit", g_mainConfig.corFundoEdit);
     WV("TextoEdit", g_mainConfig.corTextoEdit);
@@ -592,7 +580,7 @@ static void MostrarDialogoAlertas(HWND hwndPai)
 
     *p++ = 0;
     *p++ = 0;
-    WRITE_STR_W(L"Configurar Limites de Alerta (%)");
+    WRITE_STR_W(L"Configure Alert Thresholds (%)");
     *p++ = 9;
     WRITE_STR_W(L"Segoe UI");
 
@@ -617,16 +605,16 @@ static void MostrarDialogoAlertas(HWND hwndPai)
         *p++ = 0;                                        \
     } while (0)
 
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 14, 70, 10, -1, 0x0082, L"Limite CPU (%):");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 34, 70, 10, -1, 0x0082, L"Limite RAM (%):");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 54, 70, 10, -1, 0x0082, L"Limite Disco (%):");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 14, 70, 10, -1, 0x0082, L"CPU Limit (%):");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 34, 70, 10, -1, 0x0082, L"RAM Limit (%):");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 7, 54, 70, 10, -1, 0x0082, L"Disk Limit (%):");
 
     ADD_ITEM(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 80, 12, 40, 12, IDC_EDIT_CPU, 0x0081, L"");
     ADD_ITEM(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 80, 32, 40, 12, IDC_EDIT_RAM, 0x0081, L"");
     ADD_ITEM(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 80, 52, 40, 12, IDC_EDIT_DISCO, 0x0081, L"");
 
     ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 0, 34, 108, 60, 14, IDOK, 0x0080, L"OK");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 106, 108, 60, 14, IDCANCEL, 0x0080, L"Cancelar");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 106, 108, 60, 14, IDCANCEL, 0x0080, L"Cancel");
 
     DialogBoxIndirectA(GetModuleHandle(NULL),
                        (LPDLGTEMPLATE)dlgBuf,

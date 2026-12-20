@@ -199,28 +199,28 @@ static const char *WM_ServiceStateText(DWORD state)
     switch (state)
     {
     case SERVICE_STOPPED:
-        return "Parado";
+        return "Stopped";
 
     case SERVICE_START_PENDING:
-        return "A iniciar";
+        return "Starting";
 
     case SERVICE_STOP_PENDING:
-        return "A parar";
+        return "Stopping";
 
     case SERVICE_RUNNING:
-        return "Em execucao";
+        return "Running";
 
     case SERVICE_CONTINUE_PENDING:
-        return "A retomar";
+        return "Resuming";
 
     case SERVICE_PAUSE_PENDING:
-        return "A pausar";
+        return "Pausing";
 
     case SERVICE_PAUSED:
-        return "Em pausa";
+        return "Paused";
 
     default:
-        return "Desconhecido";
+        return "Unknown";
     }
 }
 
@@ -233,25 +233,25 @@ static const char *WM_ServiceStartTypeText(DWORD type)
     switch (type)
     {
     case SERVICE_AUTO_START:
-        return "Automatico";
+        return "Automatic";
 
     case SERVICE_DEMAND_START:
         return "Manual";
 
     case SERVICE_DISABLED:
-        return "Desativado";
+        return "Disabled";
 
     case SERVICE_BOOT_START:
         return "Boot";
 
     case SERVICE_SYSTEM_START:
-        return "Sistema";
+        return "System";
 
     case MAXDWORD:
-        return "Indisponivel";
+        return "Unavailable";
 
     default:
-        return "Desconhecido";
+        return "Unknown";
     }
 }
 
@@ -491,15 +491,15 @@ static HWND WM_ServicesCreateListView(HWND parent)
     column.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
 
     column.cx = 190;
-    column.pszText = "Nome interno";
+    column.pszText = "Service Name";
     ListView_InsertColumn(list, 0, &column);
 
     column.cx = 250;
-    column.pszText = "Servico";
+    column.pszText = "Display Name";
     ListView_InsertColumn(list, 1, &column);
 
     column.cx = 130;
-    column.pszText = "Estado";
+    column.pszText = "Status";
     ListView_InsertColumn(list, 2, &column);
 
     column.cx = 90;
@@ -507,7 +507,7 @@ static HWND WM_ServicesCreateListView(HWND parent)
     ListView_InsertColumn(list, 3, &column);
 
     column.cx = 130;
-    column.pszText = "Arranque";
+    column.pszText = "Startup";
     ListView_InsertColumn(list, 4, &column);
 
     return list;
@@ -527,7 +527,7 @@ static void WM_ServicesUpdateCount(int visibleCount)
     snprintf(
         text,
         sizeof(text),
-        "%d de %lu servicos",
+        "%d of %lu services",
         visibleCount,
         (unsigned long)g_servicesCount);
 
@@ -636,7 +636,7 @@ static void WM_ServicesCreatePanel(HWND hwndPai)
     hLabelServicosDetails = CreateWindowExA(
         0,
         "STATIC",
-        "Servicos do Windows",
+        "Windows Services",
         WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
         0, 0, 400, 28,
         hwndPai,
@@ -647,7 +647,7 @@ static void WM_ServicesCreatePanel(HWND hwndPai)
     hServicesSearchLabel = CreateWindowExA(
         0,
         "STATIC",
-        "Pesquisar:",
+        "Search:",
         WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
         0, 0, 75, 24,
         hwndPai,
@@ -669,7 +669,7 @@ static void WM_ServicesCreatePanel(HWND hwndPai)
     hBtnRefreshServicos = CreateWindowExA(
         0,
         "BUTTON",
-        "Atualizar",
+        "Refresh",
         WS_CHILD | BS_PUSHBUTTON,
         0, 0, 100, 27,
         hwndPai,
@@ -680,7 +680,7 @@ static void WM_ServicesCreatePanel(HWND hwndPai)
     hLabelServicosCount = CreateWindowExA(
         0,
         "STATIC",
-        "0 servicos",
+        "0 services",
         WS_CHILD | SS_RIGHT | SS_CENTERIMAGE,
         0, 0, 160, 27,
         hwndPai,
@@ -710,7 +710,7 @@ static void WM_ServicesCreatePanel(HWND hwndPai)
     {
         MessageBoxA(
             hwndPai,
-            "Não foi possível criar todos os controlos da aba Serviços.",
+            "Could not create all controls for the Services tab.",
             "WinMon",
             MB_OK | MB_ICONERROR);
     }
@@ -876,14 +876,14 @@ static BOOL WM_ServicesRefreshPanel(void)
     if (hLabelServicosDetails)
         SetWindowTextA(
             hLabelServicosDetails,
-            "A consultar servicos do Windows...");
+            "Querying Windows services...");
 
     if (!WM_EnumerateServices())
     {
         if (hLabelServicosDetails)
             SetWindowTextA(
                 hLabelServicosDetails,
-                "Não foi possível enumerar os servicos.");
+                "Could not enumerate services.");
 
         g_servicesLoaded = 0;
         WM_ServicesApplyFilter();
@@ -906,7 +906,7 @@ static BOOL WM_ServicesRefreshPanel(void)
     {
         SetWindowTextA(
             hLabelServicosDetails,
-            "Servicos do Windows, estado e configuracao de arranque");
+            "Windows services, status and startup configuration");
     }
 
     return TRUE;
@@ -985,14 +985,14 @@ static void WM_SvcShowError(HWND owner, DWORD code)
 
     snprintf(
         msg, sizeof(msg),
-        "A operacao falhou (erro %lu).\n\n%s%s",
+        "Operation failed (error %lu).\n\n%s%s",
         (unsigned long)code,
         sys,
         (code == ERROR_ACCESS_DENIED)
-            ? "\nExecute o WinMon como administrador."
+            ? "\nRun WinMon as administrator."
             : "");
 
-    MessageBoxA(owner, msg, "WinMon - Servicos", MB_OK | MB_ICONWARNING);
+    MessageBoxA(owner, msg, "WinMon - Services", MB_OK | MB_ICONWARNING);
 }
 
 /* Acrescenta texto formatado ao fim de buf sem estourar o tamanho. */
@@ -1299,8 +1299,8 @@ static void WM_SvcSetStartType(HWND owner, WinServiceInfo *svc, DWORD type)
     {
         if (MessageBoxA(
                 owner,
-                "Desativar este servico impede-o de arrancar.\n\nContinuar?",
-                "WinMon - Servicos",
+                "Disabling this service prevents it from starting.\n\nContinue?",
+                "WinMon - Services",
                 MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
             return;
     }
@@ -1356,13 +1356,13 @@ static void WM_SvcKillProcess(HWND owner, const WinServiceInfo *svc)
 
     snprintf(
         msg, sizeof(msg),
-        "Terminar o processo com PID %lu?\n\n"
-        "Se for um svchost.exe partilhado, todos os servicos "
-        "que correm nele serao terminados.",
+        "Terminate process with PID %lu?\n\n"
+        "If this is a shared svchost.exe, all services "
+        "running in it will be terminated.",
         (unsigned long)svc->processId);
 
     if (MessageBoxA(
-            owner, msg, "WinMon - Servicos",
+            owner, msg, "WinMon - Services",
             MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
         return;
 
@@ -1390,8 +1390,8 @@ static void WM_SvcOpenFolder(HWND owner, const WinServiceInfo *svc)
     if (exe[0] == '\0' || GetFileAttributesA(exe) == INVALID_FILE_ATTRIBUTES)
     {
         MessageBoxA(
-            owner, "Nao foi possivel localizar o ficheiro do servico.",
-            "WinMon - Servicos", MB_OK | MB_ICONINFORMATION);
+            owner, "Could not locate the service executable file.",
+            "WinMon - Services", MB_OK | MB_ICONINFORMATION);
         return;
     }
 
@@ -1413,14 +1413,14 @@ static void WM_SvcShowDetails(HWND owner, WinServiceInfo *svc)
     WM_ServiceLoadDescription(svc);
 
     WM_SvcAppend(text, sizeof(text),
-                 "Nome interno: %s\nNome: %s\n",
+                 "Service name: %s\nDisplay name: %s\n",
                  svc->serviceName, svc->displayName);
 
     if (svc->description[0] != '\0')
-        WM_SvcAppend(text, sizeof(text), "Descricao: %s\n", svc->description);
+        WM_SvcAppend(text, sizeof(text), "Description: %s\n", svc->description);
 
     WM_SvcAppend(text, sizeof(text),
-                 "\nEstado: %s\n", WM_ServiceStateText(svc->state));
+                 "\nStatus: %s\n", WM_ServiceStateText(svc->state));
 
     if (svc->processId != 0)
         WM_SvcAppend(text, sizeof(text),
@@ -1428,13 +1428,13 @@ static void WM_SvcShowDetails(HWND owner, WinServiceInfo *svc)
 
     if (svc->win32ExitCode != 0)
         WM_SvcAppend(text, sizeof(text),
-                     "Ultimo codigo de saida: %lu\n",
+                     "Last exit code: %lu\n",
                      (unsigned long)svc->win32ExitCode);
 
     if (live)
-        WM_SvcAppend(text, sizeof(text), "Aceita: %s%s\n",
-                     (accepted & SERVICE_ACCEPT_STOP) ? "parar " : "",
-                     (accepted & SERVICE_ACCEPT_PAUSE_CONTINUE) ? "pausar/retomar" : "");
+        WM_SvcAppend(text, sizeof(text), "Accepts: %s%s\n",
+                     (accepted & SERVICE_ACCEPT_STOP) ? "stop " : "",
+                     (accepted & SERVICE_ACCEPT_PAUSE_CONTINUE) ? "pause/resume" : "");
 
     /* configuracao */
     SC_HANDLE scm = OpenSCManagerA(NULL, NULL, SC_MANAGER_CONNECT);
@@ -1462,13 +1462,13 @@ static void WM_SvcShowDetails(HWND owner, WinServiceInfo *svc)
                                  (SERVICE_WIN32_OWN_PROCESS |
                                   SERVICE_WIN32_SHARE_PROCESS);
                     const char *kindText =
-                        (kind == SERVICE_WIN32_OWN_PROCESS)     ? "Processo proprio"
-                        : (kind == SERVICE_WIN32_SHARE_PROCESS) ? "Processo partilhado"
-                                                                : "Outro";
+                        (kind == SERVICE_WIN32_OWN_PROCESS)     ? "Own process"
+                        : (kind == SERVICE_WIN32_SHARE_PROCESS) ? "Shared process"
+                                                                : "Other";
 
-                    WM_SvcAppend(text, sizeof(text), "\nTipo: %s\n", kindText);
+                    WM_SvcAppend(text, sizeof(text), "\nType: %s\n", kindText);
 
-                    WM_SvcAppend(text, sizeof(text), "Arranque: %s",
+                    WM_SvcAppend(text, sizeof(text), "Startup: %s",
                                  WM_ServiceStartTypeText(cfg->dwStartType));
 
                     if (cfg->dwStartType == SERVICE_AUTO_START)
@@ -1481,7 +1481,7 @@ static void WM_SvcShowDetails(HWND owner, WinServiceInfo *svc)
                                 (LPBYTE)&di, sizeof(di), &need2) &&
                             di.fDelayedAutostart)
                         {
-                            WM_SvcAppend(text, sizeof(text), " (atrasado)");
+                            WM_SvcAppend(text, sizeof(text), " (delayed)");
                         }
                     }
 
@@ -1489,16 +1489,16 @@ static void WM_SvcShowDetails(HWND owner, WinServiceInfo *svc)
 
                     if (cfg->lpServiceStartName != NULL)
                         WM_SvcAppend(text, sizeof(text),
-                                     "Conta: %s\n", cfg->lpServiceStartName);
+                                     "Account: %s\n", cfg->lpServiceStartName);
 
                     if (cfg->lpBinaryPathName != NULL)
                         WM_SvcAppend(text, sizeof(text),
-                                     "Executavel: %s\n", cfg->lpBinaryPathName);
+                                     "Executable: %s\n", cfg->lpBinaryPathName);
 
                     if (cfg->lpLoadOrderGroup != NULL &&
                         cfg->lpLoadOrderGroup[0] != '\0')
                         WM_SvcAppend(text, sizeof(text),
-                                     "Grupo: %s\n", cfg->lpLoadOrderGroup);
+                                     "Group: %s\n", cfg->lpLoadOrderGroup);
 
                     if (cfg->lpDependencies != NULL &&
                         cfg->lpDependencies[0] != '\0')
@@ -1506,7 +1506,7 @@ static void WM_SvcShowDetails(HWND owner, WinServiceInfo *svc)
                         const char *p = cfg->lpDependencies;
                         int first = 1;
 
-                        WM_SvcAppend(text, sizeof(text), "Dependencias: ");
+                        WM_SvcAppend(text, sizeof(text), "Dependencies: ");
 
                         while (*p)
                         {
@@ -1531,7 +1531,7 @@ static void WM_SvcShowDetails(HWND owner, WinServiceInfo *svc)
     if (scm != NULL)
         CloseServiceHandle(scm);
 
-    MessageBoxA(owner, text, "WinMon - Detalhes do servico",
+    MessageBoxA(owner, text, "WinMon - Service Details",
                 MB_OK | MB_ICONINFORMATION);
 }
 
@@ -1580,9 +1580,9 @@ static void WM_ServicesShowContextMenu(HWND list, POINT pt)
         return;
     }
 
-    AppendMenuA(boot, MF_STRING, IDM_SVC_BOOT_AUTO, "Automatico");
+    AppendMenuA(boot, MF_STRING, IDM_SVC_BOOT_AUTO, "Automatic");
     AppendMenuA(boot, MF_STRING, IDM_SVC_BOOT_MANUAL, "Manual");
-    AppendMenuA(boot, MF_STRING, IDM_SVC_BOOT_OFF, "Desativado");
+    AppendMenuA(boot, MF_STRING, IDM_SVC_BOOT_OFF, "Disabled");
 
     if (svc->startType == SERVICE_AUTO_START)
         CheckMenuRadioItem(boot, IDM_SVC_BOOT_AUTO, IDM_SVC_BOOT_OFF,
@@ -1595,33 +1595,33 @@ static void WM_ServicesShowContextMenu(HWND list, POINT pt)
                            IDM_SVC_BOOT_OFF, MF_BYCOMMAND);
 
     AppendMenuA(menu, MF_STRING | (canStart ? MF_ENABLED : MF_GRAYED),
-                IDM_SVC_START, "Iniciar");
+                IDM_SVC_START, "Start");
     AppendMenuA(menu, MF_STRING | (canStop ? MF_ENABLED : MF_GRAYED),
-                IDM_SVC_STOP, "Parar");
+                IDM_SVC_STOP, "Stop");
     AppendMenuA(menu, MF_STRING | (canRestart ? MF_ENABLED : MF_GRAYED),
-                IDM_SVC_RESTART, "Reiniciar");
+                IDM_SVC_RESTART, "Restart");
     AppendMenuA(menu, MF_STRING | (canPause ? MF_ENABLED : MF_GRAYED),
-                IDM_SVC_PAUSE, "Pausar");
+                IDM_SVC_PAUSE, "Pause");
     AppendMenuA(menu, MF_STRING | (canResume ? MF_ENABLED : MF_GRAYED),
-                IDM_SVC_RESUME, "Retomar");
+                IDM_SVC_RESUME, "Resume");
     AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
-    AppendMenuA(menu, MF_POPUP, (UINT_PTR)boot, "Tipo de arranque");
+    AppendMenuA(menu, MF_POPUP, (UINT_PTR)boot, "Startup type");
     AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
-    AppendMenuA(menu, MF_STRING, IDM_SVC_DETAILS, "Detalhes...");
+    AppendMenuA(menu, MF_STRING, IDM_SVC_DETAILS, "Details...");
     AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
-    AppendMenuA(menu, MF_STRING, IDM_SVC_COPY_NAME, "Copiar nome interno");
-    AppendMenuA(menu, MF_STRING, IDM_SVC_COPY_DISPLAY, "Copiar nome do servico");
+    AppendMenuA(menu, MF_STRING, IDM_SVC_COPY_NAME, "Copy service name");
+    AppendMenuA(menu, MF_STRING, IDM_SVC_COPY_DISPLAY, "Copy display name");
     AppendMenuA(menu, MF_STRING | (svc->binaryPath[0] ? MF_ENABLED : MF_GRAYED),
-                IDM_SVC_COPY_PATH, "Copiar caminho do executavel");
+                IDM_SVC_COPY_PATH, "Copy executable path");
     AppendMenuA(menu, MF_STRING | (svc->binaryPath[0] ? MF_ENABLED : MF_GRAYED),
-                IDM_SVC_OPEN_FOLDER, "Abrir localizacao do ficheiro");
+                IDM_SVC_OPEN_FOLDER, "Open file location");
     AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
 
     {
         char killText[64];
 
         snprintf(killText, sizeof(killText),
-                 "Terminar processo (PID %lu)...",
+                 "Terminate process (PID %lu)...",
                  (unsigned long)svc->processId);
 
         AppendMenuA(menu,
@@ -1630,8 +1630,8 @@ static void WM_ServicesShowContextMenu(HWND list, POINT pt)
     }
 
     AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
-    AppendMenuA(menu, MF_STRING, IDM_SVC_OPEN_MSC, "Abrir services.msc");
-    AppendMenuA(menu, MF_STRING, IDM_SVC_REFRESH, "Atualizar lista");
+    AppendMenuA(menu, MF_STRING, IDM_SVC_OPEN_MSC, "Open services.msc");
+    AppendMenuA(menu, MF_STRING, IDM_SVC_REFRESH, "Refresh list");
 
     SetForegroundWindow(owner);
 

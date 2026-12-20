@@ -156,11 +156,11 @@ static const char *nx_if_type(DWORD t)
     case IF_TYPE_IEEE80211:
         return "Wi-Fi";
     case IF_TYPE_TUNNEL:
-        return "Tunel";
+        return "Tunnel";
     case IF_TYPE_PPP:
         return "PPP/VPN";
     default:
-        return "Outro";
+        return "Other";
     }
 }
 
@@ -222,7 +222,7 @@ static void nx_tool_adapters(HWND w)
 
     if (!list)
     {
-        nx_post(w, "Nao foi possivel obter a lista de adaptadores.");
+        nx_post(w, "Could not retrieve network adapters list.");
         return;
     }
     for (a = list; a; a = a->Next)
@@ -245,7 +245,7 @@ static void nx_tool_adapters(HWND w)
         nx_post(w, "[%s] %s", nx_if_type(a->IfType), nome);
         nx_post(w, "  %s", desc);
         if (a->ReceiveLinkSpeed && a->ReceiveLinkSpeed != (ULONG64)-1)
-            nx_post(w, "  Velocidade : %llu Mbps", (unsigned long long)(a->ReceiveLinkSpeed / 1000000ULL));
+            nx_post(w, "  Speed      : %llu Mbps", (unsigned long long)(a->ReceiveLinkSpeed / 1000000ULL));
         if (a->PhysicalAddressLength == 6)
             nx_post(w, "  MAC        : %02X:%02X:%02X:%02X:%02X:%02X",
                     a->PhysicalAddress[0], a->PhysicalAddress[1], a->PhysicalAddress[2],
@@ -261,7 +261,7 @@ static void nx_tool_adapters(HWND w)
                 nx_post(w, "  DNS        : %s", ip);
         nx_post(w, "");
     }
-    nx_post(w, "%d adaptador(es) ativo(s), %d inativo(s) omitido(s).", shown, hidden);
+    nx_post(w, "%d active adapter(s), %d inactive omitted.", shown, hidden);
     free(list);
 }
 
@@ -311,7 +311,7 @@ static void nx_ping_host(HWND w, HANDLE icmp, const char *host)
 
     if (!nx_resolve_v4(host, &ia))
     {
-        nx_post(w, "%-24s nao foi possivel resolver (so IPv4)", host);
+        nx_post(w, "%-24s could not resolve (IPv4 only)", host);
         return;
     }
     inet_ntop(AF_INET, &ia, ip, sizeof ip);
@@ -352,14 +352,14 @@ static void nx_ping_host(HWND w, HANDLE icmp, const char *host)
         return;
     if (recv == 0)
     {
-        nx_post(w, "%-24s %-15s 100%% perda (%d enviados)", host, ip, sent);
+        nx_post(w, "%-24s %-15s 100%% loss (%d sent)", host, ip, sent);
         nx_log_ping(host, ip, sent, recv, -1.0, -1.0, -1.0, -1.0);
     }
     else
     {
         double avg = sum / recv;
         double jitter = jn ? jsum / jn : 0.0;
-        nx_post(w, "%-24s %-15s perda %3.0f%%  min/med/max %.0f/%.1f/%.0f ms  jitter %.1f ms",
+        nx_post(w, "%-24s %-15s loss %3.0f%%  min/avg/max %.0f/%.1f/%.0f ms  jitter %.1f ms",
                 host, ip, 100.0 * (sent - recv) / sent, mn, avg, mx, jitter);
         nx_log_ping(host, ip, sent, recv, mn, avg, mx, jitter);
     }
@@ -401,10 +401,10 @@ static void nx_tool_hosts(HWND w, const char *arg)
     icmp = IcmpCreateFile();
     if (icmp == INVALID_HANDLE_VALUE)
     {
-        nx_post(w, "IcmpCreateFile falhou (erro %lu).", GetLastError());
+        nx_post(w, "IcmpCreateFile failed (error %lu).", GetLastError());
         return;
     }
-    nx_post(w, "A enviar %d pings por host (1 s de timeout)...", NX_PING_COUNT);
+    nx_post(w, "Sending %d pings per host (1 s timeout)...", NX_PING_COUNT);
     nx_post(w, "");
     for (i = 0; i < n && !nxCancel; i++)
         nx_ping_host(w, icmp, hosts[i]);
@@ -509,7 +509,7 @@ static void nx_tool_scan(HWND w, const char *arg)
         hl++;
     if (hl == 0 || hl >= sizeof host)
     {
-        nx_post(w, "Uso: host [portas]   ex.: 192.168.1.1 22,80,443,8000-8010");
+        nx_post(w, "Usage: host [ports]   e.g.: 192.168.1.1 22,80,443,8000-8010");
         return;
     }
     memcpy(host, sp, hl);
@@ -520,14 +520,14 @@ static void nx_tool_scan(HWND w, const char *arg)
 
     if (!nx_resolve_v4(host, &ia))
     {
-        nx_post(w, "Nao foi possivel resolver '%s' (so IPv4).", host);
+        nx_post(w, "Could not resolve '%s' (IPv4 only).", host);
         return;
     }
     inet_ntop(AF_INET, &ia, ip, sizeof ip);
     if (!nx_is_private_v4(ia))
     {
-        nx_post(w, "Recusado: %s nao e um IP privado/localhost.", ip);
-        nx_post(w, "Esta ferramenta so analisa a tua propria rede (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x).");
+        nx_post(w, "Refused: %s is not a private/localhost IP.", ip);
+        nx_post(w, "This tool only scans your own network (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x).");
         return;
     }
     if (ports[0])
@@ -535,12 +535,12 @@ static void nx_tool_scan(HWND w, const char *arg)
         np = nx_parse_ports(ports, list, NX_MAX_PORTS);
         if (np == -1)
         {
-            nx_post(w, "Lista de portas invalida. Exemplo: 22,80,443,8000-8010");
+            nx_post(w, "Invalid port list. Example: 22,80,443,8000-8010");
             return;
         }
         if (np == -2)
         {
-            nx_post(w, "Demasiadas portas (maximo %d por execucao).", NX_MAX_PORTS);
+            nx_post(w, "Too many ports (maximum %d per run).", NX_MAX_PORTS);
             return;
         }
     }
@@ -552,7 +552,7 @@ static void nx_tool_scan(HWND w, const char *arg)
     if (np == 0)
         return;
 
-    nx_post(w, "A analisar %s (%s): %d porta(s)...", host, ip, np);
+    nx_post(w, "Scanning %s (%s): %d port(s)...", host, ip, np);
     nx_post(w, "");
 
     for (base = 0; base < np && !nxCancel; base += NX_BATCH)
@@ -633,12 +633,12 @@ static void nx_tool_scan(HWND w, const char *arg)
             if (state[i] == 1)
             {
                 open++;
-                nx_post(w, "  %5u/tcp  ABERTA   %s", (unsigned)list[base + i], nx_service(list[base + i]));
+                nx_post(w, "  %5u/tcp  OPEN     %s", (unsigned)list[base + i], nx_service(list[base + i]));
             }
         }
     }
     nx_post(w, "");
-    nx_post(w, "%d porta(s) aberta(s) de %d testada(s). As restantes estao fechadas ou filtradas.", open, np);
+    nx_post(w, "%d open port(s) out of %d tested. Remaining ports are closed or filtered.", open, np);
 }
 
 /* ------------------------------------------------------------------ */
@@ -773,19 +773,19 @@ static void nx_tool_usage(HWND w)
 
     NetExtras_Tick();
     nx_usage_save();
-    nx_post(w, "Consumo de dados (placas fisicas, contadores do Windows)");
+    nx_post(w, "Data usage (physical adapters, Windows counters)");
     nx_post(w, "");
     nx_fmt_bytes((double)nxU.hojeIn, a, sizeof a);
     nx_fmt_bytes((double)nxU.hojeOut, b, sizeof b);
     nx_fmt_bytes((double)(nxU.hojeIn + nxU.hojeOut), c, sizeof c);
-    nx_post(w, "Hoje : recebido %-10s enviado %-10s total %s", a, b, c);
+    nx_post(w, "Today : received %-10s sent %-10s total %s", a, b, c);
     nx_fmt_bytes((double)nxU.mesIn, a, sizeof a);
     nx_fmt_bytes((double)nxU.mesOut, b, sizeof b);
     nx_fmt_bytes((double)(nxU.mesIn + nxU.mesOut), c, sizeof c);
-    nx_post(w, "Mes   : recebido %-10s enviado %-10s total %s", a, b, c);
+    nx_post(w, "Month : received %-10s sent %-10s total %s", a, b, c);
     nx_post(w, "");
-    nx_post(w, "Os totais contam desde a primeira execucao desta ferramenta; o trafego");
-    nx_post(w, "com o WinMon fechado e somado na abertura seguinte (exceto se houver reboot).");
+    nx_post(w, "Totals count since the first run of this tool; traffic while");
+    nx_post(w, "WinMon is closed is added on next launch (unless the system rebooted).");
 }
 
 /* ------------------------------------------------------------------ */
@@ -798,7 +798,7 @@ static void nx_tool_protostats(HWND w)
     static const char *nome[2] = {"IPv4", "IPv6"};
     int i;
 
-    nx_post(w, "Contadores acumulados desde o arranque do Windows");
+    nx_post(w, "Cumulative counters since Windows boot");
     for (i = 0; i < 2; i++)
     {
         MIB_TCPSTATS ts;
@@ -812,25 +812,25 @@ static void nx_tool_protostats(HWND w)
         {
             if (ts.dwOutSegs)
                 ret = 100.0 * (double)ts.dwRetransSegs / (double)ts.dwOutSegs;
-            nx_post(w, "TCP  ligacoes ativas: %lu   abertas (ativas/passivas): %lu / %lu",
+            nx_post(w, "TCP  active connections: %lu   opens (active/passive): %lu / %lu",
                     (unsigned long)ts.dwCurrEstab, (unsigned long)ts.dwActiveOpens, (unsigned long)ts.dwPassiveOpens);
-            nx_post(w, "TCP  segmentos recebidos/enviados: %lu / %lu   retransmitidos: %lu (%.2f%%)",
+            nx_post(w, "TCP  segments recv/sent: %lu / %lu   retransmitted: %lu (%.2f%%)",
                     (unsigned long)ts.dwInSegs, (unsigned long)ts.dwOutSegs, (unsigned long)ts.dwRetransSegs, ret);
-            nx_post(w, "TCP  falhas de ligacao: %lu   resets: %lu   erros de entrada: %lu",
+            nx_post(w, "TCP  connection failures: %lu   resets: %lu   input errors: %lu",
                     (unsigned long)ts.dwAttemptFails, (unsigned long)ts.dwEstabResets, (unsigned long)ts.dwInErrs);
         }
         if (GetUdpStatisticsEx(&us, fam[i]) == NO_ERROR)
-            nx_post(w, "UDP  datagramas recebidos/enviados: %lu / %lu   sem porta: %lu   erros: %lu",
+            nx_post(w, "UDP  datagrams recv/sent: %lu / %lu   no port: %lu   errors: %lu",
                     (unsigned long)us.dwInDatagrams, (unsigned long)us.dwOutDatagrams,
                     (unsigned long)us.dwNoPorts, (unsigned long)us.dwInErrors);
         if (GetIpStatisticsEx(&ips, fam[i]) == NO_ERROR)
-            nx_post(w, "IP   pacotes recebidos/pedidos: %lu / %lu   descartados (in/out): %lu / %lu   erros de cabecalho: %lu",
+            nx_post(w, "IP   packets recv/req: %lu / %lu   discards (in/out): %lu / %lu   header errors: %lu",
                     (unsigned long)ips.dwInReceives, (unsigned long)ips.dwOutRequests,
                     (unsigned long)ips.dwInDiscards, (unsigned long)ips.dwOutDiscards,
                     (unsigned long)ips.dwInHdrErrors);
     }
     nx_post(w, "");
-    nx_post(w, "Dica: retransmissao acima de ~2%% ou descartes a subir indicam rede/Wi-Fi com problemas.");
+    nx_post(w, "Tip: retransmissions above ~2%% or rising discards indicate network/Wi-Fi issues.");
 }
 
 /* ------------------------------------------------------------------ */
@@ -881,8 +881,8 @@ static void nx_tool_wol(HWND w, const char *arg)
         p++;
     if (!nx_parse_mac(p, mac))
     {
-        nx_post(w, "MAC invalido. Use o formato AA:BB:CC:DD:EE:FF (ou com '-').");
-        nx_post(w, "Opcional: segundo valor com o broadcast da sub-rede, ex.: AA:BB:CC:DD:EE:FF 192.168.1.255");
+        nx_post(w, "Invalid MAC. Use format AA:BB:CC:DD:EE:FF (or with '-').");
+        nx_post(w, "Optional: second value for subnet broadcast, e.g.: AA:BB:CC:DD:EE:FF 192.168.1.255");
         return;
     }
     while (*p && *p != ' ' && *p != '\t')
@@ -897,7 +897,7 @@ static void nx_tool_wol(HWND w, const char *arg)
     to.sin_addr.s_addr = inet_addr(bc);
     if (to.sin_addr.s_addr == INADDR_NONE && strcmp(bc, "255.255.255.255") != 0)
     {
-        nx_post(w, "Endereco de broadcast invalido: %s", bc);
+        nx_post(w, "Invalid broadcast address: %s", bc);
         return;
     }
     memset(pkt, 0xFF, 6);
@@ -906,18 +906,18 @@ static void nx_tool_wol(HWND w, const char *arg)
     s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (s == INVALID_SOCKET)
     {
-        nx_post(w, "Falha ao criar o socket (erro %d).", WSAGetLastError());
+        nx_post(w, "Failed to create socket (error %d).", WSAGetLastError());
         return;
     }
     setsockopt(s, SOL_SOCKET, SO_BROADCAST, (const char *)&on, sizeof on);
     r = sendto(s, (const char *)pkt, (int)sizeof pkt, 0, (struct sockaddr *)&to, (int)sizeof to);
     closesocket(s);
     if (r == (int)sizeof pkt)
-        nx_post(w, "Pacote magic enviado para %02X:%02X:%02X:%02X:%02X:%02X via %s:9",
+        nx_post(w, "Magic packet sent to %02X:%02X:%02X:%02X:%02X:%02X via %s:9",
                 mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], bc);
     else
-        nx_post(w, "Falha ao enviar (erro %d).", WSAGetLastError());
-    nx_post(w, "O PC de destino tem de ter Wake-on-LAN ativo na BIOS e na placa de rede.");
+        nx_post(w, "Failed to send (error %d).", WSAGetLastError());
+    nx_post(w, "Target PC must have Wake-on-LAN enabled in BIOS and network adapter settings.");
 }
 
 /* ------------------------------------------------------------------ */
@@ -956,14 +956,14 @@ static void nx_tool_mtu(HWND w, const char *arg)
         sscanf(arg, "%63s", host); /* vazio: mantem 1.1.1.1 */
     if (!nx_resolve_v4(host, &ia))
     {
-        nx_post(w, "Nao foi possivel resolver '%s' (so IPv4).", host);
+        nx_post(w, "Could not resolve '%s' (IPv4 only).", host);
         return;
     }
     inet_ntop(AF_INET, &ia, ip, sizeof ip);
     icmp = IcmpCreateFile();
     if (icmp == INVALID_HANDLE_VALUE)
     {
-        nx_post(w, "Falha ao abrir o canal ICMP.");
+        nx_post(w, "Failed to open ICMP channel.");
         return;
     }
     reply = (unsigned char *)malloc(rsz);
@@ -974,9 +974,9 @@ static void nx_tool_mtu(HWND w, const char *arg)
     }
     memset(data, 'a', sizeof data);
 
-    nx_post(w, "MTU do caminho para %s (%s)...", host, ip);
+    nx_post(w, "Path MTU to %s (%s)...", host, ip);
     if (!nx_mtu_probe(icmp, ia.s_addr, data, 32, reply, rsz))
-        nx_post(w, "O destino nao responde a ICMP (ou bloqueia-o): impossivel medir.");
+        nx_post(w, "Target does not reply to ICMP (or blocks it): unable to measure.");
     else
     {
         if (nx_mtu_probe(icmp, ia.s_addr, data, NX_MTU_MAX_PAYLOAD, reply, rsz))
@@ -1000,20 +1000,20 @@ static void nx_tool_mtu(HWND w, const char *arg)
             char nome[64];
 
             nx_post(w, "");
-            nx_post(w, "MTU do caminho: %d bytes  (payload maximo %d + 28 de cabecalhos, %d sondas)", mtu, lo, probes);
+            nx_post(w, "Path MTU: %d bytes  (max payload %d + 28 header bytes, %d probes)", mtu, lo, probes);
             if (mtu >= 1500)
-                nx_post(w, "Normal para Ethernet: nada a corrigir.");
+                nx_post(w, "Normal for Ethernet: nothing to fix.");
             else if (mtu >= 1480)
-                nx_post(w, "Ligeiramente abaixo de 1500 (ex.: PPPoE = 1492): normal em muitas ligacoes.");
+                nx_post(w, "Slightly below 1500 (e.g., PPPoE = 1492): normal on many links.");
             else
-                nx_post(w, "Bem abaixo do normal (VPN/tunel?): pode causar paginas que bloqueiam ou ficam lentas.");
+                nx_post(w, "Well below normal (VPN/tunnel?): may cause pages to stall or load slowly.");
             for (a = ads; a; a = a->Next)
             {
                 if (a->OperStatus != IfOperStatusUp || a->IfType == IF_TYPE_SOFTWARE_LOOPBACK ||
                     !a->FirstGatewayAddress)
                     continue;
                 nx_w2a(a->FriendlyName, nome, sizeof nome);
-                nx_post(w, "Interface local %-24s MTU %lu", nome, (unsigned long)a->Mtu);
+                nx_post(w, "Local interface %-24s MTU %lu", nome, (unsigned long)a->Mtu);
             }
             free(ads);
         }
@@ -1068,10 +1068,10 @@ static void nx_routes_family(HWND w, ADDRESS_FAMILY fam, IP_ADAPTER_ADDRESSES *a
 
     if (GetIpForwardTable2(fam, &t) != NO_ERROR || !t)
     {
-        nx_post(w, "Nao foi possivel ler a tabela de rotas.");
+        nx_post(w, "Could not read the routing table.");
         return;
     }
-    nx_post(w, "%-44s %-30s %-8s %s", "Destino", "Proximo salto", "Metrica", "Interface");
+    nx_post(w, "%-44s %-30s %-8s %s", "Destination", "Next hop", "Metric", "Interface");
     for (i = 0; i < t->NumEntries; i++)
     {
         const MIB_IPFORWARD_ROW2 *r = &t->Table[i];
@@ -1094,7 +1094,7 @@ static void nx_routes_family(HWND w, ADDRESS_FAMILY fam, IP_ADAPTER_ADDRESSES *a
         nx_inet_text(&r->DestinationPrefix.Prefix, dst, sizeof dst);
         snprintf(pfx, sizeof pfx, "%s/%u", dst, (unsigned)r->DestinationPrefix.PrefixLength);
         if (nx_inet_is_zero(&r->NextHop))
-            snprintf(via, sizeof via, "(diretamente ligado)");
+            snprintf(via, sizeof via, "(on-link)");
         else
             nx_inet_text(&r->NextHop, via, sizeof via);
         if (a)
@@ -1104,11 +1104,11 @@ static void nx_routes_family(HWND w, ADDRESS_FAMILY fam, IP_ADAPTER_ADDRESSES *a
         if (isdef)
             defaults++;
         nx_post(w, "%-44s %-30s %-8lu %s%s", pfx, via, (unsigned long)r->Metric, nome,
-                isdef ? "   <- predefinida" : "");
+                isdef ? "   <- default" : "");
     }
     FreeMibTable(t);
     if (defaults > 1)
-        nx_post(w, "Aviso: %d rotas predefinidas; ganha a de menor metrica total (rota + interface).", defaults);
+        nx_post(w, "Warning: %d default routes; lowest total metric (route + interface) wins.", defaults);
 }
 
 static void nx_tool_routes(HWND w)
@@ -1121,7 +1121,7 @@ static void nx_tool_routes(HWND w)
     nx_post(w, "=== IPv6 ===");
     nx_routes_family(w, AF_INET6, ads);
     nx_post(w, "");
-    nx_post(w, "Notas: rotas de loopback, multicast e broadcast omitidas; a metrica mostrada e so a da rota (a total soma a da interface).");
+    nx_post(w, "Notes: loopback, multicast and broadcast routes omitted; metric shown is route-only (total adds interface metric).");
 }
 
 /* ------------------------------------------------------------------ */
@@ -1139,13 +1139,13 @@ static void nx_tool_http(HWND w, const char *arg)
 
     if (!arg || !*arg)
     {
-        nx_post(w, "Indica um URL, por exemplo: https://example.com/ ou http://192.168.1.1/health");
+        nx_post(w, "Enter a URL, e.g.: https://example.com/ or http://192.168.1.1/health");
         return;
     }
     n = MultiByteToWideChar(CP_ACP, 0, arg, -1, url, (int)(sizeof url / sizeof url[0]));
     if (!n)
     {
-        nx_post(w, "URL demasiado longo ou com codificacao invalida.");
+        nx_post(w, "URL too long or invalid encoding.");
         return;
     }
     ZeroMemory(&uc, sizeof uc);
@@ -1162,14 +1162,14 @@ static void nx_tool_http(HWND w, const char *arg)
         uc.dwUrlPathLength >= sizeof path / sizeof path[0] ||
         uc.dwExtraInfoLength >= sizeof extra / sizeof extra[0])
     {
-        nx_post(w, "URL invalido: usa http:// ou https://.");
+        nx_post(w, "Invalid URL: use http:// or https://.");
         return;
     }
     if (uc.dwUrlPathLength == 0)
         wcscpy_s(path, sizeof path / sizeof path[0], L"/");
     else if (uc.dwUrlPathLength >= sizeof path / sizeof path[0])
     {
-        nx_post(w, "Caminho do URL demasiado longo.");
+        nx_post(w, "URL path too long.");
         return;
     }
     if (uc.dwUrlPathLength) path[uc.dwUrlPathLength] = 0;
@@ -1179,7 +1179,7 @@ static void nx_tool_http(HWND w, const char *arg)
         wcscat_s(path, sizeof path / sizeof path[0], extra);
     }
 
-    nx_post(w, "A testar %s ...", arg);
+    nx_post(w, "Testing %s ...", arg);
     t0 = GetTickCount64();
     ses = WinHttpOpen(L"WinMon/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                       WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
@@ -1198,13 +1198,13 @@ static void nx_tool_http(HWND w, const char *arg)
                              WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSz, WINHTTP_NO_HEADER_INDEX))
         goto failed;
     elapsed = GetTickCount64() - t0;
-    nx_post(w, "Resultado: HTTP %lu %s", (unsigned long)status,
-            status >= 200 && status < 400 ? "(sucesso/redirecionamento)" : "(resposta HTTP nao-2xx/3xx)");
-    nx_post(w, "Tempo ate resposta: %llu ms | protocolo: %s | porta: %u",
+    nx_post(w, "Result: HTTP %lu %s", (unsigned long)status,
+            status >= 200 && status < 400 ? "(success/redirect)" : "(non-2xx/3xx HTTP response)");
+    nx_post(w, "Response time: %llu ms | protocol: %s | port: %u",
             (unsigned long long)elapsed, flags ? "HTTPS" : "HTTP", (unsigned)uc.nPort);
     goto cleanup;
 failed:
-    nx_post(w, "Falha na ligacao/pedido (erro WinHTTP %lu). Verifica DNS, proxy, firewall, TLS e URL.",
+    nx_post(w, "Connection/request failed (WinHTTP error %lu). Check DNS, proxy, firewall, TLS and URL.",
             (unsigned long)GetLastError());
 cleanup:
     if (req) WinHttpCloseHandle(req);
@@ -1222,7 +1222,7 @@ static void nx_tool_dns(HWND w, const char *arg)
     int rc, count = 0;
     if (!arg || sscanf(arg, "%255s", host) != 1)
     {
-        nx_post(w, "Indica um nome ou endereco IP, por exemplo: openai.com ou 1.1.1.1");
+        nx_post(w, "Enter a hostname or IP address, e.g.: openai.com or 1.1.1.1");
         return;
     }
     memset(&hints, 0, sizeof hints);
@@ -1232,10 +1232,10 @@ static void nx_tool_dns(HWND w, const char *arg)
     rc = getaddrinfo(host, NULL, &hints, &res);
     if (rc != 0)
     {
-        nx_post(w, "Resolucao de '%s' falhou (codigo Winsock %d).", host, rc);
+        nx_post(w, "Resolution of '%s' failed (Winsock code %d).", host, rc);
         return;
     }
-    nx_post(w, "Registos de endereco para %s:", host);
+    nx_post(w, "Address records for %s:", host);
     for (it = res; it; it = it->ai_next)
     {
         char ip[INET6_ADDRSTRLEN], reverse[NI_MAXHOST];
@@ -1243,11 +1243,11 @@ static void nx_tool_dns(HWND w, const char *arg)
         if (!nx_addr_text(it->ai_addr, (int)it->ai_addrlen, ip, sizeof ip)) continue;
         if (getnameinfo(it->ai_addr, (socklen_t)it->ai_addrlen, reverse, sizeof reverse,
                         NULL, 0, NI_NAMEREQD) != 0)
-            strcpy_s(reverse, sizeof reverse, "(sem PTR)");
+            strcpy_s(reverse, sizeof reverse, "(no PTR)");
         nx_post(w, "  %-4s %s  PTR: %s", it->ai_family == AF_INET ? "A" : "AAAA", ip, reverse);
         count++;
     }
-    nx_post(w, "Total: %d endereco(s). A resposta depende do DNS configurado no Windows.", count);
+    nx_post(w, "Total: %d address(es). Results depend on the DNS configured in Windows.", count);
     freeaddrinfo(res);
 }
 
@@ -1258,7 +1258,7 @@ static const char *nx_auth_name(DOT11_AUTH_ALGORITHM a)
 {
     switch (a)
     {
-    case DOT11_AUTH_ALGO_80211_OPEN: return "Aberta";
+    case DOT11_AUTH_ALGO_80211_OPEN: return "Open";
     case DOT11_AUTH_ALGO_80211_SHARED_KEY: return "WEP/Shared";
     case DOT11_AUTH_ALGO_WPA: return "WPA";
     case DOT11_AUTH_ALGO_WPA_PSK: return "WPA-PSK";
@@ -1268,7 +1268,7 @@ static const char *nx_auth_name(DOT11_AUTH_ALGORITHM a)
     case DOT11_AUTH_ALGO_WPA3: return "WPA3";
     case DOT11_AUTH_ALGO_WPA3_SAE: return "WPA3-SAE";
 #endif
-    default: return "Outro/nao identificado";
+    default: return "Other/unknown";
     }
 }
 
@@ -1291,7 +1291,7 @@ static const char *nx_phy_name(DOT11_PHY_TYPE p)
     case 8:  return "802.11ac";
     case 10: return "802.11ax";
     case 11: return "802.11be";
-    default: return "Outro/nao identificado";
+    default: return "Other/unknown";
     }
 }
 
@@ -1304,17 +1304,17 @@ static void nx_tool_wifi(HWND w)
     rc = WlanOpenHandle(2, NULL, &version, &client);
     if (rc != ERROR_SUCCESS)
     {
-        nx_post(w, "Nao foi possivel abrir WLAN API (erro %lu).", (unsigned long)rc);
+        nx_post(w, "Could not open WLAN API (error %lu).", (unsigned long)rc);
         return;
     }
     rc = WlanEnumInterfaces(client, NULL, &list);
     if (rc != ERROR_SUCCESS || !list)
     {
-        nx_post(w, "Nao foi possivel enumerar interfaces Wi-Fi (erro %lu).", (unsigned long)rc);
+        nx_post(w, "Could not enumerate Wi-Fi interfaces (error %lu).", (unsigned long)rc);
         WlanCloseHandle(client, NULL);
         return;
     }
-    if (!list->dwNumberOfItems) nx_post(w, "Nao foram encontradas interfaces Wi-Fi.");
+    if (!list->dwNumberOfItems) nx_post(w, "No Wi-Fi interfaces found.");
     for (i = 0; i < list->dwNumberOfItems; i++)
     {
         WLAN_INTERFACE_INFO *inf = &list->InterfaceInfo[i];
@@ -1323,8 +1323,8 @@ static void nx_tool_wifi(HWND w)
         WLAN_OPCODE_VALUE_TYPE type;
         char name[256];
         nx_w2a(inf->strInterfaceDescription, name, sizeof name);
-        nx_post(w, "Interface: %s | estado: %s", name,
-                inf->isState == wlan_interface_state_connected ? "ligada" : "desligada");
+        nx_post(w, "Interface: %s | status: %s", name,
+                inf->isState == wlan_interface_state_connected ? "connected" : "disconnected");
         if (inf->isState != wlan_interface_state_connected) continue;
         rc = WlanQueryInterface(client, &inf->InterfaceGuid, wlan_intf_opcode_current_connection,
                                 NULL, &size, (PVOID *)&attr, &type);
@@ -1336,20 +1336,20 @@ static void nx_tool_wifi(HWND w)
             if (len > DOT11_SSID_MAX_LENGTH) len = DOT11_SSID_MAX_LENGTH;
             memcpy(ssid, attr->wlanAssociationAttributes.dot11Ssid.ucSSID, len);
             ssid[len] = 0;
-            nx_post(w, "  SSID: %s | sinal: %lu%% | PHY: %s",
+            nx_post(w, "  SSID: %s | signal: %lu%% | PHY: %s",
                     ssid, (unsigned long)q,
                     nx_phy_name(attr->wlanAssociationAttributes.dot11PhyType));
-            nx_post(w, "  Velocidade PHY: rececao %lu Kbps / emissao %lu Kbps",
+            nx_post(w, "  PHY Speed: RX %lu Kbps / TX %lu Kbps",
                     (unsigned long)attr->wlanAssociationAttributes.ulRxRate,
                     (unsigned long)attr->wlanAssociationAttributes.ulTxRate);
-            nx_post(w, "  Seguranca: %s | BSSID: %02X:%02X:%02X:%02X:%02X:%02X",
+            nx_post(w, "  Security: %s | BSSID: %02X:%02X:%02X:%02X:%02X:%02X",
                     nx_auth_name(attr->wlanSecurityAttributes.dot11AuthAlgorithm),
                     attr->wlanAssociationAttributes.dot11Bssid[0], attr->wlanAssociationAttributes.dot11Bssid[1],
                     attr->wlanAssociationAttributes.dot11Bssid[2], attr->wlanAssociationAttributes.dot11Bssid[3],
                     attr->wlanAssociationAttributes.dot11Bssid[4], attr->wlanAssociationAttributes.dot11Bssid[5]);
             WlanFreeMemory(attr);
         }
-        else nx_post(w, "  Nao foi possivel consultar a ligacao (erro %lu).", (unsigned long)rc);
+        else nx_post(w, "  Could not query connection (error %lu).", (unsigned long)rc);
     }
     WlanFreeMemory(list);
     WlanCloseHandle(client, NULL);
@@ -1437,7 +1437,7 @@ static void nx_tool_cert(HWND w, const char *arg)
         arg++;
     if (!arg || !*arg)
     {
-        nx_post(w, "Indica um host ou URL, por exemplo: example.com  ou  example.com:8443  ou  https://example.com/");
+        nx_post(w, "Enter a host or URL, e.g.: example.com  or  example.com:8443  or  https://example.com/");
         return;
     }
     /* Sem esquema => assume HTTPS. */
@@ -1447,7 +1447,7 @@ static void nx_tool_cert(HWND w, const char *arg)
         snprintf(buf, sizeof buf, "https://%s", arg);
     if (!MultiByteToWideChar(CP_ACP, 0, buf, -1, url, (int)(sizeof url / sizeof url[0])))
     {
-        nx_post(w, "Host demasiado longo ou com codificacao invalida.");
+        nx_post(w, "Host too long or invalid encoding.");
         return;
     }
     ZeroMemory(&uc, sizeof uc);
@@ -1457,12 +1457,12 @@ static void nx_tool_cert(HWND w, const char *arg)
     if (!WinHttpCrackUrl(url, 0, 0, &uc) || uc.nScheme != INTERNET_SCHEME_HTTPS ||
         uc.dwHostNameLength == 0 || uc.dwHostNameLength >= sizeof host / sizeof host[0])
     {
-        nx_post(w, "Destino invalido: so HTTPS (ex.: example.com ou example.com:8443).");
+        nx_post(w, "Invalid target: HTTPS only (e.g., example.com or example.com:8443).");
         return;
     }
     host[uc.dwHostNameLength] = 0;
 
-    nx_post(w, "A obter o certificado de %s:%u ...", buf + (strstr(buf, "://") ? strstr(buf, "://") - buf + 3 : 0), (unsigned)uc.nPort);
+    nx_post(w, "Fetching certificate from %s:%u ...", buf + (strstr(buf, "://") ? strstr(buf, "://") - buf + 3 : 0), (unsigned)uc.nPort);
     if (!nx_cert_query(host, uc.nPort, 0, &ci, &err))
     {
         DWORD e1 = err;
@@ -1470,7 +1470,7 @@ static void nx_tool_cert(HWND w, const char *arg)
         trusted = 0;
         if (e1 != ERROR_WINHTTP_SECURE_FAILURE || !nx_cert_query(host, uc.nPort, 1, &ci, &err))
         {
-            nx_post(w, "Falha ao obter o certificado (erro WinHTTP %lu). Verifica o host, a porta, DNS, proxy e firewall.",
+            nx_post(w, "Failed to fetch certificate (WinHTTP error %lu). Check host, port, DNS, proxy and firewall.",
                     (unsigned long)(e1 == ERROR_WINHTTP_SECURE_FAILURE ? err : e1));
             return;
         }
@@ -1478,15 +1478,15 @@ static void nx_tool_cert(HWND w, const char *arg)
 
     nx_w2a(ci.lpszSubjectInfo, tmp, sizeof tmp);
     nx_oneline(tmp);
-    nx_post(w, "Sujeito  : %s", tmp);
+    nx_post(w, "Subject   : %s", tmp);
     nx_w2a(ci.lpszIssuerInfo, tmp, sizeof tmp);
     nx_oneline(tmp);
-    nx_post(w, "Emissor  : %s", tmp);
+    nx_post(w, "Issuer    : %s", tmp);
 
     FileTimeToSystemTime(&ci.ftStart, &st);
-    nx_post(w, "Valido de: %04u-%02u-%02u", st.wYear, st.wMonth, st.wDay);
+    nx_post(w, "Valid from: %04u-%02u-%02u", st.wYear, st.wMonth, st.wDay);
     FileTimeToSystemTime(&ci.ftExpiry, &st);
-    nx_post(w, "Expira em: %04u-%02u-%02u", st.wYear, st.wMonth, st.wDay);
+    nx_post(w, "Expires on: %04u-%02u-%02u", st.wYear, st.wMonth, st.wDay);
 
     GetSystemTimeAsFileTime(&ftNow);
     now.LowPart = ftNow.dwLowDateTime;
@@ -1495,22 +1495,22 @@ static void nx_tool_cert(HWND w, const char *arg)
     ex.HighPart = ci.ftExpiry.dwHighDateTime;
     dias = ((LONGLONG)ex.QuadPart - (LONGLONG)now.QuadPart) / (10000000LL * 86400LL);
     if ((LONGLONG)ex.QuadPart < (LONGLONG)now.QuadPart)
-        nx_post(w, "Estado   : EXPIRADO ha %lld dia(s)", -dias);
+        nx_post(w, "Status    : EXPIRED %lld day(s) ago", -dias);
     else if (dias <= 14)
-        nx_post(w, "Estado   : atencao - expira em %lld dia(s)", dias);
+        nx_post(w, "Status    : warning - expires in %lld day(s)", dias);
     else
-        nx_post(w, "Estado   : %lld dia(s) restantes", dias);
+        nx_post(w, "Status    : %lld day(s) remaining", dias);
 
     nx_w2a(ci.lpszProtocolName, tmp, sizeof tmp);
     {
         char sig[128], enc[128];
         nx_w2a(ci.lpszSignatureAlgName, sig, sizeof sig);
         nx_w2a(ci.lpszEncryptionAlgName, enc, sizeof enc);
-        nx_post(w, "Protocolo: %s | assinatura: %s | cifra: %s | chave: %lu bits", tmp[0] ? tmp : "?",
+        nx_post(w, "Protocol  : %s | signature: %s | cipher: %s | key: %lu bits", tmp[0] ? tmp : "?",
                 sig[0] ? sig : "?", enc[0] ? enc : "?", (unsigned long)ci.dwKeySize);
     }
-    nx_post(w, "Confianca: %s", trusted ? "o Windows validou a cadeia, o nome e as datas"
-                                         : "NAO validada (data, CA desconhecida ou nome nao corresponde)");
+    nx_post(w, "Trust     : %s", trusted ? "Windows validated chain, hostname and dates"
+                                          : "NOT validated (date, unknown CA, or hostname mismatch)");
 
     if (ci.lpszSubjectInfo)
         LocalFree(ci.lpszSubjectInfo);
@@ -1532,15 +1532,15 @@ static const char *nx_oper_name(IF_OPER_STATUS s)
     switch (s)
     {
     case IfOperStatusUp:
-        return "ligada";
+        return "up";
     case IfOperStatusDown:
-        return "desligada";
+        return "down";
     case IfOperStatusDormant:
-        return "em espera";
+        return "dormant";
     case IfOperStatusNotPresent:
-        return "ausente";
+        return "not present";
     default:
-        return "desconhecido";
+        return "unknown";
     }
 }
 
@@ -1552,10 +1552,10 @@ static void nx_tool_ifhealth(HWND w)
 
     if (GetIfTable2(&a) != NO_ERROR || !a)
     {
-        nx_post(w, "Nao foi possivel ler a tabela de interfaces.");
+        nx_post(w, "Could not read interface table.");
         return;
     }
-    nx_post(w, "A medir durante 2 s ...");
+    nx_post(w, "Measuring for 2 s ...");
     for (k = 0; k < 20 && !nxCancel; k++)
         Sleep(100);
     if (nxCancel || GetIfTable2(&b) != NO_ERROR || !b)
@@ -1591,23 +1591,23 @@ static void nx_tool_ifhealth(HWND w)
         nx_fmt_bytes((double)(r1->InOctets - r0->InOctets) / secs, rx, sizeof rx);
         nx_fmt_bytes((double)(r1->OutOctets - r0->OutOctets) / secs, tx, sizeof tx);
         nx_post(w, "%s (%s, %s)", nome, nx_if_type(r1->Type), nx_oper_name(r1->OperStatus));
-        nx_post(w, "  Velocidade : %llu / %llu Mbps (rx/tx)",
+        nx_post(w, "  Link speed : %llu / %llu Mbps (rx/tx)",
                 (unsigned long long)(r1->ReceiveLinkSpeed / 1000000ULL),
                 (unsigned long long)(r1->TransmitLinkSpeed / 1000000ULL));
-        nx_post(w, "  Debito agora: %s/s receb. | %s/s env. | %llu pacotes/s", rx, tx,
+        nx_post(w, "  Throughput : %s/s recv | %s/s sent | %llu pkt/s", rx, tx,
                 (unsigned long long)(dpk / 2));
-        nx_post(w, "  Acumulado  : %llu pacotes | erros %llu | descartes %llu | protocolo desconhecido %llu",
+        nx_post(w, "  Cumulative : %llu packets | errors %llu | discards %llu | unknown proto %llu",
                 (unsigned long long)pk, (unsigned long long)er, (unsigned long long)ds,
                 (unsigned long long)r1->InUnknownProtos);
         if (pk > 1000 && (er + ds) * 1000ULL > pk)
-            nx_post(w, "  >> Mais de 0,1%% de erros/descartes: verifica cabo, sinal Wi-Fi, driver ou congestionamento.");
+            nx_post(w, "  >> Over 0.1%% errors/discards: check cable, Wi-Fi signal, driver, or congestion.");
         if (er > r0->InErrors + r0->OutErrors)
-            nx_post(w, "  >> Surgiram novos erros durante a medicao.");
+            nx_post(w, "  >> New errors occurred during measurement.");
         nx_post(w, "");
         shown++;
     }
     if (!shown)
-        nx_post(w, "Nenhuma interface fisica encontrada.");
+        nx_post(w, "No physical interfaces found.");
     FreeMibTable(a);
     FreeMibTable(b);
 }
@@ -1626,7 +1626,7 @@ static void nx_tool_subnet(HWND w, const char *arg)
     char b[INET_ADDRSTRLEN], f[INET_ADDRSTRLEN], l[INET_ADDRSTRLEN];
 
     if (!arg || !*arg) {
-        nx_post(w, "Formato: IPv4/CIDR  (ex.: 192.168.1.25/24)");
+        nx_post(w, "Format: IPv4/CIDR  (e.g.: 192.168.1.25/24)");
         return;
     }
     strncpy(input, arg, sizeof(input)-1); input[sizeof(input)-1] = 0;
@@ -1635,12 +1635,12 @@ static void nx_tool_subnet(HWND w, const char *arg)
         char *end; unsigned long v;
         *slash++ = 0; v = strtoul(slash, &end, 10);
         if (*slash == 0 || *end || v > 32) {
-            nx_post(w, "Prefixo CIDR invalido. Usa um valor entre 0 e 32."); return;
+            nx_post(w, "Invalid CIDR prefix. Use a value between 0 and 32."); return;
         }
         prefix = (unsigned)v;
     }
     if (inet_pton(AF_INET, input, &addr) != 1) {
-        nx_post(w, "Endereco IPv4 invalido. Exemplo: 192.168.1.25/24"); return;
+        nx_post(w, "Invalid IPv4 address. Example: 192.168.1.25/24"); return;
     }
     ip = ntohl(addr.s_addr);
     mask = prefix == 0 ? 0U : (uint32_t)(0xFFFFFFFFU << (32-prefix));
@@ -1651,13 +1651,13 @@ static void nx_tool_subnet(HWND w, const char *arg)
 #define NX_IPSTR(v,out) do { struct in_addr _x; _x.s_addr=htonl((v)); inet_ntop(AF_INET,&_x,(out),INET_ADDRSTRLEN); } while(0)
     NX_IPSTR(ip,a); NX_IPSTR(mask,m); NX_IPSTR(network,n); NX_IPSTR(broadcast,b);
     NX_IPSTR(first,f); NX_IPSTR(last,l);
-    nx_post(w, "Calculadora IPv4 — %s/%u", a, prefix);
-    nx_post(w, "Mascara             : %s", m);
-    nx_post(w, "Endereco de rede    : %s", n);
-    nx_post(w, "Broadcast           : %s", b);
-    nx_post(w, "Primeiro endereco  : %s", f);
-    nx_post(w, "Ultimo endereco    : %s", l);
-    nx_post(w, "Enderecos utilizaveis: %llu", hosts);
+    nx_post(w, "IPv4 Subnet Calculator — %s/%u", a, prefix);
+    nx_post(w, "Subnet mask     : %s", m);
+    nx_post(w, "Network address : %s", n);
+    nx_post(w, "Broadcast       : %s", b);
+    nx_post(w, "First host      : %s", f);
+    nx_post(w, "Last host       : %s", l);
+    nx_post(w, "Usable hosts    : %llu", hosts);
 #undef NX_IPSTR
 }
 
@@ -1670,10 +1670,10 @@ static void nx_tool_arp(HWND w)
     ULONG i; int shown = 0;
     DWORD rc = GetIpNetTable2(AF_UNSPEC, &t);
     if (rc != NO_ERROR || !t) {
-        nx_post(w, "Nao foi possivel consultar a tabela ARP/Neighbor (erro %lu).", rc);
+        nx_post(w, "Could not query ARP/Neighbor table (error %lu).", rc);
         return;
     }
-    nx_post(w, "Tabela de vizinhos IPv4/IPv6 (cache local do Windows):");
+    nx_post(w, "IPv4/IPv6 Neighbor table (Windows local cache):");
     for (i=0; i<t->NumEntries; ++i) {
         MIB_IPNET_ROW2 *r = &t->Table[i];
         char ip[INET6_ADDRSTRLEN], mac[64] = "-";
@@ -1683,11 +1683,11 @@ static void nx_tool_arp(HWND w)
             for (j=0; j<r->PhysicalAddressLength && off+4<sizeof(mac); ++j)
                 off += (size_t)snprintf(mac+off, sizeof(mac)-off, j ? ":%02X" : "%02X", r->PhysicalAddress[j]);
         }
-        nx_post(w, "%-40s  MAC %-24s  interface %lu  estado %d", ip, mac, r->InterfaceIndex, (int)r->State);
+        nx_post(w, "%-40s  MAC %-24s  interface %lu  state %d", ip, mac, r->InterfaceIndex, (int)r->State);
         shown++;
     }
-    if (!shown) nx_post(w, "A tabela nao contem entradas neste momento.");
-    nx_post(w, "Nota: a tabela apresenta vizinhos ja conhecidos pelo sistema; nao faz um scan da rede.");
+    if (!shown) nx_post(w, "The table currently has no entries.");
+    nx_post(w, "Note: shows neighbors already known by the OS; does not scan the network.");
     FreeMibTable(t);
 }
 
@@ -1703,15 +1703,15 @@ static void nx_tool_watch(HWND w, const char *arg)
     char host[64];
     if (arg && *arg) { strncpy(host,arg,sizeof(host)-1); host[sizeof(host)-1]=0; }
     else if (!nx_default_gateway(host,sizeof(host))) strcpy(host,"1.1.1.1");
-    if (!nx_resolve_v4(host,&ia)) { nx_post(w,"Nao foi possivel resolver o destino IPv4: %s",host); return; }
+    if (!nx_resolve_v4(host,&ia)) { nx_post(w,"Could not resolve IPv4 target: %s",host); return; }
     inet_ntop(AF_INET,&ia,ip,sizeof(ip));
     icmp=IcmpCreateFile();
-    if (icmp==INVALID_HANDLE_VALUE) { nx_post(w,"IcmpCreateFile falhou (erro %lu).",GetLastError()); return; }
+    if (icmp==INVALID_HANDLE_VALUE) { nx_post(w,"IcmpCreateFile failed (error %lu).",GetLastError()); return; }
     reply=(unsigned char*)malloc(rsz);
     if (!reply) { IcmpCloseHandle(icmp); return; }
     memset(payload,'w',sizeof(payload));
-    nx_post(w,"Monitorizacao de %s (%s): 60 amostras, intervalo de 1 segundo.",host,ip);
-    nx_post(w,"Podes interromper com o botao Parar. Cada amostra e guardada em winmon_rede.csv.");
+    nx_post(w,"Monitoring %s (%s): 60 samples, 1-second interval.",host,ip);
+    nx_post(w,"You can interrupt using the Stop button. Each sample is saved to winmon_rede.csv.");
     for (i=0;i<60 && !nxCancel;i++) {
         SYSTEMTIME st; DWORD n; double ms=-1;
         n=IcmpSendEcho(icmp,ia.s_addr,payload,(WORD)sizeof(payload),NULL,reply,rsz,900);
@@ -1721,16 +1721,16 @@ static void nx_tool_watch(HWND w, const char *arg)
         }
         GetLocalTime(&st);
         if(ms>=0) {
-            nx_post(w,"%02u:%02u:%02u  DISPONIVEL  %.0f ms",st.wHour,st.wMinute,st.wSecond,ms);
+            nx_post(w,"%02u:%02u:%02u  REACHABLE   %.0f ms",st.wHour,st.wMinute,st.wSecond,ms);
             nx_log_ping(host,ip,1,1,ms,ms,ms,0.0);
         } else {
-            nx_post(w,"%02u:%02u:%02u  SEM RESPOSTA",st.wHour,st.wMinute,st.wSecond);
+            nx_post(w,"%02u:%02u:%02u  NO RESPONSE",st.wHour,st.wMinute,st.wSecond);
             nx_log_ping(host,ip,1,0,-1,-1,-1,-1);
         }
         if (i<59 && !nxCancel) Sleep(1000);
     }
-    nx_post(w,"Resumo: %d/%d respostas; perda %.1f%%.",ok,i,i?100.0*(i-ok)/i:0.0);
-    if(ok) nx_post(w,"Latencia min/media/max: %.0f / %.1f / %.0f ms.",mn,sum/ok,mx);
+    nx_post(w,"Summary: %d/%d replies; loss %.1f%%.",ok,i,i?100.0*(i-ok)/i:0.0);
+    if(ok) nx_post(w,"Latency min/avg/max: %.0f / %.1f / %.0f ms.",mn,sum/ok,mx);
     free(reply); IcmpCloseHandle(icmp);
 }
 
@@ -1797,11 +1797,11 @@ static DWORD WINAPI nx_thread(LPVOID p)
             break;
         }
         if (nxCancel)
-            nx_post(w, "(interrompido)");
+            nx_post(w, "(stopped)");
         WSACleanup();
     }
     else
-        nx_post(w, "Falha ao iniciar o Winsock.");
+        nx_post(w, "Failed to initialize Winsock.");
     free(j);
     PostMessageA(w, WM_NX_DONE, 0, 0);
     return 0;
@@ -1814,22 +1814,22 @@ static DWORD WINAPI nx_thread(LPVOID p)
 static void nx_update_hint(void)
 {
         static const char *hints[] = {
-        "Sem argumentos: mostra as placas ativas, IPs, gateway e DNS.",
-        "Hosts separados por virgula. Vazio = gateway, 1.1.1.1 e 8.8.8.8. 10 pings; guarda historico em winmon_rede.csv.",
-        "host [portas]  ex.: 192.168.1.1 22,80,443,8000-8010  (vazio = portas comuns; so IPs privados)",
-        "Sem argumentos: dados recebidos/enviados hoje e neste mes.",
-        "Sem argumentos: contadores TCP/UDP/IP (retransmissoes, erros, descartes).",
-        "MAC [broadcast]  ex.: AA:BB:CC:DD:EE:FF  ou  AA:BB:CC:DD:EE:FF 192.168.1.255",
-        "Host destino (vazio = 1.1.1.1). Descobre o maior pacote que passa sem fragmentar.",
-        "Sem argumentos: rotas IPv4/IPv6 com proximo salto, metrica e interface.",
-        "URL HTTP/HTTPS, ex.: https://example.com/health. Mede o tempo ate resposta e mostra o estado HTTP.",
-        "Nome ou IP para consultar A/AAAA e tentar resolucao inversa PTR.",
-        "Sem argumentos: SSID, sinal, tipo PHY, velocidades, BSSID e seguranca das interfaces Wi-Fi.",
-        "Host ou URL HTTPS, ex.: example.com ou example.com:8443. Mostra validade, emissor, protocolo TLS e dias ate expirar.",
-        "Sem argumentos: mede 2 s e mostra debito, erros e descartes de cada interface fisica.",
-        "IPv4/CIDR, ex.: 192.168.1.25/24. Mostra mascara, rede, broadcast e intervalo de hosts.",
-        "Sem argumentos: apresenta os vizinhos IPv4/IPv6 conhecidos pelo cache ARP/Neighbor do Windows.",
-        "Host IPv4 ou nome DNS. Monitoriza durante 60 s, regista cada amostra e calcula perda/latencia."};
+        "No arguments: shows active adapters, IPs, gateway and DNS.",
+        "Comma-separated hosts. Empty = gateway, 1.1.1.1 and 8.8.8.8. 10 pings; logs to winmon_rede.csv.",
+        "host [ports]  e.g.: 192.168.1.1 22,80,443,8000-8010  (empty = common ports; private IPs only)",
+        "No arguments: data received/sent today and this month.",
+        "No arguments: TCP/UDP/IP counters (retransmissions, errors, discards).",
+        "MAC [broadcast]  e.g.: AA:BB:CC:DD:EE:FF  or  AA:BB:CC:DD:EE:FF 192.168.1.255",
+        "Target host (empty = 1.1.1.1). Discovers largest unfragmented packet size.",
+        "No arguments: IPv4/IPv6 routes with next hop, metric and interface.",
+        "HTTP/HTTPS URL, e.g.: https://example.com/health. Measures response time and HTTP status.",
+        "Hostname or IP to query A/AAAA and attempt reverse PTR resolution.",
+        "No arguments: SSID, signal, PHY type, speeds, BSSID and security of Wi-Fi interfaces.",
+        "Host or HTTPS URL, e.g.: example.com or example.com:8443. Shows validity, issuer, TLS protocol and days left.",
+        "No arguments: measures 2 s and shows throughput, errors and discards for each physical interface.",
+        "IPv4/CIDR, e.g.: 192.168.1.25/24. Shows mask, network, broadcast and host range.",
+        "No arguments: displays IPv4/IPv6 neighbors known in Windows ARP/Neighbor cache.",
+        "IPv4 host or DNS name. Monitors for 60 s, logs each sample and calculates loss/latency."};
     int t = (int)SendMessageA(nxTool, CB_GETCURSEL, 0, 0);
 
     if (t < 0 || t > 15)
@@ -1866,10 +1866,10 @@ static void nx_run(HWND hwnd)
     if (!nxThread)
     {
         free(j);
-        nx_post(hwnd, "Nao foi possivel criar a thread de trabalho.");
+        nx_post(hwnd, "Could not create worker thread.");
         return;
     }
-    SetWindowTextA(nxRun, "Parar");
+    SetWindowTextA(nxRun, "Stop");
 }
 
 static void nx_layout(int cw, int ch)
@@ -1893,16 +1893,16 @@ static LRESULT CALLBACK nx_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         HINSTANCE hi = GetModuleHandleA(NULL);
         HFONT fUi = hFontUI ? hFontUI : (HFONT)GetStockObject(DEFAULT_GUI_FONT);
         HFONT fMono = hFontMonitor ? hFontMonitor : (HFONT)GetStockObject(ANSI_FIXED_FONT);
-        static const char *nomes[] = {"Adaptadores", "Latencia / jitter / perda", "Scan de portas", "Consumo de dados",
-                              "Estatisticas de protocolo", "Wake-on-LAN", "MTU do caminho", "Tabela de rotas", "Teste HTTP/HTTPS", "Consulta DNS", "Detalhes Wi-Fi",
-                              "Certificado TLS", "Saude das interfaces", "Calculadora IPv4/CIDR", "Tabela ARP / vizinhos", "Monitor continuo de host"};
+        static const char *nomes[] = {"Adapters", "Latency / jitter / loss", "Port scan", "Data usage",
+                              "Protocol statistics", "Wake-on-LAN", "Path MTU", "Routing table", "HTTP/HTTPS test", "DNS lookup", "Wi-Fi details",
+                              "TLS certificate", "Interface health", "IPv4/CIDR calculator", "ARP / neighbor table", "Continuous host monitor"};
         int i;
 
         nxTool = CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
                                  0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NX_TOOL, hi, NULL);
         nxArg = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
                                 0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NX_ARG, hi, NULL);
-        nxRun = CreateWindowExA(0, "BUTTON", "Executar", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+        nxRun = CreateWindowExA(0, "BUTTON", "Run", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
                                 0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NX_RUN, hi, NULL);
         nxHint = CreateWindowExA(0, "STATIC", "", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10,
                                  hwnd, (HMENU)(INT_PTR)IDC_NX_HINT, hi, NULL);
@@ -1950,7 +1950,7 @@ static LRESULT CALLBACK nx_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             CloseHandle(nxThread);
             nxThread = NULL;
         }
-        SetWindowTextA(nxRun, "Executar");
+        SetWindowTextA(nxRun, "Run");
         return 0;
     case WM_CLOSE:
     {
@@ -2000,6 +2000,6 @@ void NetExtras_Open(HWND parent)
             return;
         registered = 1;
     }
-    nxWnd = CreateWindowExA(0, NX_CLASS, "WinMon - Ferramentas de rede", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+    nxWnd = CreateWindowExA(0, NX_CLASS, "WinMon - Network Tools", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                             CW_USEDEFAULT, CW_USEDEFAULT, 780, 520, parent, NULL, hi, NULL);
 }

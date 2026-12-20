@@ -220,7 +220,7 @@ static void MostrarDialogoEstiloPrincipal(HWND hwndPai)
 
     *p++ = 0;
     *p++ = 0;
-    WRITE_STR_W(L"Estilo/cores da janela principal");
+    WRITE_STR_W(L"Main Window Style & Colors");
     *p++ = 9;
     WRITE_STR_W(L"Segoe UI");
 
@@ -245,26 +245,26 @@ static void MostrarDialogoEstiloPrincipal(HWND hwndPai)
         *p++ = 0;                                        \
     } while (0)
 
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 12, 180, 14, IDC_MAIN_BTN_FONTE, 0x0080, L"Escolher fonte do log...");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 32, 180, 14, IDC_MAIN_BTN_BG, 0x0080, L"Cor de fundo do log...");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 52, 180, 14, IDC_MAIN_BTN_TEXT, 0x0080, L"Cor do texto do Log...");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 72, 180, 14, IDC_MAIN_BTN_GCPU, 0x0080, L"Cor do grafico de CPU...");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 92, 125, 14, IDC_MAIN_BTN_GRAM, 0x0080, L"Cor RAM");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 145, 92, 125, 14, IDC_MAIN_BTN_GDISKR, 0x0080, L"Disco leitura");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 110, 125, 14, IDC_MAIN_BTN_GDISKW, 0x0080, L"Disco escrita");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 145, 110, 125, 14, IDC_MAIN_BTN_GNETD, 0x0080, L"Rede download");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 128, 125, 14, IDC_MAIN_BTN_GNETU, 0x0080, L"Rede upload");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 145, 128, 125, 14, IDC_MAIN_BTN_GPROC, 0x0080, L"Processo");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 146, 125, 14, IDC_MAIN_BTN_GCORE, 0x0080, L"Nucleos CPU");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 145, 146, 125, 14, IDC_MAIN_BTN_GBG, 0x0080, L"Fundo grafico");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 164, 125, 14, IDC_MAIN_BTN_GGRID, 0x0080, L"Grelha");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 145, 164, 125, 14, IDC_MAIN_BTN_GAXIS, 0x0080, L"Eixos");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 182, 125, 14, IDC_MAIN_BTN_GTEXT, 0x0080, L"Texto grafico");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 145, 182, 125, 14, IDC_MAIN_CHK_GRID, 0x0080, L"Mostrar grelha");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 145, 198, 125, 14, IDC_MAIN_CHK_AXIS, 0x0080, L"Mostrar eixos");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 15, 205, 90, 12, -1, 0x0082, L"Espessura linhas (1-5):");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 12, 180, 14, IDC_MAIN_BTN_FONTE, 0x0080, L"Choose log font...");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 32, 180, 14, IDC_MAIN_BTN_BG, 0x0080, L"Log background color...");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 52, 180, 14, IDC_MAIN_BTN_TEXT, 0x0080, L"Log text color...");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 72, 180, 14, IDC_MAIN_BTN_GCPU, 0x0080, L"CPU chart color...");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 92, 125, 14, IDC_MAIN_BTN_GRAM, 0x0080, L"RAM color");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 145, 92, 125, 14, IDC_MAIN_BTN_GDISKR, 0x0080, L"Disk read");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 110, 125, 14, IDC_MAIN_BTN_GDISKW, 0x0080, L"Disk write");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 145, 110, 125, 14, IDC_MAIN_BTN_GNETD, 0x0080, L"Network download");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 128, 125, 14, IDC_MAIN_BTN_GNETU, 0x0080, L"Network upload");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 145, 128, 125, 14, IDC_MAIN_BTN_GPROC, 0x0080, L"Process");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 146, 125, 14, IDC_MAIN_BTN_GCORE, 0x0080, L"CPU cores");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 145, 146, 125, 14, IDC_MAIN_BTN_GBG, 0x0080, L"Chart background");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 164, 125, 14, IDC_MAIN_BTN_GGRID, 0x0080, L"Grid");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 145, 164, 125, 14, IDC_MAIN_BTN_GAXIS, 0x0080, L"Axes");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 15, 182, 125, 14, IDC_MAIN_BTN_GTEXT, 0x0080, L"Chart text");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 145, 182, 125, 14, IDC_MAIN_CHK_GRID, 0x0080, L"Show grid");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 145, 198, 125, 14, IDC_MAIN_CHK_AXIS, 0x0080, L"Show axes");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 15, 205, 90, 12, -1, 0x0082, L"Line thickness (1-5):");
     ADD_ITEM(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 110, 203, 35, 12, IDC_MAIN_SPIN_THICK, 0x0081, L"2");
-    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 0, 150, 232, 65, 14, IDOK, 0x0080, L"Fechar");
+    ADD_ITEM(WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 0, 150, 232, 65, 14, IDOK, 0x0080, L"Close");
 
     DialogBoxIndirectA(GetModuleHandle(NULL),
                        (LPDLGTEMPLATE)dlgBuf,
@@ -376,19 +376,19 @@ static void MostrarDialogoConfigTray(HWND hwndPai)
     p += sizeof(DLGTEMPLATE) / sizeof(WORD);
     *p++ = 0;
     *p++ = 0;
-    WSTR(L"Personalizar Tray Icon");
+    WSTR(L"Customize Tray Icon");
     *p++ = 9;
     WSTR(L"Segoe UI");
-    CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 8, 10, 210, 12, IDC_TRAY_CPU, 0x0080, L"Mostrar CPU no tooltip");
-    CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 8, 27, 210, 12, IDC_TRAY_RAM, 0x0080, L"Mostrar RAM no tooltip");
-    CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 8, 44, 210, 12, IDC_TRAY_TEMP, 0x0080, L"Mostrar temperatura");
-    CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 8, 61, 210, 12, IDC_TRAY_NET, 0x0080, L"Mostrar rede");
-    CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 8, 78, 210, 12, IDC_TRAY_DISK, 0x0080, L"Mostrar disco I/O");
-    CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 8, 95, 210, 12, IDC_TRAY_UPTIME, 0x0080, L"Mostrar uptime (tooltip)");
-    CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 8, 112, 210, 12, IDC_TRAY_CLICK, 0x0080, L"Clique esquerdo restaura janela");
-    CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 8, 129, 210, 12, IDC_TRAY_DBLCLICK, 0x0080, L"Duplo clique restaura janela");
+    CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 8, 10, 210, 12, IDC_TRAY_CPU, 0x0080, L"Show CPU in tooltip");
+    CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 8, 27, 210, 12, IDC_TRAY_RAM, 0x0080, L"Show RAM in tooltip");
+    CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 8, 44, 210, 12, IDC_TRAY_TEMP, 0x0080, L"Show temperature");
+    CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 8, 61, 210, 12, IDC_TRAY_NET, 0x0080, L"Show network");
+    CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 8, 78, 210, 12, IDC_TRAY_DISK, 0x0080, L"Show disk I/O");
+    CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 8, 95, 210, 12, IDC_TRAY_UPTIME, 0x0080, L"Show uptime (tooltip)");
+    CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 8, 112, 210, 12, IDC_TRAY_CLICK, 0x0080, L"Left-click restores window");
+    CTRL(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 8, 129, 210, 12, IDC_TRAY_DBLCLICK, 0x0080, L"Double-click restores window");
     CTRL(WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 0, 55, 151, 55, 14, IDOK, 0x0080, L"OK");
-    CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 120, 151, 55, 14, IDCANCEL, 0x0080, L"Cancelar");
+    CTRL(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 120, 151, 55, 14, IDCANCEL, 0x0080, L"Cancel");
     DialogBoxIndirectA(GetModuleHandle(NULL), (LPDLGTEMPLATE)b, hwndPai, DialogoConfigTrayProc);
 #undef WSTR
 #undef AL
@@ -426,7 +426,7 @@ static void VerificarAlertasBalloon(void)
             }
         }
 
-        EnviarBalloon("WinMon — Alerta de Recursos", msgBalloon);
+        EnviarBalloon("WinMon — Resource Alert", msgBalloon);
     }
 }
 
@@ -571,7 +571,7 @@ static void LerTemperaturaCPU(char *buffer, size_t size, size_t *offset)
         else
         {
             snprintf(tempNome[numZonasTemp], sizeof(tempNome[numZonasTemp]),
-                     "Zona %d", numZonasTemp);
+                     "Zone %d", numZonasTemp);
         }
 
         VariantClear(&vtTemp);
@@ -597,7 +597,7 @@ cleanup:
     {
         int i;
         AppendFormat(buffer, size, offset,
-                     "=== [ TEMPERATURA CPU (WMI) ] ===\r\n");
+                     "=== [ CPU TEMPERATURE (WMI) ] ===\r\n");
 
         for (i = 0; i < numZonasTemp; i++)
         {

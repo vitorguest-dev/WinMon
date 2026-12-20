@@ -2,15 +2,15 @@
 #include <wbemidl.h>
 
 static ULONGLONG g_fansLastRead = 0;
-static char g_fansCache[4096] = "A aguardar leitura dos sensores...";
+static char g_fansCache[4096] = "Waiting for sensor readings...";
 
 static void HardwareExtrasCriar(HWND parent)
 {
     HINSTANCE hi = GetModuleHandleA(NULL);
-    hEditEnergia = CreateWindowExA(0, "EDIT", "A recolher dados da bateria...",
+    hEditEnergia = CreateWindowExA(0, "EDIT", "Collecting battery data...",
         WS_CHILD | WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
         0, 0, 100, 100, parent, NULL, hi, NULL);
-    hEditVentoinhas = CreateWindowExA(0, "EDIT", "A consultar sensores WMI...",
+    hEditVentoinhas = CreateWindowExA(0, "EDIT", "Querying WMI sensors...",
         WS_CHILD | WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
         0, 0, 100, 100, parent, NULL, hi, NULL);
     if (hEditEnergia)
@@ -55,37 +55,37 @@ static void HardwareExtrasAtualizarBateria(void)
     if (!hEditEnergia) return;
     if (!GetSystemPowerStatus(&s))
     {
-        SetWindowTextA(hEditEnergia, "O Windows nao conseguiu obter o estado da bateria.");
+        SetWindowTextA(hEditEnergia, "Windows could not retrieve battery status.");
         return;
     }
-    fonte = s.ACLineStatus == 1 ? "Alimentacao AC / carregador" :
-            s.ACLineStatus == 0 ? "Bateria" : "Estado da alimentacao desconhecido";
-    if (s.BatteryFlag == 128) estado = "Sem bateria";
-    else if (s.BatteryFlag == 255) estado = "Estado da bateria desconhecido";
-    else if (s.BatteryFlag & 8) estado = "A carregar";
-    else if (s.BatteryFlag & 4) estado = "Carga critica";
-    else if (s.BatteryFlag & 2) estado = "Carga baixa";
-    else if (s.ACLineStatus == 1) estado = "Ligado a corrente";
-    else if (s.ACLineStatus == 0) estado = "A descarregar / em bateria";
-    else estado = "Estado de carga desconhecido";
+    fonte = s.ACLineStatus == 1 ? "AC Power / Charger" :
+            s.ACLineStatus == 0 ? "Battery" : "Unknown power source";
+    if (s.BatteryFlag == 128) estado = "No battery";
+    else if (s.BatteryFlag == 255) estado = "Unknown battery status";
+    else if (s.BatteryFlag & 8) estado = "Charging";
+    else if (s.BatteryFlag & 4) estado = "Critical charge";
+    else if (s.BatteryFlag & 2) estado = "Low charge";
+    else if (s.ACLineStatus == 1) estado = "Plugged in";
+    else if (s.ACLineStatus == 0) estado = "Discharging / on battery";
+    else estado = "Unknown charge status";
     if (s.BatteryLifePercent == 255)
-        snprintf(b, sizeof b, "MONITORIZACAO DA BATERIA\r\n\r\nEstado: %s\r\nFonte de energia: %s\r\nCarga: indisponivel\r\n",
+        snprintf(b, sizeof b, "BATTERY MONITORING\r\n\r\nStatus: %s\r\nPower source: %s\r\nCharge: unavailable\r\n",
                  estado, fonte);
     else
-        snprintf(b, sizeof b, "MONITORIZACAO DA BATERIA\r\n\r\nCarga atual: %u%%\r\nEstado: %s\r\nFonte de energia: %s\r\n",
+        snprintf(b, sizeof b, "BATTERY MONITORING\r\n\r\nCurrent charge: %u%%\r\nStatus: %s\r\nPower source: %s\r\n",
                  (unsigned)s.BatteryLifePercent, estado, fonte);
     if (s.BatteryLifeTime != (DWORD)-1)
     {
         DWORD mins = s.BatteryLifeTime / 60;
         size_t n = strlen(b);
-        snprintf(b + n, sizeof(b) - n, "Autonomia estimada: %lu h %02lu min\r\n", (unsigned long)(mins / 60), (unsigned long)(mins % 60));
+        snprintf(b + n, sizeof(b) - n, "Estimated remaining time: %lu h %02lu min\r\n", (unsigned long)(mins / 60), (unsigned long)(mins % 60));
     }
     else
     {
-        strncat_s(b, sizeof b, "Autonomia estimada: indisponivel\r\n", _TRUNCATE);
+        strncat_s(b, sizeof b, "Estimated remaining time: unavailable\r\n", _TRUNCATE);
     }
     if (s.BatteryFlag != 128 && s.BatteryLifePercent != 255)
-        strncat_s(b, sizeof b, "\r\nNota: a API nativa reporta carga e autonomia; nao fornece uma medida fiavel de saude/capacidade maxima em todos os equipamentos.\r\n", _TRUNCATE);
+        strncat_s(b, sizeof b, "\r\nNote: native API reports charge and remaining time; it does not provide reliable battery health/max capacity on all devices.\r\n", _TRUNCATE);
     SetWindowTextA(hEditEnergia, b);
 }
 
@@ -101,7 +101,7 @@ static void HardwareExtrasAtualizarVentoinhas(void)
     ULONGLONG now = GetTickCount64();
     if (!hEditVentoinhas || (g_fansLastRead && now - g_fansLastRead < 15000)) return;
     g_fansLastRead = now;
-    strcpy_s(out, sizeof out, "MONITORIZACAO DE VENTOINHAS\r\n\r\nWin32_Fan pode fornecer DesiredSpeed (velocidade desejada), nao a rotacao real.\r\n\r\n");
+    strcpy_s(out, sizeof out, "FAN MONITORING\r\n\r\nWin32_Fan may report DesiredSpeed rather than actual RPM.\r\n\r\n");
     hr = CoCreateInstance(&CLSID_WbemLocator, NULL, CLSCTX_INPROC_SERVER,
                           &IID_IWbemLocator, (void **)&loc);
     if (FAILED(hr) || !loc) goto unavailable;
@@ -123,7 +123,7 @@ static void HardwareExtrasAtualizarVentoinhas(void)
         IWbemClassObject *obj = NULL;
         ULONG got = 0;
         VARIANT vName, vSpeed;
-        char name[256] = "Ventoinha";
+        char name[256] = "Fan";
         char line[512];
         LONG rpm = -1;
         VariantInit(&vName); VariantInit(&vSpeed);
@@ -136,19 +136,19 @@ static void HardwareExtrasAtualizarVentoinhas(void)
             if (vSpeed.vt == VT_I4) rpm = vSpeed.lVal;
             else if (vSpeed.vt == VT_UI4) rpm = (LONG)vSpeed.ulVal;
         }
-        snprintf(line, sizeof line, "%d. %s\r\n   Velocidade desejada: %s\r\n", count + 1, name,
-                 rpm >= 0 ? "valor apresentado abaixo" : "nao disponibilizada pelo driver");
-        if (rpm >= 0) snprintf(line, sizeof line, "%d. %s\r\n   Velocidade desejada: %ld RPM\r\n", count + 1, name, rpm);
+        snprintf(line, sizeof line, "%d. %s\r\n   Desired speed: %s\r\n", count + 1, name,
+                 rpm >= 0 ? "value shown below" : "not provided by driver");
+        if (rpm >= 0) snprintf(line, sizeof line, "%d. %s\r\n   Desired speed: %ld RPM\r\n", count + 1, name, rpm);
         strncat_s(out, sizeof out, line, _TRUNCATE);
         count++;
         VariantClear(&vName); VariantClear(&vSpeed);
         obj->lpVtbl->Release(obj);
     }
     if (count == 0)
-        strncat_s(out, sizeof out, "O fornecedor WMI nao publicou objetos Win32_Fan.\r\n\r\nIsto e comum em PCs portateis e em placas-mae cujo controlador nao expoe RPM via WMI. Nao significa necessariamente que nao existam ventoinhas.\r\n", _TRUNCATE);
+        strncat_s(out, sizeof out, "WMI provider did not publish any Win32_Fan objects.\r\n\r\nThis is common on laptops and motherboards whose controller does not expose RPM via WMI. It does not necessarily mean there are no fans.\r\n", _TRUNCATE);
     goto cleanup;
 unavailable:
-    strncat_s(out, sizeof out, "Nao foi possivel consultar o fornecedor WMI Win32_Fan neste equipamento.\r\n", _TRUNCATE);
+    strncat_s(out, sizeof out, "Could not query the Win32_Fan WMI provider on this machine.\r\n", _TRUNCATE);
 cleanup:
     if (en) en->lpVtbl->Release(en);
     if (svc) svc->lpVtbl->Release(svc);

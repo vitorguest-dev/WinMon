@@ -15,26 +15,6 @@
 #define IDC_SETTINGS_VOZ_READ     8051
 #define IDC_SETTINGS_VOZ_CFG      8052
 #define IDC_SETTINGS_VOZ_NEXT     8053
-#define IDC_SETTINGS_LANG_PT      8055
-#define IDC_SETTINGS_LANG_EN      8056
-#define IDC_SETTINGS_LANG_ES      8057
-
-enum
-{
-    UI_LANG_PT = 0,
-    UI_LANG_EN = 1,
-    UI_LANG_ES = 2,
-    UI_LANG_COUNT = 3
-};
-
-static int g_uiLang = UI_LANG_PT;
-
-static const char *UiTr(const char *pt, const char *en, const char *es)
-{
-    if (g_uiLang == UI_LANG_EN) return en ? en : pt;
-    if (g_uiLang == UI_LANG_ES) return es ? es : pt;
-    return pt;
-}
 
 enum
 {
@@ -182,10 +162,10 @@ static const char *UiThemeName(int mode)
 {
     switch (mode)
     {
-    case UI_THEME_LIGHT:  return UiTr("Claro", "Light", "Claro");
-    case UI_THEME_SYSTEM: return UiTr("Sistema", "System", "Sistema");
+    case UI_THEME_LIGHT:  return "Light";
+    case UI_THEME_SYSTEM: return "System";
     case UI_THEME_OLED:   return "OLED";
-    default:              return UiTr("Escuro", "Dark", "Oscuro");
+    default:              return "Dark";
     }
 }
 
@@ -625,7 +605,7 @@ static void UiDrawToolbarButton(const DRAWITEMSTRUCT *dis, int isAccent)
 
     {
         UINT id = GetDlgCtrlID(dis->hwndItem);
-        HBRUSH outer = (id >= IDC_SETTINGS_HDR_ALERT && id <= IDC_SETTINGS_LANG_ES)
+        HBRUSH outer = (id >= IDC_SETTINGS_HDR_ALERT && id <= IDC_SETTINGS_VOZ_NEXT)
                            ? g_brWindow
                            : g_brHeader;
         if (outer)
@@ -758,8 +738,7 @@ static void UiDrawStatusBadge(HDC hdc, RECT rc, int alertActive)
     SetTextColor(hdc, fg);
     oldFont = (HFONT)SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
     DrawTextA(hdc,
-              alertActive ? UiTr("ALERTA ATIVO", "ALERT ACTIVE", "ALERTA ACTIVA")
-                          : UiTr("Sistema normal", "System normal", "Sistema normal"),
+              alertActive ? "ALERT ACTIVE" : "System normal",
               -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, oldFont);
 }
@@ -769,9 +748,7 @@ static void UiUpdateThemeButtonLabel(void)
     if (hBtnTheme)
     {
         char txt[48];
-        snprintf(txt, sizeof(txt), "%s: %s",
-                 UiTr("Tema", "Theme", "Tema"),
-                 UiThemeName(g_uiThemeMode));
+        snprintf(txt, sizeof(txt), "Theme: %s", UiThemeName(g_uiThemeMode));
         SetWindowTextA(hBtnTheme, txt);
         InvalidateRect(hBtnTheme, NULL, FALSE);
     }

@@ -167,7 +167,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         nid.uCallbackMessage = WM_TRAYICON;
         nid.hIcon = LoadIcon(NULL, IDI_APPLICATION);
         strncpy_s(nid.szTip, sizeof(nid.szTip),
-                  "Monitor de Hardware", _TRUNCATE);
+                  "Hardware Monitor", _TRUNCATE);
 
         { WSADATA wd; if (WSAStartup(MAKEWORD(2,2),&wd)==0) { InitializeCriticalSection(&g_cxDnsLock); g_cxDnsLockReady=1; } }
         SessaoIniciar();
@@ -340,12 +340,6 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                 UiDrawToolbarButton(dis, (idx >= 0 && idx < 4 && g_uiThemeMode == modeMap[idx]));
                 return TRUE;
             }
-            if (dis->CtlID >= IDC_SETTINGS_LANG_PT && dis->CtlID <= IDC_SETTINGS_LANG_ES)
-            {
-                int idx = (int)dis->CtlID - IDC_SETTINGS_LANG_PT;
-                UiDrawToolbarButton(dis, (idx == g_uiLang));
-                return TRUE;
-            }
             if ((dis->CtlID >= IDC_SETTINGS_ALERT && dis->CtlID <= IDC_SETTINGS_ALERT_HISTORY) ||
                 (dis->CtlID >= IDC_SETTINGS_VOZ_TOGGLE && dis->CtlID <= IDC_SETTINGS_VOZ_NEXT) ||
                 dis->CtlID == ID_SETTINGS_HELP)
@@ -513,27 +507,27 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                 AppendMenuA(hMenu, MF_STRING | MF_GRAYED, 0, cabecalho);
                 AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
 
-                AppendMenuA(hMenu, MF_STRING, ID_TRAY_RESTORE, "Restaurar janela");
+                AppendMenuA(hMenu, MF_STRING, ID_TRAY_RESTORE, "Restore window");
                 AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
 
                 AppendMenuA(hMenu, MF_STRING | (overlayAtivo ? MF_CHECKED : MF_UNCHECKED),
                             ID_TOGGLE_OVERLAY, "Overlay [Ctrl+Shift+O]");
                 AppendMenuA(hMenu, MF_STRING | (TtsEstaAtivo() ? MF_CHECKED : MF_UNCHECKED),
-                            ID_TOGGLE_VOICE, "Sintese por voz [Ctrl+Shift+V]");
-                AppendMenuA(hMenu, MF_STRING, ID_VOICE_READ_NOW, "Ler resumo agora [Ctrl+R]");
-                AppendMenuA(hMenu, MF_STRING, ID_CONFIG_ESTILO_MAIN, "Estilo e cores... [Ctrl+E]");
-                AppendMenuA(hMenu, MF_STRING, ID_CONFIG_TRAY, "Configurar tray...");
-                AppendMenuA(hMenu, MF_STRING, ID_CONFIG_SETTINGS, "Definicoes... [Ctrl+D]");
+                            ID_TOGGLE_VOICE, "Voice synthesis [Ctrl+Shift+V]");
+                AppendMenuA(hMenu, MF_STRING, ID_VOICE_READ_NOW, "Read summary now [Ctrl+R]");
+                AppendMenuA(hMenu, MF_STRING, ID_CONFIG_ESTILO_MAIN, "Style & colors... [Ctrl+E]");
+                AppendMenuA(hMenu, MF_STRING, ID_CONFIG_TRAY, "Configure tray...");
+                AppendMenuA(hMenu, MF_STRING, ID_CONFIG_SETTINGS, "Settings... [Ctrl+D]");
                 AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
 
                 AppendMenuA(hMenu, MF_STRING, ID_TOGGLE_LOG,
-                            logAtivo ? "Parar log CSV" : "Iniciar log CSV");
-                AppendMenuA(hMenu, MF_STRING, ID_EXPORT_SNAPSHOT, "Exportar snapshot");
+                            logAtivo ? "Stop CSV log" : "Start CSV log");
+                AppendMenuA(hMenu, MF_STRING, ID_EXPORT_SNAPSHOT, "Export snapshot");
                 AppendMenuA(hMenu, MF_STRING, ID_TOGGLE_COMPACT,
-                            g_compactMode ? "Sair do modo compacto" : "Modo compacto");
+                            g_compactMode ? "Exit compact mode" : "Compact mode");
                 AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
 
-                AppendMenuA(hMenu, MF_STRING, ID_TRAY_EXIT, "Sair");
+                AppendMenuA(hMenu, MF_STRING, ID_TRAY_EXIT, "Exit");
 
                 SetForegroundWindow(hwnd);
 
@@ -663,7 +657,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             if (logAtivo)
             {
                 FecharLogCSV();
-                MessageBoxA(hwnd, "Log CSV interrompido.", "WinMon", MB_OK | MB_ICONINFORMATION);
+                MessageBoxA(hwnd, "CSV log stopped.", "WinMon", MB_OK | MB_ICONINFORMATION);
             }
             else
             {
@@ -671,7 +665,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                 if (logAtivo)
                 {
                     char msg[MAX_PATH + 64];
-                    snprintf(msg, sizeof(msg), "Log CSV iniciado:\n%s", logNomeFicheiro);
+                    snprintf(msg, sizeof(msg), "CSV log started:\n%s", logNomeFicheiro);
                     MessageBoxA(hwnd, msg, "WinMon", MB_OK | MB_ICONINFORMATION);
                 }
             }
@@ -723,7 +717,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         }
         if (LOWORD(wParam) == ID_SESSION_RESET)
         {
-            if (MessageBoxA(hwnd, "Reiniciar as estatisticas da sessao atual?", "WinMon", MB_YESNO | MB_ICONQUESTION) == IDYES)
+            if (MessageBoxA(hwnd, "Reset current session statistics?", "WinMon", MB_YESNO | MB_ICONQUESTION) == IDYES)
                 SessaoResetar();
             return 0;
         }
@@ -732,7 +726,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             if (logAtivo)
             {
                 FecharLogCSV();
-                MessageBoxA(hwnd, "Log CSV interrompido.", "WinMon", MB_OK | MB_ICONINFORMATION);
+                MessageBoxA(hwnd, "CSV log stopped.", "WinMon", MB_OK | MB_ICONINFORMATION);
             }
             else
             {
@@ -740,7 +734,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                 if (logAtivo)
                 {
                     char msg[MAX_PATH + 64];
-                    snprintf(msg, sizeof(msg), "Log CSV iniciado:\n%s", logNomeFicheiro);
+                    snprintf(msg, sizeof(msg), "CSV log started:\n%s", logNomeFicheiro);
                     MessageBoxA(hwnd, msg, "WinMon", MB_OK | MB_ICONINFORMATION);
                 }
             }
@@ -766,18 +760,6 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         if (LOWORD(wParam) == ID_CONFIG_TRAY)
         {
             MostrarDialogoConfigTray(hwnd);
-            return 0;
-        }
-        if (LOWORD(wParam) >= IDC_SETTINGS_LANG_PT &&
-            LOWORD(wParam) <= IDC_SETTINGS_LANG_ES)
-        {
-            int idx = (int)LOWORD(wParam) - IDC_SETTINGS_LANG_PT;
-            if (idx >= 0 && idx < UI_LANG_COUNT)
-            {
-                g_uiLang = idx;
-                GravarConfigVisual();
-                AplicarIdiomaInterface();
-            }
             return 0;
         }
         if (LOWORD(wParam) == ID_TOGGLE_VOICE || LOWORD(wParam) == IDC_SETTINGS_VOZ_TOGGLE)
@@ -873,8 +855,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         }
         else if ((int)wParam == HOTKEY_ID_MARKER)
         {
-            SessaoAdicionarMarcador("Marcador manual");
-            EnviarBalloon("WinMon", "Marcador de sessao registado (Ctrl+Shift+M).");
+            SessaoAdicionarMarcador("Manual marker");
+            EnviarBalloon("WinMon", "Session marker recorded (Ctrl+Shift+M).");
         }
         else if ((int)wParam == HOTKEY_ID_VOICE)
         {
@@ -1071,9 +1053,6 @@ static void ToggleCompactMode(void)
         for (int i = 0; i < 4; i++)
             if (hSettingsThemeBtns[i])
                 ShowWindow(hSettingsThemeBtns[i], SW_HIDE);
-        for (int i = 0; i < 3; i++)
-            if (hSettingsLangBtns[i])
-                ShowWindow(hSettingsLangBtns[i], SW_HIDE);
         for (int i = 0; i < NUM_ABAS; i++)
             if (hNav[i])
                 ShowWindow(hNav[i], SW_HIDE);
@@ -1146,7 +1125,7 @@ static void ToggleCompactMode(void)
                      SWP_FRAMECHANGED | SWP_SHOWWINDOW);
         if (hCompact)
             ShowWindow(hCompact, SW_SHOW);
-        SetWindowTextA(hMainWindow, alertaGlobalAtivo ? "WinMon — Compacto  [!]" : "WinMon — Compacto");
+        SetWindowTextA(hMainWindow, alertaGlobalAtivo ? "WinMon — Compact  [!]" : "WinMon — Compact");
         AtualizarCompacto();
     }
     else
@@ -1169,7 +1148,7 @@ static void ToggleCompactMode(void)
         if (hAppStatus)
             ShowWindow(hAppStatus, SW_SHOW);
         SetWindowTextA(hMainWindow,
-                       alertaGlobalAtivo ? "WinMon — Monitor de sistema  [!] ALERTA" : "WinMon — Monitor de sistema");
+                       alertaGlobalAtivo ? "WinMon — System Monitor  [!] ALERT" : "WinMon — System Monitor");
         MostrarAba(abaAtual);
         RedimensionarConteudo(hMainWindow);
     }
@@ -1199,7 +1178,7 @@ static LRESULT CALLBACK CompactProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
         HBRUSH bg;
         HFONT oldFont;
         int i, cw, ch;
-        const char *lab[6] = {"CPU", "RAM", "TEMP", "GPU", "DISCO", "REDE"};
+        const char *lab[6] = {"CPU", "RAM", "TEMP", "GPU", "DISK", "NET"};
         COLORREF accents[6] = {
             g_mainConfig.corGraficoCpu,
             g_mainConfig.corGraficoRam,
@@ -1237,14 +1216,14 @@ static LRESULT CALLBACK CompactProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
         SetTextColor(hdc, alertaGlobalAtivo ? g_ui.alertText : g_ui.textPrimary);
         {
             RECT t = {12, 8, rc.right - 120, 28};
-            DrawTextA(hdc, alertaGlobalAtivo ? "WinMon  |  ALERTA" : "WinMon  |  Compacto", -1, &t,
+            DrawTextA(hdc, alertaGlobalAtivo ? "WinMon  |  ALERT" : "WinMon  |  Compact", -1, &t,
                       DT_LEFT | DT_SINGLELINE | DT_VCENTER);
         }
         SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
         SetTextColor(hdc, g_ui.textMuted);
         {
             RECT t = {rc.right - 140, 8, rc.right - 12, 28};
-            DrawTextA(hdc, "Duplo-clique: abrir", -1, &t, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+            DrawTextA(hdc, "Double-click: open", -1, &t, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
         }
 
         cw = (rc.right - 24 - 12) / 3;
@@ -1308,7 +1287,7 @@ static void PreencherListaAlertas(HWND hList)
     for (i = g_alertHistoryCount - 1; i >= 0; i--)
     {
         t = &g_alertHistory[i].timestamp;
-        snprintf(linha, sizeof(linha), "%02d/%02d/%04d %02d:%02d:%02d  |  %s  %.1f (limite %.1f) - Culpado: %s",
+        snprintf(linha, sizeof(linha), "%02d/%02d/%04d %02d:%02d:%02d  |  %s  %.1f (limit %.1f) - Culprit: %s",
                  t->wDay, t->wMonth, t->wYear, t->wHour, t->wMinute, t->wSecond,
                  g_alertHistory[i].recurso, g_alertHistory[i].valor, g_alertHistory[i].limite, g_alertHistory[i].culpado);
         SendMessageA(hList, LB_ADDSTRING, 0, (LPARAM)linha);
@@ -1326,7 +1305,7 @@ static LRESULT CALLBACK AlertHistoryProc(HWND hwnd, UINT msg, WPARAM wParam, LPA
         hList = CreateWindowExA(WS_EX_CLIENTEDGE, "LISTBOX", "",
                                 WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOINTEGRALHEIGHT,
                                 10, 10, 540, 300, hwnd, NULL, GetModuleHandle(NULL), NULL);
-        CreateWindowExA(0, "BUTTON", "Limpar historico", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+        CreateWindowExA(0, "BUTTON", "Clear history", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
                         10, 320, 130, 28, hwnd, (HMENU)(UINT_PTR)IDC_ALERT_HISTORY_CLEAR,
                         GetModuleHandle(NULL), NULL);
         PreencherListaAlertas(hList);
@@ -1372,7 +1351,7 @@ static void MostrarDialogoHistoricoAlertas(HWND hwndPai)
         return;
     }
     hAlertHistory = CreateWindowExA(WS_EX_DLGMODALFRAME, "WinMonAlertHistoryClass",
-                                    "WinMon — Historico de alertas",
+                                    "WinMon — Alert History",
                                     WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
                                     CW_USEDEFAULT, CW_USEDEFAULT, 575, 390,
                                     hwndPai, NULL, GetModuleHandle(NULL), NULL);
@@ -1497,7 +1476,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
     hwnd = CreateWindowExA(
         0, CLASS_NAME,
-        "Monitor de Hardware & Sistema (Win32) v6",
+        "Hardware & System Monitor (Win32) v6",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU |
             WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT,

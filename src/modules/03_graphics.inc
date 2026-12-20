@@ -305,7 +305,7 @@ static void DrawTimeLabelsView(HDC hdc, RECT rc, int start, int count)
 
         if (sample == count - 1 && start + sample == historico.count - 1)
         {
-            strcpy_s(text, sizeof(text), "agora");
+            strcpy_s(text, sizeof(text), "now");
         }
         else if (st->wYear != 0)
         {
@@ -315,7 +315,7 @@ static void DrawTimeLabelsView(HDC hdc, RECT rc, int start, int count)
         }
         else
         {
-            snprintf(text, sizeof(text), "ponto %d", sample + 1);
+            snprintf(text, sizeof(text), "point %d", sample + 1);
         }
 
         {
@@ -393,15 +393,11 @@ static void DrawGraphViewportInfo(HDC hdc, RECT client, RECT graph, GraphType ty
 
     if (secondsSpan >= 60)
         snprintf(text, sizeof(text),
-                 UiTr("Janela: %dm %02ds  |  arrastar = navegar  |  roda = zoom  |  duplo-clique = agora",
-                      "Window: %dm %02ds  |  drag = pan  |  wheel = zoom  |  double-click = live",
-                      "Ventana: %dm %02ds  |  arrastrar = mover  |  rueda = zoom  |  doble clic = ahora"),
+                 "Window: %dm %02ds  |  drag = pan  |  wheel = zoom  |  double-click = live",
                  secondsSpan / 60, secondsSpan % 60);
     else
         snprintf(text, sizeof(text),
-                 UiTr("Janela: %ds  |  arrastar = navegar  |  roda = zoom  |  duplo-clique = agora",
-                      "Window: %ds  |  drag = pan  |  wheel = zoom  |  double-click = live",
-                      "Ventana: %ds  |  arrastrar = mover  |  rueda = zoom  |  doble clic = ahora"),
+                 "Window: %ds  |  drag = pan  |  wheel = zoom  |  double-click = live",
                  secondsSpan);
 
     SetBkMode(hdc, TRANSPARENT);
@@ -717,9 +713,7 @@ static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         SetTextColor(mem, g_ui.textPrimary);
         {
             RECT t = {16, 12, client.right - 16, 38};
-            DrawTextA(mem,
-                      UiTr("Visao geral do sistema", "System Overview", "Resumen del sistema"),
-                      -1, &t, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            DrawTextA(mem, "System Overview", -1, &t, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
         }
 
         cw = (client.right - 32 - gap * 2) / 3;
@@ -747,7 +741,7 @@ static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
                 break;
             case 1:
                 snprintf(value, sizeof(value), "%.0f%%", ultimoRamPercent);
-                DrawDashboardCardLively(mem, card, UiTr("Memoria RAM", "Memory RAM", "Memoria RAM"), value,
+                DrawDashboardCardLively(mem, card, "Memory RAM", value,
                                         g_mainConfig.corGraficoRam, historico.ram,
                                         limiteRamPercent, 100.0, hov);
                 break;
@@ -755,7 +749,7 @@ static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
                 snprintf(value, sizeof(value), "%.1f MB/s", (ultimoDiskRead + ultimoDiskWrite) / 1048576.0);
                 snprintf(g_cardSubTxt, sizeof(g_cardSubTxt), "R %.1f  W %.1f",
                          ultimoDiskRead / 1048576.0, ultimoDiskWrite / 1048576.0);
-                DrawDashboardCardLively(mem, card, UiTr("Disco I/O", "Disk I/O", "Disco E/S"), value,
+                DrawDashboardCardLively(mem, card, "Disk I/O", value,
                                         g_mainConfig.corGraficoDiscoRead, historico.diskRead,
                                         500.0 * 1048576.0, 0.0, hov);
                 break;
@@ -763,7 +757,7 @@ static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
                 snprintf(value, sizeof(value), "%.1f MB/s", (ultimoNetDown + ultimoNetUp) / 1048576.0);
                 snprintf(g_cardSubTxt, sizeof(g_cardSubTxt), "D %.1f  U %.1f",
                          ultimoNetDown / 1048576.0, ultimoNetUp / 1048576.0);
-                DrawDashboardCardLively(mem, card, UiTr("Rede", "Network", "Red"), value,
+                DrawDashboardCardLively(mem, card, "Network", value,
                                         g_mainConfig.corGraficoNetDown, historico.netDown,
                                         100.0 * 1048576.0, 0.0, hov);
                 break;
@@ -781,7 +775,7 @@ static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
                 break;
             default:
                 snprintf(value, sizeof(value), "%.1f C", ObterTemperaturaMaxima());
-                DrawDashboardCardLively(mem, card, UiTr("Temperatura", "Temperature", "Temperatura"), value,
+                DrawDashboardCardLively(mem, card, "Temperature", value,
                                         RGB(245, 158, 11), historico.temp,
                                         85.0, 100.0, hov);
                 break;
@@ -792,9 +786,7 @@ static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
             RECT st = {16, 224, client.right - 16, 256};
             char txt[256];
             snprintf(txt, sizeof(txt),
-                     UiTr("Processo lider: %.1f%% CPU   |   Amostras: %d   |   Clique num cartao para abrir o grafico detalhado",
-                          "Top process: %.1f%% CPU   |   Samples: %d   |   Click a card to open the detailed chart",
-                          "Proceso lider: %.1f%% CPU   |   Muestras: %d   |   Haz clic en una tarjeta para abrir el grafico"),
+                     "Top process: %.1f%% CPU   |   Samples: %d   |   Click a card to open the detailed chart",
                      processoCpuAtual, historico.count);
             SelectObject(mem, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
             SetTextColor(mem, alertaGlobalAtivo ? g_ui.alertText : g_ui.textMuted);
@@ -968,7 +960,7 @@ static void DesenharPainelLatenciaWifi(HDC hdc, RECT client, RECT upper,
     }
 
     /* titulo (clicavel: muda o alvo) */
-    snprintf(txt, sizeof(txt), "Latencia (ping) -> %s   [clique para mudar de alvo]",
+    snprintf(txt, sizeof(txt), "Latency (ping) -> %s   [click to change target]",
              p.ativo ? p.alvoNome : g_pingAlvoNome[g_pingAlvoIdx % PING_ALVOS]);
     SetTextColor(hdc, g_mainConfig.corTextoGrafico);
     TextOutA(hdc, pr.left, top, txt, (int)strlen(txt));
@@ -980,12 +972,12 @@ static void DesenharPainelLatenciaWifi(HDC hdc, RECT client, RECT upper,
         RECT st = {pr.left, top + 19, pr.right, top + 36};
 
         if (p.ultimoMs < 0.0)
-            snprintf(ult, sizeof(ult), "perdido");
+            snprintf(ult, sizeof(ult), "lost");
         else if (p.ultimoMs < 1.0)
             snprintf(ult, sizeof(ult), "<1 ms");
         else
             snprintf(ult, sizeof(ult), "%.0f ms", p.ultimoMs);
-        snprintf(txt, sizeof(txt), "Atual %s | Min %.0f | Med %.1f | Max %.0f ms | Jitter %.1f | Perda %.1f%% (%lu/%lu)",
+        snprintf(txt, sizeof(txt), "Current %s | Min %.0f | Avg %.1f | Max %.0f ms | Jitter %.1f | Loss %.1f%% (%lu/%lu)",
                  ult, p.minMs, p.mediaMs, p.maxMs, p.jitterMs, p.perdaJanela,
                  p.enviados - p.recebidos, p.enviados);
         SetTextColor(hdc, RGB(105, 110, 116));
@@ -993,8 +985,9 @@ static void DesenharPainelLatenciaWifi(HDC hdc, RECT client, RECT upper,
     }
     else if (p.ativo && p.semGateway)
     {
+        const char *noGwMsg = "Gateway not found - click to choose another target";
         SetTextColor(hdc, RGB(190, 55, 45));
-        TextOutA(hdc, pr.left, top + 20, "Gateway nao encontrado - clique para escolher outro alvo", 56);
+        TextOutA(hdc, pr.left, top + 20, noGwMsg, (int)strlen(noGwMsg));
     }
 
     DrawGraphGrid(hdc, pr, maxY);
@@ -1018,9 +1011,9 @@ static void DesenharPainelLatenciaWifi(HDC hdc, RECT client, RECT upper,
         DeleteObject(cp);
 
         if (isnan(v))
-            snprintf(txt, sizeof(txt), "sem dados");
+            snprintf(txt, sizeof(txt), "no data");
         else if (v < 0.0)
-            snprintf(txt, sizeof(txt), "perdido");
+            snprintf(txt, sizeof(txt), "lost");
         else
             snprintf(txt, sizeof(txt), "%.0f ms", v);
         SetTextColor(hdc, g_mainConfig.corTextoGrafico);
@@ -1040,12 +1033,12 @@ static void DesenharPainelLatenciaWifi(HDC hdc, RECT client, RECT upper,
 
             if (!w.adaptador)
             {
-                snprintf(txt, sizeof(txt), "Sem adaptador Wi-Fi (ou servico WLAN parado)");
+                snprintf(txt, sizeof(txt), "No Wi-Fi adapter (or WLAN service stopped)");
                 TextOutA(hdc, wl, y, txt, (int)strlen(txt));
             }
             else if (!w.ligado)
             {
-                snprintf(txt, sizeof(txt), "Desligado");
+                snprintf(txt, sizeof(txt), "Disconnected");
                 TextOutA(hdc, wl, y, txt, (int)strlen(txt));
                 SetTextColor(hdc, RGB(130, 135, 140));
                 TextOutA(hdc, wl, y + 18, w.adaptadorNome, (int)strlen(w.adaptadorNome));
@@ -1058,10 +1051,10 @@ static void DesenharPainelLatenciaWifi(HDC hdc, RECT client, RECT upper,
                                                   : RGB(210, 60, 50);
 
                 SetTextColor(hdc, g_mainConfig.corTextoGrafico);
-                snprintf(txt, sizeof(txt), "Rede: %s", w.ssid);
+                snprintf(txt, sizeof(txt), "Network: %s", w.ssid);
                 TextOutA(hdc, wl, y, txt, (int)strlen(txt));
                 SetTextColor(hdc, RGB(105, 110, 116));
-                snprintf(txt, sizeof(txt), "Sinal: %d%% (~%.0f dBm)", w.qualidade, w.dbm);
+                snprintf(txt, sizeof(txt), "Signal: %d%% (~%.0f dBm)", w.qualidade, w.dbm);
                 TextOutA(hdc, wl, y + 18, txt, (int)strlen(txt));
 
                 bar.left = wl;
@@ -1074,7 +1067,7 @@ static void DesenharPainelLatenciaWifi(HDC hdc, RECT client, RECT upper,
                 if (bf.right > bf.left + 2)
                     UiDrawRoundedRect(hdc, bf, 4, cb, cb, 0);
 
-                snprintf(txt, sizeof(txt), "Velocidade: RX %lu / TX %lu Mbps",
+                snprintf(txt, sizeof(txt), "Speed: RX %lu / TX %lu Mbps",
                          (unsigned long)(w.rxKbps / 1000), (unsigned long)(w.txKbps / 1000));
                 TextOutA(hdc, wl, y + 54, txt, (int)strlen(txt));
                 snprintf(txt, sizeof(txt), "%s | %s", WifiPhyNome(w.phy), WifiAuthNome(w.auth));
@@ -1088,7 +1081,7 @@ static void DesenharPainelLatenciaWifi(HDC hdc, RECT client, RECT upper,
                 {
                     HBRUSH fb = CreateSolidBrush(g_mainConfig.corEixoGrafico);
 
-                    TextOutA(hdc, wl, y + 92, "Historico do sinal (%)", 22);
+                    TextOutA(hdc, wl, y + 92, "Signal history (%)", 18);
                     FrameRect(hdc, &spark, fb);
                     DeleteObject(fb);
                     DrawSeriesView(hdc, spark, historico.wifiSinal, viewStart, viewCount,
@@ -1212,7 +1205,7 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
     case GRAPH_CPU:
     {
         double freqMaxMHz = CpuFreqMaxView(viewStart, viewCount);
-        names[0] = "Utilizacao (%)";
+        names[0] = "Usage (%)";
         names[1] = "Clock (GHz)";
         colors[0] = g_mainConfig.corGraficoCpu;
         colors[1] = RGB(245, 158, 11);
@@ -1221,13 +1214,13 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
 
         if (ultimoCpuFreqMHz > 0.0)
             snprintf(currentText, sizeof(currentText),
-                     "Uso: %.1f%%  |  Clock: %.2f GHz",
+                     "Usage: %.1f%%  |  Clock: %.2f GHz",
                      ultimoCpuPercent, ultimoCpuFreqMHz / 1000.0);
         else
             snprintf(currentText, sizeof(currentText),
-                     "Uso: %.1f%%  |  Clock: N/D", ultimoCpuPercent);
+                     "Usage: %.1f%%  |  Clock: N/A", ultimoCpuPercent);
 
-        DrawGraphLegend(hdc, &client, "CPU — utilizacao e frequencia",
+        DrawGraphLegend(hdc, &client, "CPU — Usage & Frequency",
                         names, colors, n, currentText);
         DrawAlertRegionsView(hdc, graph, historico.cpu, viewStart, viewCount,
                              100.0, limiteCpuPercent);
@@ -1291,14 +1284,14 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
 
     case GRAPH_RAM:
     {
-        names[0] = "RAM usada";
+        names[0] = "Used RAM";
         colors[0] = g_mainConfig.corGraficoRam;
         n = 1;
 
         snprintf(currentText, sizeof(currentText),
-                 "Atual: %.0f%%", ultimoRamPercent);
+                 "Current: %.0f%%", ultimoRamPercent);
 
-        DrawGraphLegend(hdc, &client, "Memoria RAM — historico temporal",
+        DrawGraphLegend(hdc, &client, "RAM Memory — History",
                         names, colors, n, currentText);
         DrawAlertRegionsView(hdc, graph, historico.ram, viewStart, viewCount,
                              100.0, limiteRamPercent);
@@ -1313,12 +1306,12 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
 
     case GRAPH_TEMP:
     {
-        names[0] = "Temperatura";
+        names[0] = "Temperature";
         colors[0] = RGB(245, 158, 11);
         n = 1;
         snprintf(currentText, sizeof(currentText),
-                 "Atual: %.1f C", numZonasTemp > 0 ? historico.temp[historico.pos] : 0.0);
-        DrawGraphLegend(hdc, &client, "Temperatura — historico temporal",
+                 "Current: %.1f C", numZonasTemp > 0 ? historico.temp[historico.pos] : 0.0);
+        DrawGraphLegend(hdc, &client, "Temperature — History",
                         names, colors, n, currentText);
         DrawSeriesAreaView(hdc, graph, historico.temp, viewStart, viewCount,
                            100.0, colors[0]);
@@ -1341,8 +1334,8 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
                 maxVal = historico.diskWrite[i];
         }
 
-        names[0] = "Leitura";
-        names[1] = "Escrita";
+        names[0] = "Read";
+        names[1] = "Write";
         colors[0] = g_mainConfig.corGraficoDiscoRead;
         colors[1] = g_mainConfig.corGraficoDiscoWrite;
         n = 2;
@@ -1352,7 +1345,7 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
                  ultimoDiskRead / 1048576.0,
                  ultimoDiskWrite / 1048576.0);
 
-        DrawGraphLegend(hdc, &client, "Disco — I/O",
+        DrawGraphLegend(hdc, &client, "Disk — I/O",
                         names, colors, n, currentText);
         DrawSeriesAreaView(hdc, graph, historico.diskRead, viewStart, viewCount,
                            maxVal, colors[0]);
@@ -1392,7 +1385,7 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
                  ultimoNetDown / 1048576.0,
                  ultimoNetUp / 1048576.0);
 
-        DrawGraphLegend(hdc, &client, "Trafego de rede",
+        DrawGraphLegend(hdc, &client, "Network Traffic",
                         names, colors, n, currentText);
         DrawSeriesAreaView(hdc, graph, historico.netDown, viewStart, viewCount,
                            maxVal, colors[0]);
@@ -1422,7 +1415,7 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
                  "3D:%.1f%%  Cp:%.1f%%  En:%.1f%%  De:%.1f%%",
                  ultimoGpuPercent, ultimoGpuCopy,
                  ultimoGpuEncode, ultimoGpuDecode);
-        DrawGraphLegend(hdc, &client, "GPU — utilizacao por engine", names, colors, n, currentText);
+        DrawGraphLegend(hdc, &client, "GPU — Usage by Engine", names, colors, n, currentText);
         DrawSeriesAreaView(hdc, graph, historico.gpu, viewStart, viewCount,
                            100.0, colors[0]);
         DrawGraphGrid(hdc, graph, 100.0);
@@ -1448,15 +1441,15 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
                 maxCpu = processoCpuTop[i];
         }
 
-        names[0] = "Processo #1 CPU";
+        names[0] = "Top Process CPU";
         colors[0] = g_mainConfig.corGraficoProcesso;
         n = 1;
 
         snprintf(currentText, sizeof(currentText),
-                 "Pico atual: %.1f%% CPU",
+                 "Current peak: %.1f%% CPU",
                  processoCpuTop[historico.pos]);
 
-        DrawGraphLegend(hdc, &client, "Processo com maior uso de CPU",
+        DrawGraphLegend(hdc, &client, "Highest CPU Process",
                         names, colors, n, currentText);
         DrawSeriesAreaView(hdc, graph, processoCpuTop, viewStart, viewCount,
                            maxCpu, colors[0]);
@@ -1474,7 +1467,7 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
             HFONT oldF = (HFONT)SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
 
             snprintf(line, sizeof(line),
-                     "RAM do processo lider neste instante: %.0f MB",
+                     "Top process RAM right now: %.0f MB",
                      processoRamTop[historico.pos]);
 
             SetTextColor(hdc, g_ui.textSecondary);
@@ -1777,8 +1770,8 @@ LRESULT CALLBACK GraphProc(HWND hwnd, UINT msg,
         POINT pt;
         if (!menu)
             return 0;
-        AppendMenuA(menu, MF_STRING, 1, "Guardar grafico como PNG");
-        AppendMenuA(menu, MF_STRING, 2, "Voltar a agora");
+        AppendMenuA(menu, MF_STRING, 1, "Save chart as PNG");
+        AppendMenuA(menu, MF_STRING, 2, "Back to live");
         GetCursorPos(&pt);
         {
             UINT cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
@@ -1962,7 +1955,7 @@ static void DrawProcessTimeLabels(HDC hdc, RECT rc, int count)
         char text[32];
         int secondsAgo = (int)(((long long)(count - 1) * (4 - i) * intervaloAtualizacaoMs) / 4000);
         if (i == 4)
-            strcpy_s(text, sizeof(text), "agora");
+            strcpy_s(text, sizeof(text), "now");
         else
             snprintf(text, sizeof(text), "-%ds", secondsAgo);
         {
@@ -1978,7 +1971,7 @@ static void DesenharGraficoProcessoDetalhe(HDC hdc, RECT rc,
                                            const double *data, int count,
                                            int pos, double maxY, COLORREF cor)
 {
-    const char *names[1] = {"Processo"};
+    const char *names[1] = {"Process"};
     COLORREF colors[1] = {cor};
     DrawGraphLegend(hdc, &rc, titulo, names, colors, 1, NULL);
     DrawGraphGrid(hdc, rc, maxY);
@@ -2038,8 +2031,8 @@ static LRESULT CALLBACK ProcessDetailProc(HWND hwnd, UINT msg, WPARAM wParam, LP
             }
         }
 
-        snprintf(titulo, sizeof(titulo), "Detalhe do processo  %s  (PID %u)",
-                 g_processDetailName[0] ? g_processDetailName : "desconhecido",
+        snprintf(titulo, sizeof(titulo), "Process detail  %s  (PID %u)",
+                 g_processDetailName[0] ? g_processDetailName : "unknown",
                  g_processDetailPid);
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, g_mainConfig.corTextoGrafico);
@@ -2063,41 +2056,41 @@ static LRESULT CALLBACK ProcessDetailProc(HWND hwnd, UINT msg, WPARAM wParam, LP
             {
                 double c = serie->cpu[serie->pos];
                 double r = serie->ram[serie->pos];
-                snprintf(cpuCur, sizeof(cpuCur), "Atual: %s",
+                snprintf(cpuCur, sizeof(cpuCur), "Current: %s",
                          isnan(c) ? "N/A" : "-");
                 if (!isnan(c))
-                    snprintf(cpuCur, sizeof(cpuCur), "Atual: %.1f%%", c);
-                snprintf(ramCur, sizeof(ramCur), "Atual: %s",
+                    snprintf(cpuCur, sizeof(cpuCur), "Current: %.1f%%", c);
+                snprintf(ramCur, sizeof(ramCur), "Current: %s",
                          isnan(r) ? "N/A" : "-");
                 if (!isnan(r))
-                    snprintf(ramCur, sizeof(ramCur), "Atual: %.0f MB", r);
+                    snprintf(ramCur, sizeof(ramCur), "Current: %.0f MB", r);
             }
             else
             {
-                strcpy_s(cpuCur, sizeof(cpuCur), "Sem historico");
-                strcpy_s(ramCur, sizeof(ramCur), "Sem historico");
+                strcpy_s(cpuCur, sizeof(cpuCur), "No history");
+                strcpy_s(ramCur, sizeof(ramCur), "No history");
             }
 
             if (serie)
             {
-                DesenharGraficoProcessoDetalhe(dc, rCpu, "CPU do processo",
+                DesenharGraficoProcessoDetalhe(dc, rCpu, "Process CPU",
                                                serie->cpu, serie->count, serie->pos,
                                                maxCpu, g_mainConfig.corGraficoProcesso);
-                DesenharGraficoProcessoDetalhe(dc, rRam, "RAM do processo",
+                DesenharGraficoProcessoDetalhe(dc, rRam, "Process RAM",
                                                serie->ram, serie->count, serie->pos,
                                                maxRam, g_mainConfig.corGraficoRam);
             }
             else
             {
                 SetTextColor(dc, RGB(100, 105, 110));
-                DrawTextA(dc, "Ainda nao existe historico para este PID.", -1,
+                DrawTextA(dc, "No history available for this PID yet.", -1,
                           &rCpu, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             }
 
             {
                 RECT inf = {16, client.bottom - 28, client.right - 16, client.bottom - 8};
                 char info[160];
-                snprintf(info, sizeof(info), "%s    |    %s    |    Historico: %d pontos",
+                snprintf(info, sizeof(info), "%s    |    %s    |    History: %d points",
                          cpuCur, ramCur, serie ? serie->count : 0);
                 SetTextColor(dc, g_mainConfig.corTextoGrafico);
                 DrawTextA(dc, info, -1, &inf, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -2142,7 +2135,7 @@ static void AbrirDetalheProcesso(DWORD pid, const char *nome)
     {
         char titulo[256];
         snprintf(titulo, sizeof(titulo), "WinMon — %s (PID %u)",
-                 g_processDetailName[0] ? g_processDetailName : "Processo", pid);
+                 g_processDetailName[0] ? g_processDetailName : "Process", pid);
         SetWindowTextA(hProcessDetail, titulo);
         ShowWindow(hProcessDetail, SW_SHOWNOACTIVATE);
         SetForegroundWindow(hProcessDetail);
@@ -2161,7 +2154,7 @@ static void AbrirDetalheProcesso(DWORD pid, const char *nome)
     {
         char titulo[256];
         snprintf(titulo, sizeof(titulo), "WinMon — %s (PID %u)",
-                 g_processDetailName[0] ? g_processDetailName : "Processo", pid);
+                 g_processDetailName[0] ? g_processDetailName : "Process", pid);
         hProcessDetail = CreateWindowExA(
             WS_EX_TOOLWINDOW,
             wc.lpszClassName, titulo,

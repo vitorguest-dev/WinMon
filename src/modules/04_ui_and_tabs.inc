@@ -121,15 +121,15 @@ static void AplicarIdiomaInterface(void)
     }
 
     if (hAppSubtitle)
-        SetWindowTextA(hAppSubtitle, UiTr("Monitor de Hardware", "Hardware Monitor", "Monitor de Hardware"));
+        SetWindowTextA(hAppSubtitle, "Hardware Monitor");
     if (hBtnOverlay)
-        SetWindowTextA(hBtnOverlay, UiTr("Overlay [Ctrl+Shift+O]", "Overlay [Ctrl+Shift+O]", "Overlay [Ctrl+Shift+O]"));
+        SetWindowTextA(hBtnOverlay, "Overlay [Ctrl+Shift+O]");
     if (hBtnCfgOverlay)
-        SetWindowTextA(hBtnCfgOverlay, UiTr("Config", "Setup", "Ajustes"));
+        SetWindowTextA(hBtnCfgOverlay, "Setup");
     if (hBtnGraphPNG)
-        SetWindowTextA(hBtnGraphPNG, UiTr("Exportar PNG", "Export PNG", "Exportar PNG"));
+        SetWindowTextA(hBtnGraphPNG, "Export PNG");
     if (hSettingsTitle)
-        SetWindowTextA(hSettingsTitle, UiTr("Definicoes do WinMon", "WinMon Settings", "Ajustes de WinMon"));
+        SetWindowTextA(hSettingsTitle, "WinMon Settings");
 
     UiUpdateThemeButtonLabel();
     TtsAtualizarBotaoUI();
@@ -152,10 +152,10 @@ static void AplicarIdiomaInterface(void)
 void AtualizarTituloJanela()
 {
     char titulo[160];
-    const char *base = g_compactMode ? "WinMon — Compacto" : "WinMon — Hardware";
+    const char *base = g_compactMode ? "WinMon — Compact" : "WinMon — Hardware";
     snprintf(titulo, sizeof(titulo), "%s | CPU %.1f%% | RAM %.0f%%%s",
              base, ultimoCpuPercent, ultimoRamPercent,
-             alertaGlobalAtivo ? " | [!] ALERTA" : "");
+             alertaGlobalAtivo ? " | [!] ALERT" : "");
     SetWindowTextA(hMainWindow, titulo);
 }
 
@@ -194,7 +194,7 @@ void AtualizarTooltipTray()
     {
         if (linha[0])
             strncat_s(linha, sizeof(linha), " | ", _TRUNCATE);
-        snprintf(linha + strlen(linha), sizeof(linha) - strlen(linha), "DISCO: R %.1f/W %.1f MB/s", ultimoDiskRead / 1048576.0, ultimoDiskWrite / 1048576.0);
+        snprintf(linha + strlen(linha), sizeof(linha) - strlen(linha), "DISK: R %.1f/W %.1f MB/s", ultimoDiskRead / 1048576.0, ultimoDiskWrite / 1048576.0);
     }
     if (g_trayConfig.mostrarUptime)
     {
@@ -204,7 +204,7 @@ void AtualizarTooltipTray()
         snprintf(linha + strlen(linha), sizeof(linha) - strlen(linha), "UP: %lluh", (unsigned long long)(u / 3600ULL));
     }
     if (!linha[0])
-        strcpy_s(linha, sizeof(linha), "Sem metricas selecionadas");
+        strcpy_s(linha, sizeof(linha), "No metrics selected");
     snprintf(nid.szTip, sizeof(nid.szTip), "WinMon\r\n%s", linha);
 
     /* Só notifica o Shell se o ícone estiver visível */
@@ -235,23 +235,23 @@ void ExportarSnapshot()
         fclose(f);
 
         snprintf(msg, sizeof(msg),
-                 "Snapshot gravado como:\r\n%s", nomeFicheiro);
+                 "Snapshot saved as:\r\n%s", nomeFicheiro);
 
         MessageBoxA(hMainWindow, msg,
-                    "Export concluido", MB_OK | MB_ICONINFORMATION);
+                    "Export complete", MB_OK | MB_ICONINFORMATION);
     }
     else
     {
         MessageBoxA(hMainWindow,
-                    "Nao foi possivel gravar o ficheiro de snapshot.",
-                    "Erro", MB_OK | MB_ICONERROR);
+                    "Could not save the snapshot file.",
+                    "Error", MB_OK | MB_ICONERROR);
     }
 }
 
 static void ExportarGraficoPNG(HWND hwndGraph)
 {
     OPENFILENAMEA ofn;
-    char nome[MAX_PATH] = "winmon_grafico.png";
+    char nome[MAX_PATH] = "winmon_chart.png";
     HDC screen = NULL;
     HDC mem = NULL;
     HBITMAP bmp = NULL;
@@ -283,7 +283,7 @@ static void ExportarGraficoPNG(HWND hwndGraph)
     ofn.hwndOwner = hMainWindow;
     ofn.lpstrFile = nome;
     ofn.nMaxFile = sizeof(nome);
-    ofn.lpstrFilter = "PNG (*.png)\0*.png\0Todos os ficheiros (*.*)\0*.*\0";
+    ofn.lpstrFilter = "PNG (*.png)\0*.png\0All files (*.*)\0*.*\0";
     ofn.lpstrDefExt = "png";
     ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST;
     if (!GetSaveFileNameA(&ofn))
@@ -387,11 +387,11 @@ static void ExportarGraficoPNG(HWND hwndGraph)
 
 cleanup:
     if (success)
-        MessageBoxA(hMainWindow, "Grafico exportado para PNG.",
-                    "Exportar grafico", MB_OK | MB_ICONINFORMATION);
+        MessageBoxA(hMainWindow, "Chart exported to PNG.",
+                    "Export chart", MB_OK | MB_ICONINFORMATION);
     else if (ofn.lpstrFile[0] && nome[0])
-        MessageBoxA(hMainWindow, "Nao foi possivel exportar o grafico para PNG.",
-                    "Erro ao exportar grafico", MB_OK | MB_ICONERROR);
+        MessageBoxA(hMainWindow, "Could not export the chart to PNG.",
+                    "Error exporting chart", MB_OK | MB_ICONERROR);
     if (frame)
         frame->lpVtbl->Release(frame);
     if (encoder)

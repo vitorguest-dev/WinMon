@@ -208,7 +208,7 @@ static void SiConsultar(IWbemServices *svc, const wchar_t *wql, const char *titu
     }
 
     if (idx == 0)
-        SiAnexar(out, cap, "  (informacao indisponivel neste equipamento)\r\n");
+        SiAnexar(out, cap, "  (information unavailable on this machine)\r\n");
     SiAnexar(out, cap, "\r\n");
 
     if (en)
@@ -222,40 +222,40 @@ static void SiConsultar(IWbemServices *svc, const wchar_t *wql, const char *titu
 static DWORD WINAPI SistemaInfoThread(LPVOID arg)
 {
     static const SiCampo cSo[] = {
-        {L"Caption", "Nome", SI_TXT},
-        {L"Version", "Versao", SI_TXT},
+        {L"Caption", "Name", SI_TXT},
+        {L"Version", "Version", SI_TXT},
         {L"BuildNumber", "Build", SI_TXT},
-        {L"OSArchitecture", "Arquitetura", SI_TXT},
-        {L"InstallDate", "Instalado em", SI_DATA}};
+        {L"OSArchitecture", "Architecture", SI_TXT},
+        {L"InstallDate", "Installed on", SI_DATA}};
     static const SiCampo cPc[] = {
-        {L"Manufacturer", "Fabricante", SI_TXT},
-        {L"Model", "Modelo", SI_TXT},
-        {L"TotalPhysicalMemory", "Memoria visivel ao Windows", SI_GB}};
+        {L"Manufacturer", "Manufacturer", SI_TXT},
+        {L"Model", "Model", SI_TXT},
+        {L"TotalPhysicalMemory", "Memory visible to Windows", SI_GB}};
     static const SiCampo cPlaca[] = {
-        {L"Manufacturer", "Fabricante", SI_TXT},
-        {L"Product", "Modelo", SI_TXT},
-        {L"Version", "Revisao", SI_TXT}};
+        {L"Manufacturer", "Manufacturer", SI_TXT},
+        {L"Product", "Model", SI_TXT},
+        {L"Version", "Revision", SI_TXT}};
     static const SiCampo cBios[] = {
-        {L"Manufacturer", "Fabricante", SI_TXT},
-        {L"SMBIOSBIOSVersion", "Versao", SI_TXT},
-        {L"ReleaseDate", "Data", SI_DATA}};
+        {L"Manufacturer", "Manufacturer", SI_TXT},
+        {L"SMBIOSBIOSVersion", "Version", SI_TXT},
+        {L"ReleaseDate", "Date", SI_DATA}};
     static const SiCampo cCpu[] = {
-        {L"Name", "Modelo", SI_TXT},
-        {L"NumberOfCores", "Cores fisicos", SI_TXT},
+        {L"Name", "Model", SI_TXT},
+        {L"NumberOfCores", "Physical cores", SI_TXT},
         {L"NumberOfLogicalProcessors", "Threads", SI_TXT},
-        {L"MaxClockSpeed", "Frequencia maxima", SI_GHZ}};
+        {L"MaxClockSpeed", "Max clock speed", SI_GHZ}};
     static const SiCampo cRam[] = {
-        {L"BankLabel", "Banco", SI_TXT},
-        {L"Manufacturer", "Fabricante", SI_TXT},
-        {L"PartNumber", "Referencia", SI_TXT},
-        {L"Capacity", "Capacidade", SI_GB},
-        {L"SMBIOSMemoryType", "Tipo", SI_TIPO_RAM},
-        {L"Speed", "Velocidade nominal", SI_MHZ},
-        {L"ConfiguredClockSpeed", "Velocidade configurada", SI_MHZ}};
+        {L"BankLabel", "Bank", SI_TXT},
+        {L"Manufacturer", "Manufacturer", SI_TXT},
+        {L"PartNumber", "Part number", SI_TXT},
+        {L"Capacity", "Capacity", SI_GB},
+        {L"SMBIOSMemoryType", "Type", SI_TIPO_RAM},
+        {L"Speed", "Rated speed", SI_MHZ},
+        {L"ConfiguredClockSpeed", "Configured speed", SI_MHZ}};
     static const SiCampo cGpu[] = {
-        {L"Name", "Modelo", SI_TXT},
-        {L"DriverVersion", "Versao do driver", SI_TXT},
-        {L"DriverDate", "Data do driver", SI_DATA}};
+        {L"Name", "Model", SI_TXT},
+        {L"DriverVersion", "Driver version", SI_TXT},
+        {L"DriverDate", "Driver date", SI_DATA}};
 
     HRESULT hrCo;
     IWbemLocator *loc = NULL;
@@ -273,7 +273,7 @@ static DWORD WINAPI SistemaInfoThread(LPVOID arg)
     }
 
     GetLocalTime(&st);
-    SiAnexar(out, SI_BUF_TAMANHO, "INFORMACAO DO SISTEMA  (lida as %02u:%02u)\r\n\r\n",
+    SiAnexar(out, SI_BUF_TAMANHO, "SYSTEM INFORMATION  (read at %02u:%02u)\r\n\r\n",
              (unsigned)st.wHour, (unsigned)st.wMinute);
 
     hrCo = CoInitializeEx(NULL, COINIT_MULTITHREADED);
@@ -288,25 +288,25 @@ static DWORD WINAPI SistemaInfoThread(LPVOID arg)
                                     NULL, EOAC_NONE)))
     {
         SiConsultar(svc, L"SELECT Caption, Version, BuildNumber, OSArchitecture, InstallDate FROM Win32_OperatingSystem",
-                    "SISTEMA OPERATIVO", cSo, 5, 0, out, SI_BUF_TAMANHO);
+                    "OPERATING SYSTEM", cSo, 5, 0, out, SI_BUF_TAMANHO);
         SiConsultar(svc, L"SELECT Manufacturer, Model, TotalPhysicalMemory FROM Win32_ComputerSystem",
-                    "EQUIPAMENTO", cPc, 3, 0, out, SI_BUF_TAMANHO);
+                    "COMPUTER SYSTEM", cPc, 3, 0, out, SI_BUF_TAMANHO);
         SiConsultar(svc, L"SELECT Manufacturer, Product, Version FROM Win32_BaseBoard",
-                    "PLACA-MAE", cPlaca, 3, 0, out, SI_BUF_TAMANHO);
+                    "MOTHERBOARD", cPlaca, 3, 0, out, SI_BUF_TAMANHO);
         SiConsultar(svc, L"SELECT Manufacturer, SMBIOSBIOSVersion, ReleaseDate FROM Win32_BIOS",
                     "BIOS / UEFI", cBios, 3, 0, out, SI_BUF_TAMANHO);
         SiConsultar(svc, L"SELECT Name, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed FROM Win32_Processor",
-                    "PROCESSADOR", cCpu, 4, 1, out, SI_BUF_TAMANHO);
+                    "PROCESSOR", cCpu, 4, 1, out, SI_BUF_TAMANHO);
         SiConsultar(svc, L"SELECT BankLabel, Manufacturer, PartNumber, Capacity, SMBIOSMemoryType, Speed, ConfiguredClockSpeed FROM Win32_PhysicalMemory",
-                    "MODULOS DE MEMORIA", cRam, 7, 1, out, SI_BUF_TAMANHO);
+                    "MEMORY MODULES", cRam, 7, 1, out, SI_BUF_TAMANHO);
         SiConsultar(svc, L"SELECT Name, DriverVersion, DriverDate FROM Win32_VideoController",
-                    "PLACA GRAFICA", cGpu, 3, 1, out, SI_BUF_TAMANHO);
+                    "GRAPHICS ADAPTER", cGpu, 3, 1, out, SI_BUF_TAMANHO);
     }
     else
     {
         SiAnexar(out, SI_BUF_TAMANHO,
-                 "Nao foi possivel consultar o WMI neste equipamento.\r\n"
-                 "Confirme que o servico \"Instrumentacao de Gestao do Windows\" esta ativo.\r\n");
+                 "Could not query WMI on this machine.\r\n"
+                 "Verify that the \"Windows Management Instrumentation\" service is running.\r\n");
     }
 
     if (svc)
@@ -327,7 +327,7 @@ static DWORD WINAPI SistemaInfoThread(LPVOID arg)
 
 static void SistemaInfoCriar(HWND parent)
 {
-    hEditSistema = CreateWindowExA(0, "EDIT", "A consultar o WMI...",
+    hEditSistema = CreateWindowExA(0, "EDIT", "Querying WMI...",
                                    WS_CHILD | WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
                                    0, 0, 100, 100, parent, NULL, GetModuleHandleA(NULL), NULL);
     if (hEditSistema)
