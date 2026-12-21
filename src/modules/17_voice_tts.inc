@@ -45,9 +45,10 @@ typedef struct
     int falarAlertas;
     int anunciarAbas;
     int falarEventos;     /* power, battery, Wi-Fi, USB drives, services, LAN & actions */
-    int falarProcessos;   /* process started / stopped / restarted */
-    int falarConexoes;    /* new established TCP connections */
-    int falarPesquisas;   /* manual search result counts */
+    int falarProcessos;      /* process started / stopped / restarted */
+    int falarConexoes;       /* connection alerts (unusual ports & first external connection per app) */
+    int falarConexoesTodas;  /* verbose: announce all new deduplicated external connections */
+    int falarPesquisas;      /* manual search result counts */
     int pausarFullscreen; /* suppress periodic chatter during fullscreen / gaming */
     int velocidade;       /* -5 to +5 */
     int tom;              /* -5 to +5 (pitch) */
@@ -65,6 +66,7 @@ static VoiceConfig g_voiceConfig = {
     1,  /* falarEventos */
     1,  /* falarProcessos */
     1,  /* falarConexoes */
+    0,  /* falarConexoesTodas (Option A: quiet by default) */
     1,  /* falarPesquisas */
     1,  /* pausarFullscreen */
     1,  /* velocidade */
@@ -132,8 +134,16 @@ static int g_ttsRecentStopCount = 0;
 static ULONGLONG g_ttsLastProcSpeakTick = 0;
 
 /* Connection & search announcement state */
+#define TTS_KNOWN_NET_PROCS_MAX 256
+typedef struct
+{
+    char proc[64];
+    ULONGLONG lastSeenTick;
+} TtsKnownNetProc;
+static TtsKnownNetProc g_ttsKnownNetProcs[TTS_KNOWN_NET_PROCS_MAX];
+static int g_ttsKnownNetProcCount = 0;
 static ULONGLONG g_ttsLastConnSpeakTick = 0;
-static ULONGLONG g_ttsLastBgConnScanTick = 0;
+static ULONGLONG g_ttsLastRiskConnSpeakTick = 0;
 static int g_ttsSearchPending = 0;
 static char g_ttsSearchKeyword[128] = "";
 static int g_ttsSearchCount = 0;
@@ -760,6 +770,7 @@ static void TtsGravarConfig(void)
     WVZ("Eventos", g_voiceConfig.falarEventos);
     WVZ("Processos", g_voiceConfig.falarProcessos);
     WVZ("Conexoes", g_voiceConfig.falarConexoes);
+    WVZ("ConexoesTodas", g_voiceConfig.falarConexoesTodas);
     WVZ("Pesquisas", g_voiceConfig.falarPesquisas);
     WVZ("PausarFullscreen", g_voiceConfig.pausarFullscreen);
     WVZ("Velocidade", g_voiceConfig.velocidade);
@@ -922,6 +933,8 @@ static void TtsCarregarConfig(void)
     g_voiceConfig.falarProcessos = atoi(val) != 0;
     GetPrivateProfileStringA("Voz", "Conexoes", "1", val, sizeof(val), INI_FICHEIRO);
     g_voiceConfig.falarConexoes = atoi(val) != 0;
+    GetPrivateProfileStringA("Voz", "ConexoesTodas", "0", val, sizeof(val), INI_FICHEIRO);
+    g_voiceConfig.falarConexoesTodas = atoi(val) != 0;
     GetPrivateProfileStringA("Voz", "Pesquisas", "1", val, sizeof(val), INI_FICHEIRO);
     g_voiceConfig.falarPesquisas = atoi(val) != 0;
     GetPrivateProfileStringA("Voz", "PausarFullscreen", "1", val, sizeof(val), INI_FICHEIRO);
@@ -1214,27 +1227,102 @@ static const char *TtsPortServiceName(WORD port)
     }
 }
 
-static void TtsAnunciarNovaConexao(const char *proc, DWORD pid, const char *remoto, int portaIncomum)
+/* Tracks processes that have already established external network connections.
+ * Returns 1 if this is the first external connection seen for this process. */
+static int TtsRegistrarProcessoRede(const char *proc)
+{
+    int i, slot;
+    ULONGLONG now;
+
+    if (!proc || !proc[0])
+        return 0;
+
+    now = GetTickCount64();
+    for (i = 0; i < g_ttsKnownNetProcCount; i++)
+    {
+        if (_stricmp(g_ttsKnownNetProcs[i].proc, proc) == 0)
+        {
+            g_ttsKnownNetProcs[i].lastSeenTick = now;
+            return 0;
+        }
+    }
+
+    if (g_ttsKnownNetProcCount < TTS_KNOWN_NET_PROCS_MAX)
+    {
+        slot = g_ttsKnownNetProcCount++;
+    }
+    else
+    {
+        int oldest = 0;
+        for (i = 1; i < g_ttsKnownNetProcCount; i++)
+        {
+            if (g_ttsKnownNetProcs[i].lastSeenTick < g_ttsKnownNetProcs[oldest].lastSeenTick)
+                oldest = i;
+        }
+        slot = oldest;
+    }
+    strncpy_s(g_ttsKnownNetProcs[slot].proc, sizeof(g_ttsKnownNetProcs[slot].proc), proc, _TRUNCATE);
+    g_ttsKnownNetProcs[slot].lastSeenTick = now;
+    return 1;
+}
+
+static int TtsFilaPendente(void)
+{
+    int count = 0;
+    if (!g_ttsLockReady)
+        return 0;
+    EnterCriticalSection(&g_ttsLock);
+    count = g_ttsQueueCount;
+    LeaveCriticalSection(&g_ttsLock);
+    return count;
+}
+
+static void TtsAnunciarNovasConexoes(const char *proc, DWORD pid, const char *remoto,
+                                     int portaIncomum, int novoApp, int extraCount)
 {
     ULONGLONG agora;
     char ip[64];
     char procSpoken[96];
     char msg[320];
+    char extra[64];
     const char *colon;
     const char *svc;
     WORD port = 0;
+
+    (void)pid;
 
     if (!g_voiceConfig.ativo || !g_voiceConfig.falarConexoes)
         return;
     if (!remoto || !remoto[0] || strcmp(remoto, "*") == 0)
         return;
+
+    /* Option A (default): only announce unusual/high-risk ports or the first
+     * external connection of an app. Verbose mode announces all deduplicated
+     * external connections with stricter rate-limiting. */
+    if (!portaIncomum && !novoApp && !g_voiceConfig.falarConexoesTodas)
+        return;
+
     if (!portaIncomum && TtsIsFullscreenOrQuiet())
         return;
 
-    agora = GetTickCount64();
-    if (!portaIncomum && g_ttsLastConnSpeakTick != 0 && (agora - g_ttsLastConnSpeakTick) < 4500ULL)
+    /* Avoid piling up stale normal connection announcements when speech queue is busy */
+    if (!portaIncomum && TtsFilaPendente() >= 2)
         return;
-    g_ttsLastConnSpeakTick = agora;
+
+    agora = GetTickCount64();
+    if (portaIncomum)
+    {
+        if (g_ttsLastRiskConnSpeakTick != 0 && (agora - g_ttsLastRiskConnSpeakTick) < 15000ULL)
+            return;
+        g_ttsLastRiskConnSpeakTick = agora;
+    }
+    else
+    {
+        ULONGLONG cooldown = g_voiceConfig.falarConexoesTodas ? 20000ULL : 15000ULL;
+        if (g_ttsLastConnSpeakTick != 0 && (agora - g_ttsLastConnSpeakTick) < cooldown)
+            return;
+        g_ttsLastConnSpeakTick = agora;
+    }
 
     if (!CxExtrairIP(remoto, ip, sizeof(ip)))
         strncpy_s(ip, sizeof(ip), remoto, _TRUNCATE);
@@ -1244,33 +1332,37 @@ static void TtsAnunciarNovaConexao(const char *proc, DWORD pid, const char *remo
 
     TtsFormatProcessName(proc, procSpoken, sizeof(procSpoken));
     svc = TtsPortServiceName(port);
+    extra[0] = '\0';
 
     if (portaIncomum)
     {
+        if (extraCount > 0)
+            snprintf(extra, sizeof(extra), " Plus %d more.", extraCount);
         if (svc)
             snprintf(msg, sizeof(msg),
-                     "Warning. A new connection was established on unusual port %u, %s: %s, process ID %lu, to %s.",
-                     (unsigned)port, svc, procSpoken, (unsigned long)pid, ip);
+                     "Warning. %s connected to %s on unusual port %u, %s.%s",
+                     procSpoken, ip, (unsigned)port, svc, extra);
         else
             snprintf(msg, sizeof(msg),
-                     "Warning. A new connection was established on unusual port %u: %s, process ID %lu, to %s.",
-                     (unsigned)port, procSpoken, (unsigned long)pid, ip);
+                     "Warning. %s connected to %s on unusual port %u.%s",
+                     procSpoken, ip, (unsigned)port, extra);
         TtsEnfileirar(msg, TTS_PRIO_URGENT, 1, 0);
     }
     else
     {
+        if (extraCount > 0)
+        {
+            if (novoApp && !g_voiceConfig.falarConexoesTodas)
+                snprintf(extra, sizeof(extra), ", plus %d more %s", extraCount, extraCount == 1 ? "app" : "apps");
+            else
+                snprintf(extra, sizeof(extra), ", plus %d more %s", extraCount, extraCount == 1 ? "connection" : "connections");
+        }
         if (svc)
-            snprintf(msg, sizeof(msg),
-                     "A new connection was established: %s, process ID %lu, to %s on port %u, %s.",
-                     procSpoken, (unsigned long)pid, ip, (unsigned)port, svc);
+            snprintf(msg, sizeof(msg), "%s connected on %s%s.", procSpoken, svc, extra);
         else if (port > 0)
-            snprintf(msg, sizeof(msg),
-                     "A new connection was established: %s, process ID %lu, to %s on port %u.",
-                     procSpoken, (unsigned long)pid, ip, (unsigned)port);
+            snprintf(msg, sizeof(msg), "%s connected on port %u%s.", procSpoken, (unsigned)port, extra);
         else
-            snprintf(msg, sizeof(msg),
-                     "A new connection was established: %s, process ID %lu, to %s.",
-                     procSpoken, (unsigned long)pid, ip);
+            snprintf(msg, sizeof(msg), "%s opened a new connection%s.", procSpoken, extra);
         TtsEnfileirar(msg, TTS_PRIO_NORMAL, 0, 0);
     }
 }
@@ -1888,15 +1980,6 @@ static void TtsTickMonitor(void)
     /* 2b. Process lifecycle events (started / stopped / restarted) */
     TtsMonitorarProcessos(agora, quiet);
 
-    /* 2c. Background new-connection monitor when not on the Connections tab */
-    if (g_voiceConfig.falarConexoes && abaAtual != 8 &&
-        (g_ttsLastBgConnScanTick == 0 || (agora - g_ttsLastBgConnScanTick) >= 3000ULL))
-    {
-        g_ttsLastBgConnScanTick = agora;
-        ConexoesRecolher();
-        CxVerificarNovasLigacoes();
-    }
-
     /* 3. Periodic spoken summary (paused in fullscreen / gaming mode) */
     if (!quiet && g_voiceConfig.resumoIntervaloS >= 10)
     {
@@ -1933,9 +2016,10 @@ static void TtsTickMonitor(void)
 #define IDC_VOZ_EDIT_PITCH   7210
 #define IDC_VOZ_CHK_EVENTOS  7211
 #define IDC_VOZ_CHK_QUIET    7212
-#define IDC_VOZ_CHK_PROCS    7213
-#define IDC_VOZ_CHK_CONNS    7214
-#define IDC_VOZ_CHK_SEARCH   7215
+#define IDC_VOZ_CHK_PROCS     7213
+#define IDC_VOZ_CHK_CONNS     7214
+#define IDC_VOZ_CHK_SEARCH    7215
+#define IDC_VOZ_CHK_CONNS_ALL 7216
 
 static char g_ttsVoicesList[TTS_MAX_VOICES][128];
 static int g_ttsVoicesCount = 0;
@@ -1958,6 +2042,8 @@ static INT_PTR CALLBACK DialogoConfigVozProc(HWND hDlg, UINT msg, WPARAM wParam,
         CheckDlgButton(hDlg, IDC_VOZ_CHK_EVENTOS, g_voiceConfig.falarEventos ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(hDlg, IDC_VOZ_CHK_PROCS, g_voiceConfig.falarProcessos ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(hDlg, IDC_VOZ_CHK_CONNS, g_voiceConfig.falarConexoes ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(hDlg, IDC_VOZ_CHK_CONNS_ALL, g_voiceConfig.falarConexoesTodas ? BST_CHECKED : BST_UNCHECKED);
+        EnableWindow(GetDlgItem(hDlg, IDC_VOZ_CHK_CONNS_ALL), g_voiceConfig.falarConexoes ? TRUE : FALSE);
         CheckDlgButton(hDlg, IDC_VOZ_CHK_SEARCH, g_voiceConfig.falarPesquisas ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(hDlg, IDC_VOZ_CHK_QUIET, g_voiceConfig.pausarFullscreen ? BST_CHECKED : BST_UNCHECKED);
         SetDlgItemTextA(hDlg, IDC_VOZ_EDIT_USER, g_voiceConfig.userName);
@@ -1987,6 +2073,10 @@ static INT_PTR CALLBACK DialogoConfigVozProc(HWND hDlg, UINT msg, WPARAM wParam,
     case WM_COMMAND:
         switch (LOWORD(wParam))
         {
+        case IDC_VOZ_CHK_CONNS:
+            EnableWindow(GetDlgItem(hDlg, IDC_VOZ_CHK_CONNS_ALL),
+                         IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_CONNS) == BST_CHECKED ? TRUE : FALSE);
+            return TRUE;
         case IDC_VOZ_BTN_TEST:
         {
             char buf[64];
@@ -2025,6 +2115,7 @@ static INT_PTR CALLBACK DialogoConfigVozProc(HWND hDlg, UINT msg, WPARAM wParam,
             g_voiceConfig.falarEventos = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_EVENTOS) == BST_CHECKED);
             g_voiceConfig.falarProcessos = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_PROCS) == BST_CHECKED);
             g_voiceConfig.falarConexoes = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_CONNS) == BST_CHECKED);
+            g_voiceConfig.falarConexoesTodas = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_CONNS_ALL) == BST_CHECKED);
             g_voiceConfig.falarPesquisas = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_SEARCH) == BST_CHECKED);
             g_voiceConfig.pausarFullscreen = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_QUIET) == BST_CHECKED);
 
@@ -2084,7 +2175,7 @@ static INT_PTR CALLBACK DialogoConfigVozProc(HWND hDlg, UINT msg, WPARAM wParam,
 
 static void MostrarDialogoConfigVoz(HWND hwndPai)
 {
-    static WORD b[1536];
+    static WORD b[2048];
     WORD *p = b;
 #define WSTR_V(s)                \
     do                           \
@@ -2122,11 +2213,11 @@ static void MostrarDialogoConfigVoz(HWND hwndPai)
     DLGTEMPLATE *d = (DLGTEMPLATE *)p;
     d->style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER | DS_SETFONT;
     d->dwExtendedStyle = 0;
-    d->cdit = 23;
+    d->cdit = 24;
     d->x = 0;
     d->y = 0;
     d->cx = 268;
-    d->cy = 305;
+    d->cy = 321;
     p += sizeof(DLGTEMPLATE) / sizeof(WORD);
     *p++ = 0;
     *p++ = 0;
@@ -2138,32 +2229,33 @@ static void MostrarDialogoConfigVoz(HWND hwndPai)
     CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 26, 244, 12, IDC_VOZ_CHK_ALERTAS, 0x0080, L"Speak alerts & recovery (CPU / RAM / Disk / Temp)");
     CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 42, 244, 12, IDC_VOZ_CHK_EVENTOS, 0x0080, L"Announce power, Wi-Fi, USB drives, services & LAN");
     CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 58, 244, 12, IDC_VOZ_CHK_PROCS, 0x0080, L"Announce process started / stopped / restarted");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 74, 244, 12, IDC_VOZ_CHK_CONNS, 0x0080, L"Announce new established connections");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 90, 244, 12, IDC_VOZ_CHK_SEARCH, 0x0080, L"Announce manual search results");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 106, 244, 12, IDC_VOZ_CHK_ABAS, 0x0080, L"Announce tab changes");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 122, 244, 12, IDC_VOZ_CHK_QUIET, 0x0080, L"Pause chatter in fullscreen / gaming mode");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 74, 244, 12, IDC_VOZ_CHK_CONNS, 0x0080, L"Announce connection alerts (risk ports & new apps)");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 24, 90, 232, 12, IDC_VOZ_CHK_CONNS_ALL, 0x0080, L"Also announce all new external connections (verbose)");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 106, 244, 12, IDC_VOZ_CHK_SEARCH, 0x0080, L"Announce manual search results");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 122, 244, 12, IDC_VOZ_CHK_ABAS, 0x0080, L"Announce tab changes");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 138, 244, 12, IDC_VOZ_CHK_QUIET, 0x0080, L"Pause chatter in fullscreen / gaming mode");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 142, 86, 12, -1, 0x0082, L"Username:");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 0, 102, 140, 154, 14, IDC_VOZ_EDIT_USER, 0x0081, L"");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 158, 86, 12, -1, 0x0082, L"Username:");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 0, 102, 156, 154, 14, IDC_VOZ_EDIT_USER, 0x0081, L"");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 164, 86, 12, -1, 0x0082, L"English Voice:");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, 0, 102, 162, 154, 110, IDC_VOZ_COMBO_VOZ, 0x0085, L"");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 180, 86, 12, -1, 0x0082, L"English Voice:");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, 0, 102, 178, 154, 110, IDC_VOZ_COMBO_VOZ, 0x0085, L"");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 188, 140, 12, -1, 0x0082, L"Speed / Rate (-5 to 5):");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, 0, 164, 186, 55, 13, IDC_VOZ_EDIT_RATE, 0x0081, L"1");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 204, 140, 12, -1, 0x0082, L"Speed / Rate (-5 to 5):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, 0, 164, 202, 55, 13, IDC_VOZ_EDIT_RATE, 0x0081, L"1");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 208, 140, 12, -1, 0x0082, L"Pitch (-5 to 5):");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, 0, 164, 206, 55, 13, IDC_VOZ_EDIT_PITCH, 0x0081, L"0");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 224, 140, 12, -1, 0x0082, L"Pitch (-5 to 5):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, 0, 164, 222, 55, 13, IDC_VOZ_EDIT_PITCH, 0x0081, L"0");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 228, 140, 12, -1, 0x0082, L"Volume (0 to 100):");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 164, 226, 55, 13, IDC_VOZ_EDIT_VOL, 0x0081, L"85");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 244, 140, 12, -1, 0x0082, L"Volume (0 to 100):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 164, 242, 55, 13, IDC_VOZ_EDIT_VOL, 0x0081, L"85");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 248, 140, 12, -1, 0x0082, L"Summary interval (s, 0=off):");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 164, 246, 55, 13, IDC_VOZ_EDIT_INT, 0x0081, L"60");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 264, 140, 12, -1, 0x0082, L"Summary interval (s, 0=off):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 164, 262, 55, 13, IDC_VOZ_EDIT_INT, 0x0081, L"60");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 12, 274, 74, 16, IDC_VOZ_BTN_TEST, 0x0080, L"Test Greeting");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 0, 144, 274, 54, 16, IDOK, 0x0080, L"Save");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 202, 274, 54, 16, IDCANCEL, 0x0080, L"Cancel");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 12, 290, 74, 16, IDC_VOZ_BTN_TEST, 0x0080, L"Test Greeting");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 0, 144, 290, 54, 16, IDOK, 0x0080, L"Save");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 202, 290, 54, 16, IDCANCEL, 0x0080, L"Cancel");
 
     DialogBoxIndirectA(GetModuleHandle(NULL), (LPDLGTEMPLATE)b, hwndPai, DialogoConfigVozProc);
 #undef WSTR_V

@@ -670,7 +670,9 @@ static void TtsAtualizarBotaoUI(void);
 static void TtsProximaVoz(void);
 static void TtsMostrarMenuVozes(HWND hwndPai);
 static void TtsAnunciarNovoDispositivoLan(int count);
-static void TtsAnunciarNovaConexao(const char *proc, DWORD pid, const char *remoto, int portaIncomum);
+static void TtsAnunciarNovasConexoes(const char *proc, DWORD pid, const char *remoto,
+                                     int portaIncomum, int novoApp, int extraCount);
+static int TtsRegistrarProcessoRede(const char *proc);
 static void TtsAgendarPesquisa(const char *area, const char *keyword, int count);
 static void TtsExecutarPesquisaPendente(void);
 static void TtsAnunciarServico(const char *serviceName, const char *action);

@@ -4,3 +4,4 @@ timestamp,recurso,valor,limite,culpado
 2026-12-20 14:31:28,RAM,33.00,30.00,svchost.exe (1544 MB)
 2026-12-20 14:31:40,RAM,31.00,30.00,svchost.exe (613 MB)
 2026-12-20 18:00:39,RAM,35.00,20.00,explorer.exe (498 MB)
+2026-12-21 17:54:04,RAM,19.00,10.00,explorer.exe (371 MB)

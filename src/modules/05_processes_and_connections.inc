@@ -689,7 +689,7 @@ static CxDnsEntry g_cxDns[CX_DNS_CACHE];
 static CRITICAL_SECTION g_cxDnsLock;
 static int g_cxDnsLockReady=0;
 static volatile LONG g_cxDnsThreads=0;
-typedef struct { DWORD pid; BYTE udp,v6; char local[72],remoto[72]; } CxConhecida;
+typedef struct { BYTE udp, v6; char proc[64], remoto[72]; ULONGLONG lastSeenTick; } CxConhecida;
 static CxConhecida g_cxConhecidas[CX_CONHECIDAS_MAX];
 static int g_cxConhecidasN=0, g_cxConhecidasInit=0;
 static ULONGLONG g_cxUltimoAlerta=0;
@@ -739,26 +739,135 @@ static const char *CxDnsNome(const char *endpoint)
     if(freeIdx>=0) { HANDLE th; InterlockedIncrement(&g_cxDnsThreads); th=CreateThread(NULL,0,CxResolverThread,(LPVOID)(INT_PTR)freeIdx,0,NULL); if(th) CloseHandle(th); else { InterlockedDecrement(&g_cxDnsThreads); InterlockedExchange(&g_cxDns[freeIdx].state,2); } }
     return pending;
 }
-static int CxEhConhecida(const ConexaoInfo *c)
+static int CxIpEhLoopback(const char *endpoint)
 {
-    int i; for(i=0;i<g_cxConhecidasN;i++) if(g_cxConhecidas[i].pid==c->pid && g_cxConhecidas[i].udp==c->udp && g_cxConhecidas[i].v6==c->v6 && strcmp(g_cxConhecidas[i].local,c->local)==0 && strcmp(g_cxConhecidas[i].remoto,c->remoto)==0) return 1;
+    char ip[64];
+    if (!CxExtrairIP(endpoint, ip, sizeof(ip)))
+        return 1;
+    if (strcmp(ip, "::1") == 0 || strcmp(ip, "::") == 0 ||
+        strcmp(ip, "0.0.0.0") == 0 || strncmp(ip, "127.", 4) == 0 ||
+        _strnicmp(ip, "::ffff:127.", 11) == 0)
+        return 1;
     return 0;
+}
+static int CxEhConhecida(const ConexaoInfo *c, ULONGLONG now)
+{
+    int i;
+    for (i = 0; i < g_cxConhecidasN; i++)
+    {
+        if (g_cxConhecidas[i].udp == c->udp &&
+            g_cxConhecidas[i].v6 == c->v6 &&
+            _stricmp(g_cxConhecidas[i].proc, c->proc) == 0 &&
+            strcmp(g_cxConhecidas[i].remoto, c->remoto) == 0)
+        {
+            g_cxConhecidas[i].lastSeenTick = now;
+            return 1;
+        }
+    }
+    return 0;
+}
+static void CxRegistarConhecida(const ConexaoInfo *c, ULONGLONG now)
+{
+    int slot;
+    if (g_cxConhecidasN < CX_CONHECIDAS_MAX)
+    {
+        slot = g_cxConhecidasN++;
+    }
+    else
+    {
+        int i, oldest = 0;
+        for (i = 1; i < g_cxConhecidasN; i++)
+        {
+            if (g_cxConhecidas[i].lastSeenTick < g_cxConhecidas[oldest].lastSeenTick)
+                oldest = i;
+        }
+        slot = oldest;
+    }
+    g_cxConhecidas[slot].udp = c->udp;
+    g_cxConhecidas[slot].v6 = c->v6;
+    strncpy_s(g_cxConhecidas[slot].proc, sizeof(g_cxConhecidas[slot].proc), c->proc, _TRUNCATE);
+    strncpy_s(g_cxConhecidas[slot].remoto, sizeof(g_cxConhecidas[slot].remoto), c->remoto, _TRUNCATE);
+    g_cxConhecidas[slot].lastSeenTick = now;
 }
 static void CxVerificarNovasLigacoes(void)
 {
-    int i, alertou=0; ULONGLONG now=GetTickCount64();
-    if(!g_cxConhecidasInit || g_cxConhecidasN + g_conexoesTotal >= CX_CONHECIDAS_MAX) {
-        g_cxConhecidasN=0;
-        for(i=0;i<g_conexoesTotal && g_cxConhecidasN<CX_CONHECIDAS_MAX;i++){ ConexaoInfo*c=&g_conexoes[i]; CxConhecida*k=&g_cxConhecidas[g_cxConhecidasN++]; k->pid=c->pid;k->udp=c->udp;k->v6=c->v6;strncpy_s(k->local,sizeof(k->local),c->local,_TRUNCATE);strncpy_s(k->remoto,sizeof(k->remoto),c->remoto,_TRUNCATE);}
-        g_cxConhecidasInit=1; return;
-    }
-    for(i=0;i<g_conexoesTotal;i++) { ConexaoInfo*c=&g_conexoes[i]; if(CxEhConhecida(c)) continue;
-        if(g_cxConhecidasN>=CX_CONHECIDAS_MAX) { g_cxConhecidasN=0; break; }
-        { CxConhecida*k=&g_cxConhecidas[g_cxConhecidasN++];k->pid=c->pid;k->udp=c->udp;k->v6=c->v6;strncpy_s(k->local,sizeof(k->local),c->local,_TRUNCATE);strncpy_s(k->remoto,sizeof(k->remoto),c->remoto,_TRUNCATE); }
-        if(!c->udp && c->estabelecida && strcmp(c->remoto,"*")!=0) {
-            TtsAnunciarNovaConexao(c->proc, c->pid, c->remoto, c->portaIncomum);
-            if(!alertou && now-g_cxUltimoAlerta>15000) { char msg[180]; snprintf(msg,sizeof(msg),"New connection from %s (PID %lu): %s",c->proc,(unsigned long)c->pid,c->remoto); EnviarBalloon("WinMon — New Connection",msg); g_cxUltimoAlerta=now; alertou=1; }
+    int i;
+    ULONGLONG now = GetTickCount64();
+    const ConexaoInfo *bestTts = NULL;
+    int bestTtsPrio = 0; /* 3=unusual port, 2=first external conn for app, 1=normal external */
+    int bestTtsNovoApp = 0;
+    int novosTotal = 0, novosIncomuns = 0, novosApps = 0;
+    const ConexaoInfo *bestBalloon = NULL;
+
+    if (!g_cxConhecidasInit)
+    {
+        g_cxConhecidasN = 0;
+        for (i = 0; i < g_conexoesTotal; i++)
+        {
+            const ConexaoInfo *c = &g_conexoes[i];
+            if (c->udp || !c->estabelecida || strcmp(c->remoto, "*") == 0)
+                continue;
+            if (!CxEhConhecida(c, now))
+                CxRegistarConhecida(c, now);
+            if (!CxIpEhLoopback(c->remoto))
+                TtsRegistrarProcessoRede(c->proc);
         }
+        g_cxConhecidasInit = 1;
+        return;
+    }
+
+    for (i = 0; i < g_conexoesTotal; i++)
+    {
+        const ConexaoInfo *c = &g_conexoes[i];
+        int novoApp, prio;
+
+        if (c->udp || !c->estabelecida || strcmp(c->remoto, "*") == 0)
+            continue;
+        if (CxEhConhecida(c, now))
+            continue;
+
+        CxRegistarConhecida(c, now);
+
+        if (CxIpEhLoopback(c->remoto))
+            continue;
+
+        novoApp = TtsRegistrarProcessoRede(c->proc);
+        novosTotal++;
+        if (c->portaIncomum)
+            novosIncomuns++;
+        if (novoApp)
+            novosApps++;
+
+        prio = c->portaIncomum ? 3 : (novoApp ? 2 : 1);
+        if (prio > bestTtsPrio)
+        {
+            bestTtsPrio = prio;
+            bestTts = c;
+            bestTtsNovoApp = novoApp;
+        }
+
+        if (!bestBalloon || (c->portaIncomum && !bestBalloon->portaIncomum))
+            bestBalloon = c;
+    }
+
+    if (bestTts)
+    {
+        int extra = (bestTtsPrio == 3) ? (novosIncomuns - 1)
+                  : (bestTtsPrio == 2) ? (novosApps - 1)
+                                       : (novosTotal - 1);
+        if (extra < 0)
+            extra = 0;
+        TtsAnunciarNovasConexoes(bestTts->proc, bestTts->pid, bestTts->remoto,
+                                 bestTts->portaIncomum, bestTtsNovoApp, extra);
+    }
+
+    if (bestBalloon && now - g_cxUltimoAlerta > 15000ULL)
+    {
+        char msg[180];
+        snprintf(msg, sizeof(msg), "New connection from %s (PID %lu): %s",
+                 bestBalloon->proc, (unsigned long)bestBalloon->pid, bestBalloon->remoto);
+        EnviarBalloon("WinMon — New Connection", msg);
+        g_cxUltimoAlerta = now;
     }
 }
 

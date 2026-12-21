@@ -1677,9 +1677,15 @@ void AtualizarMonitor()
 
     if (abaAtual == 8 && !g_compactMode)
         AtualizarLigacoes();
-    else { /* deteccao de novas ligacoes continua ativa fora da aba */
-        ConexoesRecolher();
-        CxVerificarNovasLigacoes();
+    else { /* deteccao de novas ligacoes continua ativa fora da aba (throttled a 3s) */
+        static ULONGLONG s_lastBgCxTick = 0;
+        ULONGLONG agoraCx = GetTickCount64();
+        if (s_lastBgCxTick == 0 || (agoraCx - s_lastBgCxTick) >= 3000ULL)
+        {
+            s_lastBgCxTick = agoraCx;
+            ConexoesRecolher();
+            CxVerificarNovasLigacoes();
+        }
     }
 
     AtualizarOverlay();
