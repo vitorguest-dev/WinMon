@@ -26,6 +26,186 @@ typedef enum GraphUnitKind
 
 static UiBackBuffer g_uiProcDetailBB = {0};
 static int g_pingTargetHover = 0;
+static RECT g_diskRefreshRect = {0};
+static int g_diskRefreshHover = 0;
+
+/* Interactive chart state: legend series toggle & time-window preset pills */
+static unsigned int g_graphHiddenMask[7] = {0};
+static RECT g_legendChipRects[7][4];
+static int g_legendChipCount[7] = {0};
+static int g_legendHoverType = -1;
+static int g_legendHoverIdx = -1;
+
+#define GRAPH_PRESET_COUNT 4
+static const int g_presetSeconds[GRAPH_PRESET_COUNT] = {30, 60, 300, 0}; /* 0 = Max */
+static const char *g_presetLabels[GRAPH_PRESET_COUNT] = {"30s", "1m", "5m", "Max"};
+static RECT g_presetRects[7][GRAPH_PRESET_COUNT];
+static int g_presetHoverType = -1;
+static int g_presetHoverIdx = -1;
+
+static int GraphSeriesVisible(GraphType type, int seriesIdx)
+{
+    if (type < GRAPH_CPU || type > GRAPH_PROCESS || seriesIdx < 0 || seriesIdx >= 4)
+        return 1;
+    return ((g_graphHiddenMask[type] & (1u << seriesIdx)) == 0);
+}
+
+static void GraphApplyTimePreset(GraphType type, int presetIdx)
+{
+    GraphViewState *view;
+    int sec, targetVis;
+
+    if (type < GRAPH_CPU || type > GRAPH_PROCESS || presetIdx < 0 || presetIdx >= GRAPH_PRESET_COUNT)
+        return;
+    if (historico.count <= 0)
+        return;
+
+    view = &g_graphViews[type];
+    sec = g_presetSeconds[presetIdx];
+    if (sec <= 0)
+    {
+        targetVis = historico.count;
+    }
+    else
+    {
+        UINT ms = intervaloAtualizacaoMs > 0 ? intervaloAtualizacaoMs : 1000;
+        targetVis = (int)(((long long)sec * 1000LL) / (long long)ms) + 1;
+        if (targetVis < GRAPH_MIN_VISIBLE)
+            targetVis = GRAPH_MIN_VISIBLE;
+        if (targetVis > HISTORICO_PONTOS)
+            targetVis = HISTORICO_PONTOS;
+        if (targetVis > historico.count)
+            targetVis = historico.count;
+    }
+
+    view->visible = targetVis;
+    view->endOffset = 0;
+    view->dragging = 0;
+}
+
+static int GraphActivePreset(GraphType type, int viewCount)
+{
+    int i;
+    UINT ms = intervaloAtualizacaoMs > 0 ? intervaloAtualizacaoMs : 1000;
+    if (type < GRAPH_CPU || type > GRAPH_PROCESS || g_graphViews[type].endOffset != 0)
+        return -1;
+    if (historico.count > 0 && viewCount >= historico.count)
+        return 3; /* Max */
+    for (i = 0; i < 3; i++)
+    {
+        int expected = (int)(((long long)g_presetSeconds[i] * 1000LL) / (long long)ms) + 1;
+        if (abs(viewCount - expected) <= 2)
+            return i;
+    }
+    return -1;
+}
+
+static void GraphComputeStats(const double *data, int start, int count,
+                              double *outMin, double *outAvg, double *outMax, int *outValid)
+{
+    double mn = 0.0, mx = 0.0, sum = 0.0;
+    int valid = 0, i;
+
+    for (i = 0; i < count; i++)
+    {
+        double v = data[HistoricoIndex(start + i)];
+        if (isnan(v) || v < 0.0)
+            continue;
+        if (valid == 0)
+        {
+            mn = mx = v;
+        }
+        else
+        {
+            if (v < mn) mn = v;
+            if (v > mx) mx = v;
+        }
+        sum += v;
+        valid++;
+    }
+
+    if (outMin) *outMin = mn;
+    if (outAvg) *outAvg = valid > 0 ? (sum / (double)valid) : 0.0;
+    if (outMax) *outMax = mx;
+    if (outValid) *outValid = valid;
+}
+
+static void DrawSessionMarkers(HDC hdc, RECT plot, int start, int count)
+{
+    ULONGLONG tFirst, tLast;
+    size_t i;
+    int plotW = plot.right - plot.left;
+    HPEN pen;
+    HPEN oldPen;
+    HFONT oldF;
+    int lastTagRight = plot.left - 10;
+
+    if (count < 2 || plotW <= 10 || !g_sessionLockReady || g_sessionMarkerCount == 0)
+        return;
+
+    tFirst = historico.tickMs[HistoricoIndex(start)];
+    tLast = historico.tickMs[HistoricoIndex(start + count - 1)];
+    if (tLast <= tFirst)
+        return;
+
+    pen = CreatePen(PS_DOT, 1, UiBlendColor(g_ui.warnText, g_mainConfig.corFundoGrafico, 190));
+    if (!pen)
+        return;
+
+    oldPen = (HPEN)SelectObject(hdc, pen);
+    oldF = (HFONT)SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+    SetBkMode(hdc, TRANSPARENT);
+
+    EnterCriticalSection(&g_sessionLock);
+    for (i = 0; i < g_sessionMarkerCount; i++)
+    {
+        ULONGLONG mt = g_sessionMarkers[i].tickMs;
+        double rel;
+        int x;
+        char tag[24];
+        SIZE tsz = {0, 0};
+
+        if (mt < tFirst || mt > tLast)
+            continue;
+
+        rel = (double)(mt - tFirst) / (double)(tLast - tFirst);
+        x = plot.left + (int)(rel * (double)plotW);
+
+        MoveToEx(hdc, x, plot.top, NULL);
+        LineTo(hdc, x, plot.bottom);
+
+        snprintf(tag, sizeof(tag), "M%u", (unsigned)(i + 1));
+        GetTextExtentPoint32A(hdc, tag, (int)strlen(tag), &tsz);
+        {
+            RECT tr = {x - (tsz.cx + 10) / 2, plot.top + 2, x + (tsz.cx + 10) / 2 + 1, plot.top + 18};
+            if (tr.left < plot.left + 2)
+            {
+                int shift = (plot.left + 2) - tr.left;
+                tr.left += shift;
+                tr.right += shift;
+            }
+            if (tr.right > plot.right - 2)
+            {
+                int shift = tr.right - (plot.right - 2);
+                tr.left -= shift;
+                tr.right -= shift;
+            }
+            if (tr.left > lastTagRight + 3)
+            {
+                COLORREF bgCol = UiBlendColor(g_ui.warnText, g_mainConfig.corFundoGrafico, g_ui.isDark ? 45 : 32);
+                UiDrawRoundedRect(hdc, tr, 6, bgCol, g_ui.warnText, 1);
+                SetTextColor(hdc, g_ui.warnText);
+                DrawTextA(hdc, tag, -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                lastTagRight = tr.right;
+            }
+        }
+    }
+    LeaveCriticalSection(&g_sessionLock);
+
+    SelectObject(hdc, oldF);
+    SelectObject(hdc, oldPen);
+    DeleteObject(pen);
+}
 
 /* ------------------------------------------------------------------------- */
 /* Shared layout & formatting helpers                                        */
@@ -115,6 +295,30 @@ static void GraphComputeLayout(RECT client, GraphType type,
 
         card.bottom = client.bottom - padBot - desiredH - 12;
         if (card.bottom - card.top < 200)
+        {
+            card.bottom = client.bottom - padBot;
+        }
+        else
+        {
+            extra.left = padX;
+            extra.top = card.bottom + 12;
+            extra.right = client.right - padX;
+            extra.bottom = client.bottom - padBot;
+        }
+    }
+    else if (type == GRAPH_DISK && g_diskHealthCount > 0 && client.bottom >= 420)
+    {
+        int cols = (g_diskHealthCount <= 3) ? g_diskHealthCount : 3;
+        int rows = (g_diskHealthCount + cols - 1) / cols;
+        int desiredH = rows * 108 + 46;
+        int maxExtraH = (client.bottom * 42) / 100;
+        if (desiredH > maxExtraH)
+            desiredH = maxExtraH;
+        if (desiredH < 134)
+            desiredH = 134;
+
+        card.bottom = client.bottom - padBot - desiredH - 12;
+        if (card.bottom - card.top < 190)
         {
             card.bottom = client.bottom - padBot;
         }
@@ -587,12 +791,17 @@ static void DrawGraphFooter(HDC hdc, RECT card, GraphType type,
     char spanText[64];
     int secondsSpan = 0;
     int isLive = 1;
+    int activePreset = -1;
+    int p, px;
     RECT pillRc, hintRc;
     HFONT oldF;
     SIZE sz = {0, 0};
 
     if (type >= GRAPH_CPU && type <= GRAPH_PROCESS)
+    {
         isLive = (g_graphViews[type].endOffset == 0);
+        activePreset = GraphActivePreset(type, count);
+    }
 
     if (count > 1)
     {
@@ -614,7 +823,7 @@ static void DrawGraphFooter(HDC hdc, RECT card, GraphType type,
     GetTextExtentPoint32A(hdc, spanText, (int)strlen(spanText), &sz);
 
     pillRc.left = card.left + 16;
-    pillRc.top = card.bottom - 22;
+    pillRc.top = card.bottom - 23;
     pillRc.right = pillRc.left + sz.cx + 18;
     pillRc.bottom = card.bottom - 5;
 
@@ -622,7 +831,45 @@ static void DrawGraphFooter(HDC hdc, RECT card, GraphType type,
                   g_ui.bgInput, g_ui.border,
                   g_ui.textSecondary, spanText, g_fontSmall, 0, 0);
 
-    hintRc.left = pillRc.right + 12;
+    /* Quick time-window preset pills: 30s, 1m, 5m, Max */
+    px = pillRc.right + 8;
+    for (p = 0; p < GRAPH_PRESET_COUNT; p++)
+    {
+        SIZE psz = {0, 0};
+        RECT pr;
+        int isAct = (p == activePreset);
+        int isHov = (g_presetHoverType == (int)type && g_presetHoverIdx == p);
+        COLORREF pBg, pBd, pFg;
+
+        GetTextExtentPoint32A(hdc, g_presetLabels[p], (int)strlen(g_presetLabels[p]), &psz);
+        pr = (RECT){px, pillRc.top, px + psz.cx + 16, pillRc.bottom};
+        if (type >= GRAPH_CPU && type <= GRAPH_PROCESS)
+            g_presetRects[type][p] = pr;
+
+        if (isAct)
+        {
+            pBg = g_ui.bgNavActive;
+            pBd = g_ui.accent;
+            pFg = g_ui.navTextActive;
+        }
+        else if (isHov)
+        {
+            pBg = g_ui.bgBtnHover;
+            pBd = g_ui.borderHover;
+            pFg = g_ui.textPrimary;
+        }
+        else
+        {
+            pBg = g_ui.bgBtn;
+            pBd = g_ui.border;
+            pFg = g_ui.textSecondary;
+        }
+
+        GraphDrawPill(hdc, pr, pBg, pBd, pFg, g_presetLabels[p], g_fontSmall, 0, 0);
+        px = pr.right + 5;
+    }
+
+    hintRc.left = px + 8;
     hintRc.top = pillRc.top;
     hintRc.right = card.right - 16;
     hintRc.bottom = pillRc.bottom;
@@ -630,8 +877,8 @@ static void DrawGraphFooter(HDC hdc, RECT card, GraphType type,
     if (hintRc.right > hintRc.left + 80)
     {
         const char *hint = isLive
-                               ? "Drag to pan  |  Wheel to zoom  |  Right-click for options"
-                               : "Viewing history  |  Double-click to return to live";
+                               ? "Drag: pan  |  Wheel: zoom  |  Ctrl+Shift+M: marker"
+                               : "Viewing history  |  Double-click: live";
         SetBkMode(hdc, TRANSPARENT);
         SetTextColor(hdc, isLive ? g_ui.textMuted : g_ui.accent);
         DrawTextA(hdc, hint, -1, &hintRc,
@@ -641,9 +888,9 @@ static void DrawGraphFooter(HDC hdc, RECT card, GraphType type,
     SelectObject(hdc, oldF);
 }
 
-static void DrawGraphHeader(HDC hdc, RECT card, const char *title,
+static void DrawGraphHeader(HDC hdc, RECT card, GraphType type, const char *title,
                             const char **names, COLORREF *colors, int n,
-                            const char *currentText, int isLive)
+                            const char *currentText, const char *statsText, int isLive)
 {
     HFONT oldFont;
     SIZE titleSz = {0, 0};
@@ -651,6 +898,10 @@ static void DrawGraphHeader(HDC hdc, RECT card, const char *title,
     RECT titleRect, badgeRect, valRect;
     int x, i;
     int divY = card.top + 66;
+    int toggleable = (n > 1);
+
+    if (type >= GRAPH_CPU && type <= GRAPH_PROCESS)
+        g_legendChipCount[type] = 0;
 
     SetBkMode(hdc, TRANSPARENT);
     oldFont = (HFONT)SelectObject(hdc, g_fontHeading ? g_fontHeading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
@@ -694,30 +945,65 @@ static void DrawGraphHeader(HDC hdc, RECT card, const char *title,
         }
     }
 
-    /* Auto-measured series legend pills */
+    /* Auto-measured interactive series legend pills */
     SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
     x = card.left + 18;
-    for (i = 0; i < n; i++)
+    for (i = 0; i < n && i < 4; i++)
     {
         SIZE lsz = {0, 0};
         RECT chip, dot, txt;
+        int visible = GraphSeriesVisible(type, i);
+        int hovered = (toggleable && g_legendHoverType == (int)type && g_legendHoverIdx == i);
+        COLORREF chipBg, chipBd, dotCol, txtCol;
+
         GetTextExtentPoint32A(hdc, names[i], (int)strlen(names[i]), &lsz);
         chip = (RECT){x, card.top + 41, x + lsz.cx + 26, card.top + 59};
         if (chip.right > card.right - 16)
             break;
 
-        UiDrawRoundedRect(hdc, chip, 9,
-                          UiBlendColor(colors[i], g_mainConfig.corFundoGrafico, g_ui.isDark ? 24 : 18),
-                          UiBlendColor(colors[i], g_ui.border, 90), 1);
+        if (type >= GRAPH_CPU && type <= GRAPH_PROCESS && toggleable)
+        {
+            g_legendChipRects[type][i] = chip;
+            g_legendChipCount[type] = i + 1;
+        }
+
+        if (visible)
+        {
+            chipBg = UiBlendColor(colors[i], g_mainConfig.corFundoGrafico,
+                                  hovered ? (g_ui.isDark ? 42 : 30) : (g_ui.isDark ? 24 : 18));
+            chipBd = hovered ? colors[i] : UiBlendColor(colors[i], g_ui.border, 90);
+            dotCol = colors[i];
+            txtCol = hovered ? g_ui.textPrimary : g_ui.textSecondary;
+        }
+        else
+        {
+            chipBg = g_ui.bgInput;
+            chipBd = hovered ? g_ui.borderHover : g_ui.border;
+            dotCol = g_ui.textMuted;
+            txtCol = g_ui.textMuted;
+        }
+
+        UiDrawRoundedRect(hdc, chip, 9, chipBg, chipBd, 1);
 
         dot = (RECT){chip.left + 7, chip.top + 5, chip.left + 15, chip.bottom - 5};
-        UiDrawRoundedRect(hdc, dot, 4, colors[i], colors[i], 0);
+        if (visible)
+            UiDrawRoundedRect(hdc, dot, 4, dotCol, dotCol, 0);
+        else
+            UiDrawRoundedRect(hdc, dot, 4, chipBg, dotCol, 1);
 
         txt = (RECT){dot.right + 5, chip.top, chip.right - 6, chip.bottom};
-        SetTextColor(hdc, g_ui.textSecondary);
+        SetTextColor(hdc, txtCol);
         DrawTextA(hdc, names[i], -1, &txt, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
         x = chip.right + 8;
+    }
+
+    /* Visible window Min / Avg / Peak summary on the right of row 2 */
+    if (statsText && statsText[0] && x + 120 < card.right - 16)
+    {
+        RECT sr = {x + 8, card.top + 41, card.right - 16, card.top + 59};
+        SetTextColor(hdc, g_ui.textMuted);
+        DrawTextA(hdc, statsText, -1, &sr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     }
 
     /* Subtle header divider */
@@ -1581,6 +1867,196 @@ static void DrawCpuCoreCards(HDC hdc, RECT area, int viewStart, int viewCount)
 }
 
 /* ------------------------------------------------------------------------- */
+/* Storage Health (S.M.A.R.T. / NVMe) Fluent panel (Disk tab bottom row)     */
+/* ------------------------------------------------------------------------- */
+
+static void DrawDiskHealthPanel(HDC hdc, RECT area)
+{
+    int count = g_diskHealthCount;
+    int cols, rows, gap = 10;
+    int innerL, innerT, innerW, innerH, cw, ch;
+    int i;
+    HFONT oldF;
+
+    SetRectEmpty(&g_diskRefreshRect);
+    if (count <= 0 || area.bottom - area.top < 96 || area.right - area.left < 220)
+        return;
+
+    UiDrawElevatedCard(hdc, area, 12, g_mainConfig.corFundoGrafico, g_ui.border, 0);
+
+    oldF = (HFONT)SelectObject(hdc, g_fontSubheading ? g_fontSubheading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+    SetBkMode(hdc, TRANSPARENT);
+
+    {
+        char hdr[80];
+        RECT hr = {area.left + 16, area.top + 8, area.right - 110, area.top + 30};
+        snprintf(hdr, sizeof(hdr), "Storage Health (S.M.A.R.T. / NVMe)  -  %d %s",
+                 count, count == 1 ? "drive" : "drives");
+        SetTextColor(hdc, g_mainConfig.corTextoGrafico);
+        DrawTextA(hdc, hdr, -1, &hr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    }
+
+    /* Clickable Refresh pill */
+    {
+        RECT rr = {area.right - 88, area.top + 9, area.right - 14, area.top + 29};
+        GraphDrawPill(hdc, rr,
+                      g_diskRefreshHover ? g_ui.bgBtnHover : g_ui.bgBtn,
+                      g_diskRefreshHover ? g_ui.borderHover : g_ui.border,
+                      g_ui.textPrimary, "Refresh", g_fontSmall, 0, 0);
+        g_diskRefreshRect = rr;
+    }
+
+    cols = (count <= 3) ? count : 3;
+    if (area.right - area.left < 620 && cols > 2)
+        cols = 2;
+    rows = (count + cols - 1) / cols;
+
+    innerL = area.left + 14;
+    innerT = area.top + 36;
+    innerW = (area.right - area.left) - 28;
+    innerH = (area.bottom - innerT) - 12;
+    cw = (innerW - gap * (cols - 1)) / cols;
+    ch = (innerH - gap * (rows - 1)) / rows;
+
+    if (cw >= 140 && ch >= 58)
+    {
+        for (i = 0; i < count; i++)
+        {
+            const DiskHealthInfo *d = &g_diskHealth[i];
+            int col = i % cols;
+            int row = i / cols;
+            RECT dc = {
+                innerL + col * (cw + gap),
+                innerT + row * (ch + gap),
+                innerL + col * (cw + gap) + cw,
+                innerT + row * (ch + gap) + ch};
+            COLORREF stBg, stFg, stBd;
+            COLORREF tempCol = g_ui.textPrimary;
+            char capTxt[32], metaTxt[96], tempTxt[24];
+            int y = dc.top + 7;
+
+            if (d->status == 2)
+            {
+                stBg = g_ui.alertBg;
+                stFg = g_ui.alertText;
+            }
+            else if (d->status == 1)
+            {
+                stBg = UiBlendColor(g_ui.warnText, g_ui.bgInput, g_ui.isDark ? 45 : 32);
+                stFg = g_ui.warnText;
+            }
+            else
+            {
+                stBg = g_ui.okBg;
+                stFg = g_ui.okText;
+            }
+            stBd = UiBlendColor(stFg, stBg, 85);
+
+            UiDrawRoundedRect(hdc, dc, 8, g_ui.bgInput,
+                              d->status == 2 ? g_ui.alertText : g_ui.border, 1);
+
+            /* Row 1: Drive model + Status pill */
+            {
+                RECT stRc = {dc.right - 84, y, dc.right - 8, y + 18};
+                RECT modRc = {dc.left + 10, y, stRc.left - 6, y + 18};
+                SelectObject(hdc, g_fontBody ? g_fontBody : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+                SetTextColor(hdc, g_ui.textPrimary);
+                DrawTextA(hdc, d->model, -1, &modRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+                GraphDrawPill(hdc, stRc, stBg, stBd, stFg, d->statusNote, g_fontSmall, 1, stFg);
+            }
+
+            y += 23;
+
+            /* Row 2: Bus pill + Capacity + Temperature readout */
+            {
+                RECT busRc = {dc.left + 10, y + 1, dc.left + 58, y + 18};
+                GraphDrawPill(hdc, busRc, g_ui.bgCard, g_ui.border, g_ui.textSecondary, d->busName, g_fontSmall, 0, 0);
+
+                if (d->capacityGB >= 1024.0)
+                    snprintf(capTxt, sizeof(capTxt), "%.1f TB", d->capacityGB / 1024.0);
+                else if (d->capacityGB > 0.0)
+                    snprintf(capTxt, sizeof(capTxt), "%.0f GB", d->capacityGB);
+                else
+                    snprintf(capTxt, sizeof(capTxt), "Drive %d", d->driveIndex);
+
+                SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+                SetTextColor(hdc, g_ui.textSecondary);
+                {
+                    RECT cr = {busRc.right + 8, y, dc.right - 74, y + 19};
+                    DrawTextA(hdc, capTxt, -1, &cr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                }
+
+                if (d->hasTemp)
+                {
+                    snprintf(tempTxt, sizeof(tempTxt), "%d C", d->tempC);
+                    if (d->tempC >= d->critTempC)
+                        tempCol = g_ui.alertText;
+                    else if (d->tempC >= d->warnTempC)
+                        tempCol = g_ui.warnText;
+                    else
+                        tempCol = g_ui.okText;
+                }
+                else
+                {
+                    strcpy_s(tempTxt, sizeof(tempTxt), "Temp N/A");
+                    tempCol = g_ui.textMuted;
+                }
+
+                SelectObject(hdc, g_fontSubheading ? g_fontSubheading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+                SetTextColor(hdc, tempCol);
+                {
+                    RECT tr = {dc.right - 72, y - 1, dc.right - 10, y + 20};
+                    DrawTextA(hdc, tempTxt, -1, &tr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+                }
+            }
+
+            /* Row 3: TBW / Power-On Hours + Health % */
+            if (ch >= 74)
+            {
+                RECT mr = {dc.left + 10, y + 23, dc.right - 10, y + 39};
+                metaTxt[0] = '\0';
+                if (d->hasTbw && d->hasHours)
+                    snprintf(metaTxt, sizeof(metaTxt), "%.1f TBW  |  %lu h", d->tbwTB, d->powerOnHours);
+                else if (d->hasTbw)
+                    snprintf(metaTxt, sizeof(metaTxt), "%.1f TBW written", d->tbwTB);
+                else if (d->hasHours)
+                    snprintf(metaTxt, sizeof(metaTxt), "Power-on: %lu h", d->powerOnHours);
+                else
+                    snprintf(metaTxt, sizeof(metaTxt), "PhysicalDrive%d", d->driveIndex);
+
+                SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+                SetTextColor(hdc, g_ui.textMuted);
+                DrawTextA(hdc, metaTxt, -1, &mr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+
+                if (d->hasHealth)
+                {
+                    char hpTxt[24];
+                    snprintf(hpTxt, sizeof(hpTxt), "Health %d%%", d->healthPct);
+                    SetTextColor(hdc, d->healthPct <= 10 ? g_ui.alertText : (d->healthPct <= 30 ? g_ui.warnText : g_ui.textSecondary));
+                    DrawTextA(hdc, hpTxt, -1, &mr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+                }
+            }
+
+            /* Bottom health bar */
+            if (d->hasHealth && ch >= 82)
+            {
+                RECT bar = {dc.left + 10, dc.bottom - 9, dc.right - 10, dc.bottom - 4};
+                RECT bf = bar;
+                COLORREF bCol = d->healthPct <= 10 ? g_ui.alertText : (d->healthPct <= 30 ? g_ui.warnText : g_ui.okText);
+                COLORREF track = UiBlendColor(g_ui.border, g_ui.bgInput, 150);
+                int pct = d->healthPct < 0 ? 0 : (d->healthPct > 100 ? 100 : d->healthPct);
+                bf.right = bar.left + ((bar.right - bar.left) * pct) / 100;
+                UiDrawRoundedRect(hdc, bar, 3, track, track, 0);
+                if (bf.right > bf.left + 3)
+                    UiDrawRoundedRect(hdc, bf, 3, bCol, bCol, 0);
+            }
+        }
+    }
+
+    SelectObject(hdc, oldF);
+}
+
+/* ------------------------------------------------------------------------- */
 /* Glowing hover dot marker helper                                           */
 /* ------------------------------------------------------------------------- */
 
@@ -1626,6 +2102,7 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
     RECT extraArea;
     HBRUSH bg;
     char currentText[128];
+    char statsText[96];
     const char *names[4];
     COLORREF colors[4];
     int n = 0;
@@ -1635,6 +2112,8 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
     int isLive = 1;
     double plotMaxY = 100.0;
     double cpuFreqMaxMHz = 1000.0;
+    double sMin = 0.0, sAvg = 0.0, sMax = 0.0;
+    int sValid = 0;
 
     ObterFaixaGrafico(type, &viewStart, &viewCount);
     if (type >= GRAPH_CPU && type <= GRAPH_PROCESS)
@@ -1657,6 +2136,7 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
         return;
 
     currentText[0] = '\0';
+    statsText[0] = '\0';
 
     switch (type)
     {
@@ -1678,17 +2158,27 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
             snprintf(currentText, sizeof(currentText),
                      "%.1f%%  |  Clock N/A", ultimoCpuPercent);
 
-        DrawGraphHeader(hdc, card, "CPU Usage & Frequency",
-                        names, colors, n, currentText, isLive);
-        DrawAlertRegionsView(hdc, graph, historico.cpu, viewStart, viewCount,
-                             100.0, limiteCpuPercent);
-        DrawSeriesAreaView(hdc, graph, historico.cpu, viewStart, viewCount,
-                           100.0, colors[0], g_mainConfig.corFundoGrafico);
+        GraphComputeStats(historico.cpu, viewStart, viewCount, &sMin, &sAvg, &sMax, &sValid);
+        if (sValid > 0)
+            snprintf(statsText, sizeof(statsText), "Min %.1f%%  |  Avg %.1f%%  |  Peak %.1f%%", sMin, sAvg, sMax);
+
+        DrawGraphHeader(hdc, card, type, "CPU Usage & Frequency",
+                        names, colors, n, currentText, statsText, isLive);
+        if (GraphSeriesVisible(type, 0))
+        {
+            DrawAlertRegionsView(hdc, graph, historico.cpu, viewStart, viewCount,
+                                 100.0, limiteCpuPercent);
+            DrawSeriesAreaView(hdc, graph, historico.cpu, viewStart, viewCount,
+                               100.0, colors[0], g_mainConfig.corFundoGrafico);
+        }
         DrawGraphGridEx(hdc, graph, 100.0, UNIT_PERCENT);
-        DrawSeriesView(hdc, graph, historico.cpu, viewStart, viewCount,
-                       100.0, colors[0], g_mainConfig.espessuraLinhas);
-        DrawCpuFreqSeries(hdc, graph, viewStart, viewCount,
-                          cpuFreqMaxMHz, colors[1]);
+        if (GraphSeriesVisible(type, 0))
+            DrawSeriesView(hdc, graph, historico.cpu, viewStart, viewCount,
+                           100.0, colors[0], g_mainConfig.espessuraLinhas);
+        if (GraphSeriesVisible(type, 1))
+            DrawCpuFreqSeries(hdc, graph, viewStart, viewCount,
+                              cpuFreqMaxMHz, colors[1]);
+        DrawSessionMarkers(hdc, graph, viewStart, viewCount);
         DrawTimeLabelsView(hdc, graph, viewStart, viewCount);
         DrawGraphFooter(hdc, card, type, viewStart, viewCount);
 
@@ -1705,9 +2195,12 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
         n = 1;
 
         snprintf(currentText, sizeof(currentText), "%.0f%%", ultimoRamPercent);
+        GraphComputeStats(historico.ram, viewStart, viewCount, &sMin, &sAvg, &sMax, &sValid);
+        if (sValid > 0)
+            snprintf(statsText, sizeof(statsText), "Min %.0f%%  |  Avg %.1f%%  |  Peak %.0f%%", sMin, sAvg, sMax);
 
-        DrawGraphHeader(hdc, card, "Memory RAM",
-                        names, colors, n, currentText, isLive);
+        DrawGraphHeader(hdc, card, type, "Memory RAM",
+                        names, colors, n, currentText, statsText, isLive);
         DrawAlertRegionsView(hdc, graph, historico.ram, viewStart, viewCount,
                              100.0, limiteRamPercent);
         DrawSeriesAreaView(hdc, graph, historico.ram, viewStart, viewCount,
@@ -1715,6 +2208,7 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
         DrawGraphGridEx(hdc, graph, 100.0, UNIT_PERCENT);
         DrawSeriesView(hdc, graph, historico.ram, viewStart, viewCount,
                        100.0, colors[0], g_mainConfig.espessuraLinhas);
+        DrawSessionMarkers(hdc, graph, viewStart, viewCount);
         DrawTimeLabelsView(hdc, graph, viewStart, viewCount);
         DrawGraphFooter(hdc, card, type, viewStart, viewCount);
         break;
@@ -1729,14 +2223,18 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
         n = 1;
 
         snprintf(currentText, sizeof(currentText), "%.1f C", curTemp);
+        GraphComputeStats(historico.temp, viewStart, viewCount, &sMin, &sAvg, &sMax, &sValid);
+        if (sValid > 0)
+            snprintf(statsText, sizeof(statsText), "Min %.1f C  |  Avg %.1f C  |  Peak %.1f C", sMin, sAvg, sMax);
 
-        DrawGraphHeader(hdc, card, "Thermal Sensors",
-                        names, colors, n, currentText, isLive);
+        DrawGraphHeader(hdc, card, type, "Thermal Sensors",
+                        names, colors, n, currentText, statsText, isLive);
         DrawSeriesAreaView(hdc, graph, historico.temp, viewStart, viewCount,
                            100.0, colors[0], g_mainConfig.corFundoGrafico);
         DrawGraphGridEx(hdc, graph, 100.0, UNIT_TEMP_C);
         DrawSeriesView(hdc, graph, historico.temp, viewStart, viewCount,
                        100.0, colors[0], g_mainConfig.espessuraLinhas);
+        DrawSessionMarkers(hdc, graph, viewStart, viewCount);
         DrawTimeLabelsView(hdc, graph, viewStart, viewCount);
         DrawGraphFooter(hdc, card, type, viewStart, viewCount);
         break;
@@ -1745,6 +2243,8 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
     case GRAPH_DISK:
     {
         double maxVal = 1024.0 * 1024.0;
+        double wAvg = 0.0, wMax = 0.0;
+        int wValid = 0;
         for (i = 0; i < HISTORICO_PONTOS; i++)
         {
             if (historico.diskRead[i] > maxVal)
@@ -1765,23 +2265,37 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
                  ultimoDiskRead / 1048576.0,
                  ultimoDiskWrite / 1048576.0);
 
-        DrawGraphHeader(hdc, card, "Disk I/O",
-                        names, colors, n, currentText, isLive);
-        DrawSeriesAreaView(hdc, graph, historico.diskRead, viewStart, viewCount,
-                           maxVal, colors[0], g_mainConfig.corFundoGrafico);
+        GraphComputeStats(historico.diskRead, viewStart, viewCount, NULL, &sAvg, &sMax, &sValid);
+        GraphComputeStats(historico.diskWrite, viewStart, viewCount, NULL, &wAvg, &wMax, &wValid);
+        if (sValid > 0 || wValid > 0)
+            snprintf(statsText, sizeof(statsText), "Avg %.1f MB/s  |  Peak R %.1f / W %.1f MB/s",
+                     (sAvg + wAvg) / 1048576.0, sMax / 1048576.0, wMax / 1048576.0);
+
+        DrawGraphHeader(hdc, card, type, "Disk I/O",
+                        names, colors, n, currentText, statsText, isLive);
+        if (GraphSeriesVisible(type, 0))
+            DrawSeriesAreaView(hdc, graph, historico.diskRead, viewStart, viewCount,
+                               maxVal, colors[0], g_mainConfig.corFundoGrafico);
         DrawGraphGridEx(hdc, graph, maxVal, UNIT_BYTES_SEC);
-        DrawSeriesView(hdc, graph, historico.diskRead, viewStart, viewCount,
-                       maxVal, colors[0], g_mainConfig.espessuraLinhas);
-        DrawSeriesView(hdc, graph, historico.diskWrite, viewStart, viewCount,
-                       maxVal, colors[1], g_mainConfig.espessuraLinhas);
+        if (GraphSeriesVisible(type, 0))
+            DrawSeriesView(hdc, graph, historico.diskRead, viewStart, viewCount,
+                           maxVal, colors[0], g_mainConfig.espessuraLinhas);
+        if (GraphSeriesVisible(type, 1))
+            DrawSeriesView(hdc, graph, historico.diskWrite, viewStart, viewCount,
+                           maxVal, colors[1], g_mainConfig.espessuraLinhas);
+        DrawSessionMarkers(hdc, graph, viewStart, viewCount);
         DrawTimeLabelsView(hdc, graph, viewStart, viewCount);
         DrawGraphFooter(hdc, card, type, viewStart, viewCount);
+        if (extraArea.bottom > extraArea.top)
+            DrawDiskHealthPanel(hdc, extraArea);
         break;
     }
 
     case GRAPH_NET:
     {
         double maxVal = 1024.0 * 1024.0;
+        double uAvg = 0.0, uMax = 0.0;
+        int uValid = 0;
         for (i = 0; i < HISTORICO_PONTOS; i++)
         {
             if (historico.netDown[i] > maxVal)
@@ -1802,15 +2316,25 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
                  ultimoNetDown / 1048576.0,
                  ultimoNetUp / 1048576.0);
 
-        DrawGraphHeader(hdc, card, "Network Traffic",
-                        names, colors, n, currentText, isLive);
-        DrawSeriesAreaView(hdc, graph, historico.netDown, viewStart, viewCount,
-                           maxVal, colors[0], g_mainConfig.corFundoGrafico);
+        GraphComputeStats(historico.netDown, viewStart, viewCount, NULL, &sAvg, &sMax, &sValid);
+        GraphComputeStats(historico.netUp, viewStart, viewCount, NULL, &uAvg, &uMax, &uValid);
+        if (sValid > 0 || uValid > 0)
+            snprintf(statsText, sizeof(statsText), "Peak D %.1f / U %.1f MB/s  |  Avg %.1f MB/s",
+                     sMax / 1048576.0, uMax / 1048576.0, (sAvg + uAvg) / 1048576.0);
+
+        DrawGraphHeader(hdc, card, type, "Network Traffic",
+                        names, colors, n, currentText, statsText, isLive);
+        if (GraphSeriesVisible(type, 0))
+            DrawSeriesAreaView(hdc, graph, historico.netDown, viewStart, viewCount,
+                               maxVal, colors[0], g_mainConfig.corFundoGrafico);
         DrawGraphGridEx(hdc, graph, maxVal, UNIT_BYTES_SEC);
-        DrawSeriesView(hdc, graph, historico.netDown, viewStart, viewCount,
-                       maxVal, colors[0], g_mainConfig.espessuraLinhas);
-        DrawSeriesView(hdc, graph, historico.netUp, viewStart, viewCount,
-                       maxVal, colors[1], g_mainConfig.espessuraLinhas);
+        if (GraphSeriesVisible(type, 0))
+            DrawSeriesView(hdc, graph, historico.netDown, viewStart, viewCount,
+                           maxVal, colors[0], g_mainConfig.espessuraLinhas);
+        if (GraphSeriesVisible(type, 1))
+            DrawSeriesView(hdc, graph, historico.netUp, viewStart, viewCount,
+                           maxVal, colors[1], g_mainConfig.espessuraLinhas);
+        DrawSessionMarkers(hdc, graph, viewStart, viewCount);
         DrawTimeLabelsView(hdc, graph, viewStart, viewCount);
         DrawGraphFooter(hdc, card, type, viewStart, viewCount);
 
@@ -1837,19 +2361,29 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
                  ultimoGpuPercent, ultimoGpuCopy,
                  ultimoGpuEncode, ultimoGpuDecode);
 
-        DrawGraphHeader(hdc, card, "GPU Usage by Engine",
-                        names, colors, n, currentText, isLive);
-        DrawSeriesAreaView(hdc, graph, historico.gpu, viewStart, viewCount,
-                           100.0, colors[0], g_mainConfig.corFundoGrafico);
+        GraphComputeStats(historico.gpu, viewStart, viewCount, &sMin, &sAvg, &sMax, &sValid);
+        if (sValid > 0)
+            snprintf(statsText, sizeof(statsText), "3D Min %.0f%%  |  Avg %.1f%%  |  Peak %.0f%%", sMin, sAvg, sMax);
+
+        DrawGraphHeader(hdc, card, type, "GPU Usage by Engine",
+                        names, colors, n, currentText, statsText, isLive);
+        if (GraphSeriesVisible(type, 0))
+            DrawSeriesAreaView(hdc, graph, historico.gpu, viewStart, viewCount,
+                               100.0, colors[0], g_mainConfig.corFundoGrafico);
         DrawGraphGridEx(hdc, graph, 100.0, UNIT_PERCENT);
-        DrawSeriesView(hdc, graph, historico.gpu, viewStart, viewCount,
-                       100.0, colors[0], g_mainConfig.espessuraLinhas);
-        DrawSeriesView(hdc, graph, historico.gpuCopy, viewStart, viewCount,
-                       100.0, colors[1], g_mainConfig.espessuraLinhas);
-        DrawSeriesView(hdc, graph, historico.gpuEncode, viewStart, viewCount,
-                       100.0, colors[2], g_mainConfig.espessuraLinhas);
-        DrawSeriesView(hdc, graph, historico.gpuDecode, viewStart, viewCount,
-                       100.0, colors[3], g_mainConfig.espessuraLinhas);
+        if (GraphSeriesVisible(type, 0))
+            DrawSeriesView(hdc, graph, historico.gpu, viewStart, viewCount,
+                           100.0, colors[0], g_mainConfig.espessuraLinhas);
+        if (GraphSeriesVisible(type, 1))
+            DrawSeriesView(hdc, graph, historico.gpuCopy, viewStart, viewCount,
+                           100.0, colors[1], g_mainConfig.espessuraLinhas);
+        if (GraphSeriesVisible(type, 2))
+            DrawSeriesView(hdc, graph, historico.gpuEncode, viewStart, viewCount,
+                           100.0, colors[2], g_mainConfig.espessuraLinhas);
+        if (GraphSeriesVisible(type, 3))
+            DrawSeriesView(hdc, graph, historico.gpuDecode, viewStart, viewCount,
+                           100.0, colors[3], g_mainConfig.espessuraLinhas);
+        DrawSessionMarkers(hdc, graph, viewStart, viewCount);
         DrawTimeLabelsView(hdc, graph, viewStart, viewCount);
         DrawGraphFooter(hdc, card, type, viewStart, viewCount);
         break;
@@ -1874,20 +2408,25 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
                  processoCpuTop[historico.pos],
                  processoRamTop[historico.pos]);
 
-        DrawGraphHeader(hdc, card, "Highest CPU Process",
-                        names, colors, n, currentText, isLive);
+        GraphComputeStats(processoCpuTop, viewStart, viewCount, &sMin, &sAvg, &sMax, &sValid);
+        if (sValid > 0)
+            snprintf(statsText, sizeof(statsText), "Min %.1f%%  |  Avg %.1f%%  |  Peak %.1f%%", sMin, sAvg, sMax);
+
+        DrawGraphHeader(hdc, card, type, "Highest CPU Process",
+                        names, colors, n, currentText, statsText, isLive);
         DrawSeriesAreaView(hdc, graph, processoCpuTop, viewStart, viewCount,
                            maxCpu, colors[0], g_mainConfig.corFundoGrafico);
         DrawGraphGridEx(hdc, graph, maxCpu, UNIT_PERCENT);
         DrawSeriesView(hdc, graph, processoCpuTop, viewStart, viewCount,
                        maxCpu, colors[0], g_mainConfig.espessuraLinhas);
+        DrawSessionMarkers(hdc, graph, viewStart, viewCount);
         DrawTimeLabelsView(hdc, graph, viewStart, viewCount);
         DrawGraphFooter(hdc, card, type, viewStart, viewCount);
         break;
     }
     }
 
-    /* Interactive hover crosshair, glowing curve markers & auto-sized Fluent tooltip */
+    /* Interactive hover crosshair, glowing curve markers & auto-sized 2-line Fluent tooltip */
     if (type >= GRAPH_CPU && type <= GRAPH_PROCESS)
     {
         GraphViewState *view = &g_graphViews[type];
@@ -1898,8 +2437,11 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
             double ratio = (double)(view->hoverX - graph.left) / (double)(graph.right - graph.left);
             int sampleOffset, idx;
             char tip[160];
+            char culpritLine[128];
             SYSTEMTIME st;
             COLORREF primaryCol = g_ui.accent;
+
+            culpritLine[0] = '\0';
 
             MoveToEx(hdc, view->hoverX, graph.top, NULL);
             LineTo(hdc, view->hoverX, graph.bottom);
@@ -1917,8 +2459,9 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
             {
             case GRAPH_CPU:
                 primaryCol = g_mainConfig.corGraficoCpu;
-                DrawHoverMarker(hdc, graph, view->hoverX, historico.cpu[idx], 100.0, primaryCol);
-                if (!isnan(historico.cpuFreqMHz[idx]) && historico.cpuFreqMHz[idx] > 0.0)
+                if (GraphSeriesVisible(type, 0))
+                    DrawHoverMarker(hdc, graph, view->hoverX, historico.cpu[idx], 100.0, primaryCol);
+                if (GraphSeriesVisible(type, 1) && !isnan(historico.cpuFreqMHz[idx]) && historico.cpuFreqMHz[idx] > 0.0)
                 {
                     DrawHoverMarker(hdc, graph, view->hoverX, historico.cpuFreqMHz[idx], cpuFreqMaxMHz, RGB(245, 158, 11));
                     snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  CPU %.1f%%  |  %.2f GHz",
@@ -1930,6 +2473,9 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
                     snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  CPU %.1f%%",
                              st.wHour, st.wMinute, st.wSecond, historico.cpu[idx]);
                 }
+                if (historico.topCpuName[idx][0])
+                    snprintf(culpritLine, sizeof(culpritLine), "Top CPU: %s (%.1f%%)",
+                             historico.topCpuName[idx], historico.topCpuVal[idx]);
                 break;
 
             case GRAPH_RAM:
@@ -1937,6 +2483,9 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
                 DrawHoverMarker(hdc, graph, view->hoverX, historico.ram[idx], 100.0, primaryCol);
                 snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  RAM %.1f%%",
                          st.wHour, st.wMinute, st.wSecond, historico.ram[idx]);
+                if (historico.topRamName[idx][0])
+                    snprintf(culpritLine, sizeof(culpritLine), "Top RAM: %s (%.0f MB)",
+                             historico.topRamName[idx], historico.topRamMB[idx]);
                 break;
 
             case GRAPH_TEMP:
@@ -1944,12 +2493,17 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
                 DrawHoverMarker(hdc, graph, view->hoverX, historico.temp[idx], 100.0, primaryCol);
                 snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  %.1f C",
                          st.wHour, st.wMinute, st.wSecond, historico.temp[idx]);
+                if (historico.topCpuName[idx][0])
+                    snprintf(culpritLine, sizeof(culpritLine), "Top CPU: %s (%.1f%%)",
+                             historico.topCpuName[idx], historico.topCpuVal[idx]);
                 break;
 
             case GRAPH_DISK:
                 primaryCol = g_mainConfig.corGraficoDiscoRead;
-                DrawHoverMarker(hdc, graph, view->hoverX, historico.diskRead[idx], plotMaxY, g_mainConfig.corGraficoDiscoRead);
-                DrawHoverMarker(hdc, graph, view->hoverX, historico.diskWrite[idx], plotMaxY, g_mainConfig.corGraficoDiscoWrite);
+                if (GraphSeriesVisible(type, 0))
+                    DrawHoverMarker(hdc, graph, view->hoverX, historico.diskRead[idx], plotMaxY, g_mainConfig.corGraficoDiscoRead);
+                if (GraphSeriesVisible(type, 1))
+                    DrawHoverMarker(hdc, graph, view->hoverX, historico.diskWrite[idx], plotMaxY, g_mainConfig.corGraficoDiscoWrite);
                 snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  R %.2f  W %.2f MB/s",
                          st.wHour, st.wMinute, st.wSecond,
                          historico.diskRead[idx] / 1048576.0,
@@ -1958,20 +2512,35 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
 
             case GRAPH_NET:
                 primaryCol = g_mainConfig.corGraficoNetDown;
-                DrawHoverMarker(hdc, graph, view->hoverX, historico.netDown[idx], plotMaxY, g_mainConfig.corGraficoNetDown);
-                DrawHoverMarker(hdc, graph, view->hoverX, historico.netUp[idx], plotMaxY, g_mainConfig.corGraficoNetUp);
+                if (GraphSeriesVisible(type, 0))
+                    DrawHoverMarker(hdc, graph, view->hoverX, historico.netDown[idx], plotMaxY, g_mainConfig.corGraficoNetDown);
+                if (GraphSeriesVisible(type, 1))
+                    DrawHoverMarker(hdc, graph, view->hoverX, historico.netUp[idx], plotMaxY, g_mainConfig.corGraficoNetUp);
                 snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  D %.2f  U %.2f MB/s",
                          st.wHour, st.wMinute, st.wSecond,
                          historico.netDown[idx] / 1048576.0,
                          historico.netUp[idx] / 1048576.0);
+                if (historico.topNetName[idx][0] && historico.topNetBps[idx] > 0.0)
+                {
+                    if (historico.topNetBps[idx] >= 1048576.0)
+                        snprintf(culpritLine, sizeof(culpritLine), "Top Net: %s (%.2f MB/s)",
+                                 historico.topNetName[idx], historico.topNetBps[idx] / 1048576.0);
+                    else
+                        snprintf(culpritLine, sizeof(culpritLine), "Top Net: %s (%.0f KB/s)",
+                                 historico.topNetName[idx], historico.topNetBps[idx] / 1024.0);
+                }
                 break;
 
             case GRAPH_GPU:
                 primaryCol = g_mainConfig.corGraficoGpu;
-                DrawHoverMarker(hdc, graph, view->hoverX, historico.gpu[idx], 100.0, g_mainConfig.corGraficoGpu);
-                DrawHoverMarker(hdc, graph, view->hoverX, historico.gpuCopy[idx], 100.0, RGB(56, 189, 248));
-                DrawHoverMarker(hdc, graph, view->hoverX, historico.gpuEncode[idx], 100.0, RGB(52, 211, 153));
-                DrawHoverMarker(hdc, graph, view->hoverX, historico.gpuDecode[idx], 100.0, RGB(251, 191, 36));
+                if (GraphSeriesVisible(type, 0))
+                    DrawHoverMarker(hdc, graph, view->hoverX, historico.gpu[idx], 100.0, g_mainConfig.corGraficoGpu);
+                if (GraphSeriesVisible(type, 1))
+                    DrawHoverMarker(hdc, graph, view->hoverX, historico.gpuCopy[idx], 100.0, RGB(56, 189, 248));
+                if (GraphSeriesVisible(type, 2))
+                    DrawHoverMarker(hdc, graph, view->hoverX, historico.gpuEncode[idx], 100.0, RGB(52, 211, 153));
+                if (GraphSeriesVisible(type, 3))
+                    DrawHoverMarker(hdc, graph, view->hoverX, historico.gpuDecode[idx], 100.0, RGB(251, 191, 36));
                 snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  3D %.0f%%  Cp %.0f%%  En %.0f%%  De %.0f%%",
                          st.wHour, st.wMinute, st.wSecond,
                          historico.gpu[idx], historico.gpuCopy[idx],
@@ -1983,23 +2552,35 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
                 DrawHoverMarker(hdc, graph, view->hoverX, processoCpuTop[idx], plotMaxY, primaryCol);
                 snprintf(tip, sizeof(tip), "%02d:%02d:%02d  |  Top %.1f%%",
                          st.wHour, st.wMinute, st.wSecond, processoCpuTop[idx]);
+                if (historico.topCpuName[idx][0])
+                    snprintf(culpritLine, sizeof(culpritLine), "Process: %s", historico.topCpuName[idx]);
                 break;
             }
 
             {
                 HFONT oldF = (HFONT)SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
-                SIZE tsz = {0, 0};
-                int tipW;
+                SIZE tsz = {0, 0}, csz = {0, 0};
+                int hasSub = (culpritLine[0] != '\0');
+                int maxW, tipW, tipH;
                 RECT tipRect, tr;
 
                 GetTextExtentPoint32A(hdc, tip, (int)strlen(tip), &tsz);
-                tipW = tsz.cx + 34;
-                if (tipW < 140) tipW = 140;
+                maxW = tsz.cx;
+                if (hasSub)
+                {
+                    GetTextExtentPoint32A(hdc, culpritLine, (int)strlen(culpritLine), &csz);
+                    if (csz.cx > maxW)
+                        maxW = csz.cx;
+                }
+
+                tipW = maxW + 34;
+                if (tipW < 150) tipW = 150;
+                tipH = hasSub ? 44 : 28;
 
                 tipRect.left = view->hoverX + 12;
                 tipRect.right = tipRect.left + tipW;
                 tipRect.top = graph.top + 8;
-                tipRect.bottom = graph.top + 36;
+                tipRect.bottom = tipRect.top + tipH;
 
                 if (tipRect.right > card.right - 12)
                 {
@@ -2016,7 +2597,7 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
 
                 /* Series accent dot inside tooltip */
                 {
-                    int cy = (tipRect.top + tipRect.bottom) / 2;
+                    int cy = hasSub ? (tipRect.top + 13) : ((tipRect.top + tipRect.bottom) / 2);
                     HBRUSH db = CreateSolidBrush(primaryCol);
                     HBRUSH ob = (HBRUSH)SelectObject(hdc, db);
                     HPEN op = (HPEN)SelectObject(hdc, GetStockObject(NULL_PEN));
@@ -2026,10 +2607,22 @@ static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
                     DeleteObject(db);
                 }
 
-                tr = (RECT){tipRect.left + 22, tipRect.top, tipRect.right - 10, tipRect.bottom};
                 SetBkMode(hdc, TRANSPARENT);
-                SetTextColor(hdc, g_ui.tooltipText);
-                DrawTextA(hdc, tip, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                if (hasSub)
+                {
+                    RECT tr1 = {tipRect.left + 22, tipRect.top + 4, tipRect.right - 10, tipRect.top + 22};
+                    RECT tr2 = {tipRect.left + 22, tipRect.top + 22, tipRect.right - 10, tipRect.bottom - 4};
+                    SetTextColor(hdc, g_ui.tooltipText);
+                    DrawTextA(hdc, tip, -1, &tr1, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                    SetTextColor(hdc, g_ui.textSecondary);
+                    DrawTextA(hdc, culpritLine, -1, &tr2, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+                }
+                else
+                {
+                    tr = (RECT){tipRect.left + 22, tipRect.top, tipRect.right - 10, tipRect.bottom};
+                    SetTextColor(hdc, g_ui.tooltipText);
+                    DrawTextA(hdc, tip, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                }
                 SelectObject(hdc, oldF);
             }
         }
@@ -2076,7 +2669,10 @@ LRESULT CALLBACK GraphProc(HWND hwnd, UINT msg,
         return 0;
 
     case WM_SETCURSOR:
-        if (type == GRAPH_NET && g_pingTargetHover)
+        if ((type == GRAPH_NET && g_pingTargetHover) ||
+            (type == GRAPH_DISK && g_diskRefreshHover) ||
+            (g_legendHoverType == (int)type && g_legendHoverIdx >= 0) ||
+            (g_presetHoverType == (int)type && g_presetHoverIdx >= 0))
         {
             SetCursor(LoadCursor(NULL, IDC_HAND));
             return TRUE;
@@ -2089,31 +2685,64 @@ LRESULT CALLBACK GraphProc(HWND hwnd, UINT msg,
         break;
 
     case WM_LBUTTONDOWN:
-        if (type == GRAPH_NET && !IsRectEmpty(&g_pingTitleRect))
+    {
+        POINT cp = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        int k;
+
+        if (type == GRAPH_NET && !IsRectEmpty(&g_pingTitleRect) && PtInRect(&g_pingTitleRect, cp))
         {
-            POINT cp = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
-            if (PtInRect(&g_pingTitleRect, cp))
-            {
-                PingCiclarAlvo();
-                InvalidateRect(hwnd, NULL, FALSE);
-                return 0;
-            }
+            PingCiclarAlvo();
+            InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
         }
+        if (type == GRAPH_DISK && !IsRectEmpty(&g_diskRefreshRect) && PtInRect(&g_diskRefreshRect, cp))
+        {
+            DiskHealthAtualizar(1);
+            InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
+        }
+
         if (type >= GRAPH_CPU && type <= GRAPH_PROCESS)
         {
-            GraphViewState *view = &g_graphViews[type];
-            view->dragging = 1;
-            view->dragX = GET_X_LPARAM(lParam);
-            view->dragStartEnd = view->endOffset;
-            SetCapture(hwnd);
+            /* Click on legend pill: toggle series visibility */
+            for (k = 0; k < g_legendChipCount[type]; k++)
+            {
+                if (PtInRect(&g_legendChipRects[type][k], cp))
+                {
+                    g_graphHiddenMask[type] ^= (1u << k);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                    return 0;
+                }
+            }
+            /* Click on time-window preset pill: 30s / 1m / 5m / Max */
+            for (k = 0; k < GRAPH_PRESET_COUNT; k++)
+            {
+                if (PtInRect(&g_presetRects[type][k], cp))
+                {
+                    GraphApplyTimePreset(type, k);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                    return 0;
+                }
+            }
+
+            {
+                GraphViewState *view = &g_graphViews[type];
+                view->dragging = 1;
+                view->dragX = cp.x;
+                view->dragStartEnd = view->endOffset;
+                SetCapture(hwnd);
+            }
         }
         return 0;
+    }
 
     case WM_MOUSEMOVE:
         if (type >= GRAPH_CPU && type <= GRAPH_PROCESS)
         {
             GraphViewState *view = &g_graphViews[type];
             POINT cp = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+            int k, hitLegend = -1, hitPreset = -1;
+            int needRepaint = 0;
 
             if (type == GRAPH_NET)
             {
@@ -2121,8 +2750,47 @@ LRESULT CALLBACK GraphProc(HWND hwnd, UINT msg,
                 if (overPing != g_pingTargetHover)
                 {
                     g_pingTargetHover = overPing;
-                    InvalidateRect(hwnd, NULL, FALSE);
+                    needRepaint = 1;
                 }
+            }
+            if (type == GRAPH_DISK)
+            {
+                int overDiskRef = (!IsRectEmpty(&g_diskRefreshRect) && PtInRect(&g_diskRefreshRect, cp)) ? 1 : 0;
+                if (overDiskRef != g_diskRefreshHover)
+                {
+                    g_diskRefreshHover = overDiskRef;
+                    needRepaint = 1;
+                }
+            }
+
+            for (k = 0; k < g_legendChipCount[type]; k++)
+            {
+                if (PtInRect(&g_legendChipRects[type][k], cp))
+                {
+                    hitLegend = k;
+                    break;
+                }
+            }
+            for (k = 0; k < GRAPH_PRESET_COUNT; k++)
+            {
+                if (PtInRect(&g_presetRects[type][k], cp))
+                {
+                    hitPreset = k;
+                    break;
+                }
+            }
+
+            if (hitLegend != (g_legendHoverType == (int)type ? g_legendHoverIdx : -1))
+            {
+                g_legendHoverType = (hitLegend >= 0) ? (int)type : -1;
+                g_legendHoverIdx = hitLegend;
+                needRepaint = 1;
+            }
+            if (hitPreset != (g_presetHoverType == (int)type ? g_presetHoverIdx : -1))
+            {
+                g_presetHoverType = (hitPreset >= 0) ? (int)type : -1;
+                g_presetHoverIdx = hitPreset;
+                needRepaint = 1;
             }
 
             if (view->dragging && historico.count > 0)
@@ -2169,13 +2837,17 @@ LRESULT CALLBACK GraphProc(HWND hwnd, UINT msg,
                     TrackMouseEvent(&tme);
                 }
 
-                if (!wasHovering ||
+                if (needRepaint || !wasHovering ||
                     (abs(newX - view->hoverX) >= 2 && (now - lastHoverTick) >= 16))
                 {
                     view->hoverX = newX;
                     lastHoverTick = now;
                     InvalidateRect(hwnd, NULL, FALSE);
                 }
+            }
+            else if (needRepaint)
+            {
+                InvalidateRect(hwnd, NULL, FALSE);
             }
         }
         return 0;
@@ -2185,6 +2857,11 @@ LRESULT CALLBACK GraphProc(HWND hwnd, UINT msg,
         {
             g_graphViews[type].isHovering = 0;
             g_pingTargetHover = 0;
+            g_diskRefreshHover = 0;
+            g_legendHoverType = -1;
+            g_legendHoverIdx = -1;
+            g_presetHoverType = -1;
+            g_presetHoverIdx = -1;
             InvalidateRect(hwnd, NULL, FALSE);
         }
         return 0;
@@ -2230,6 +2907,8 @@ LRESULT CALLBACK GraphProc(HWND hwnd, UINT msg,
             return 0;
         AppendMenuA(menu, MF_STRING, 1, "Save chart as PNG");
         AppendMenuA(menu, MF_STRING, 2, "Back to live");
+        AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+        AppendMenuA(menu, MF_STRING, 3, "Add session marker [Ctrl+Shift+M]");
         GetCursorPos(&pt);
         {
             UINT cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
@@ -2239,6 +2918,11 @@ LRESULT CALLBACK GraphProc(HWND hwnd, UINT msg,
             else if (cmd == 2)
             {
                 ResetGraphView(type);
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
+            else if (cmd == 3)
+            {
+                SessaoAdicionarMarcador("Manual marker");
                 InvalidateRect(hwnd, NULL, FALSE);
             }
         }

@@ -1582,6 +1582,7 @@ void AtualizarMonitor()
 
     HardwareExtrasAtualizar();
     SistemaInfoAtualizar();
+    DiskHealthAtualizar(0);
     MonitorarSistema(buffer, BUFFER_SIZE, &offset);
     MonitorarCPU(buffer, BUFFER_SIZE, &offset);
     LerTemperaturaCPU(buffer, BUFFER_SIZE, &offset);

@@ -152,7 +152,7 @@ static void AplicarIdiomaInterface(void)
 void AtualizarTituloJanela()
 {
     char titulo[160];
-    const char *base = g_compactMode ? "WinMon — Compact" : "WinMon — Hardware";
+    const char *base = g_compactMode ? "WinMon_Compact" : "WinMon_Hardware";
     snprintf(titulo, sizeof(titulo), "%s | CPU %.1f%% | RAM %.0f%%%s",
              base, ultimoCpuPercent, ultimoRamPercent,
              alertaGlobalAtivo ? " | [!] ALERT" : "");

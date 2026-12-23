@@ -169,6 +169,16 @@ static void AdicionarHistorico(double cpu, double ram, double temp,
     historico.ping[historico.pos] = NAN;
     historico.wifiSinal[historico.pos] = NAN;
 
+    strncpy_s(historico.topCpuName[historico.pos], sizeof(historico.topCpuName[0]),
+              g_topCpuName, _TRUNCATE);
+    historico.topCpuVal[historico.pos] = g_topCpuVal;
+    strncpy_s(historico.topRamName[historico.pos], sizeof(historico.topRamName[0]),
+              g_topRamName, _TRUNCATE);
+    historico.topRamMB[historico.pos] = g_topRamMB;
+    strncpy_s(historico.topNetName[historico.pos], sizeof(historico.topNetName[0]),
+              g_topNetName, _TRUNCATE);
+    historico.topNetBps[historico.pos] = g_topNetBps;
+
     if (historico.count < HISTORICO_PONTOS)
         historico.count++;
 }
@@ -1144,6 +1154,41 @@ void MonitorarProcessos(char *buffer, size_t size, size_t *offset)
     processoCpuAtual =
         (totalProcessos > 0) ? listaProcessos[0].cpuPercent : 0.0;
 
+    if (totalProcessos > 0)
+    {
+        strncpy_s(g_topCpuName, sizeof(g_topCpuName), listaProcessos[0].exeFile, _TRUNCATE);
+        g_topCpuVal = listaProcessos[0].cpuPercent;
+    }
+    else
+    {
+        g_topCpuName[0] = '\0';
+        g_topCpuVal = 0.0;
+    }
+
+    {
+        int bestNet = -1;
+        double bestNetBps = 0.0;
+        for (i = 0; i < totalProcessos; i++)
+        {
+            double nb = listaProcessos[i].netDownBps + listaProcessos[i].netUpBps;
+            if (nb > bestNetBps)
+            {
+                bestNetBps = nb;
+                bestNet = i;
+            }
+        }
+        if (bestNet >= 0 && bestNetBps > 0.0)
+        {
+            strncpy_s(g_topNetName, sizeof(g_topNetName), listaProcessos[bestNet].exeFile, _TRUNCATE);
+            g_topNetBps = bestNetBps;
+        }
+        else
+        {
+            g_topNetName[0] = '\0';
+            g_topNetBps = 0.0;
+        }
+    }
+
     {
         int limite = (totalProcessos < 12) ? totalProcessos : 12;
 
@@ -1165,6 +1210,17 @@ void MonitorarProcessos(char *buffer, size_t size, size_t *offset)
 
     processoRamAtual =
         (totalProcessos > 0) ? (double)listaProcessos[0].memUsageMB : 0.0;
+
+    if (totalProcessos > 0)
+    {
+        strncpy_s(g_topRamName, sizeof(g_topRamName), listaProcessos[0].exeFile, _TRUNCATE);
+        g_topRamMB = (double)listaProcessos[0].memUsageMB;
+    }
+    else
+    {
+        g_topRamName[0] = '\0';
+        g_topRamMB = 0.0;
+    }
 
     {
         int limiteRAM = (totalProcessos < 5) ? totalProcessos : 5;

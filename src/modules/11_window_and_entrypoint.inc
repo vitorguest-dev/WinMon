@@ -872,6 +872,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             SessaoAdicionarMarcador("Manual marker");
             EnviarBalloon("WinMon", "Session marker recorded (Ctrl+Shift+M).");
             TtsAnunciarAcao("Session marker recorded.");
+            if (hGraphCPU) InvalidateRect(hGraphCPU, NULL, FALSE);
+            if (hGraphRAM) InvalidateRect(hGraphRAM, NULL, FALSE);
+            if (hGraphTemp) InvalidateRect(hGraphTemp, NULL, FALSE);
+            if (hGraphDisk) InvalidateRect(hGraphDisk, NULL, FALSE);
+            if (hGraphNet) InvalidateRect(hGraphNet, NULL, FALSE);
+            if (hGraphGPU) InvalidateRect(hGraphGPU, NULL, FALSE);
         }
         else if ((int)wParam == HOTKEY_ID_VOICE)
         {

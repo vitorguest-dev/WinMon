@@ -245,6 +245,12 @@ typedef struct
     double core[MAX_CORES][HISTORICO_PONTOS];
     SYSTEMTIME timestamp[HISTORICO_PONTOS];
     ULONGLONG tickMs[HISTORICO_PONTOS];
+    char topCpuName[HISTORICO_PONTOS][32];
+    double topCpuVal[HISTORICO_PONTOS];
+    char topRamName[HISTORICO_PONTOS][32];
+    double topRamMB[HISTORICO_PONTOS];
+    char topNetName[HISTORICO_PONTOS][32];
+    double topNetBps[HISTORICO_PONTOS];
 
     int pos;
     int count;
@@ -590,6 +596,13 @@ static double ultimoGpuCopy = 0.0;
 static double ultimoGpuEncode = 0.0;
 static double ultimoGpuDecode = 0.0;
 
+static char g_topCpuName[32] = {0};
+static double g_topCpuVal = 0.0;
+static char g_topRamName[32] = {0};
+static double g_topRamMB = 0.0;
+static char g_topNetName[32] = {0};
+static double g_topNetBps = 0.0;
+
 static IntervaloAlerta intervalosAlerta[MAX_ALERT_RANGES];
 static int totalIntervalosAlerta = 0;
 static int alertaGlobalAtivo = 0;
@@ -691,6 +704,7 @@ static HWND hOverlayToast = NULL;
 #include "modules/00_ui_theme.inc"
 #include "modules/01_network_status.inc"
 #include "modules/02_utilities_and_collection.inc"
+#include "modules/18_disk_health.inc"
 #include "modules/03_graphics.inc"
 #include "modules/04_ui_and_tabs.inc"
 #include "modules/05_processes_and_connections.inc"
