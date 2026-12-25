@@ -343,7 +343,7 @@ void UiApplyWindowFrame(HWND hwnd)
     if (!tried)
     {
         tried = 1;
-        hDwm = LoadLibraryA("dwmapi.dll");
+        hDwm = LoadLibraryExA("dwmapi.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (hDwm)
             pDwmSetAttr = (HRESULT (WINAPI *)(HWND, DWORD, LPCVOID, DWORD))(void *)
                 GetProcAddress(hDwm, "DwmSetWindowAttribute");
@@ -376,7 +376,7 @@ void UiApplyControlTheme(HWND hwnd)
     if (!tried)
     {
         tried = 1;
-        hUx = LoadLibraryA("uxtheme.dll");
+        hUx = LoadLibraryExA("uxtheme.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (hUx)
             pSetTheme = (HRESULT (WINAPI *)(HWND, LPCWSTR, LPCWSTR))(void *)
                 GetProcAddress(hUx, "SetWindowTheme");

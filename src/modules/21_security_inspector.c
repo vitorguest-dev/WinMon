@@ -407,7 +407,7 @@ static int SecComputeSha256(const char *filePath, char *outHex, size_t outSz)
 
     if (!hBcrypt)
     {
-        hBcrypt = LoadLibraryA("bcrypt.dll");
+        hBcrypt = LoadLibraryExA("bcrypt.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (hBcrypt)
         {
             pOpen = (PFN_BCryptOpenAlgorithmProvider)(void *)GetProcAddress(hBcrypt, "BCryptOpenAlgorithmProvider");
@@ -486,7 +486,7 @@ static void SecExtractSignerName(const wchar_t *wPath, char *outSigner, size_t o
     outSigner[0] = '\0';
     if (!hCrypt)
     {
-        hCrypt = LoadLibraryA("crypt32.dll");
+        hCrypt = LoadLibraryExA("crypt32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (hCrypt)
         {
             pQuery = (PFN_CryptQueryObject)(void *)GetProcAddress(hCrypt, "CryptQueryObject");
@@ -550,7 +550,7 @@ static void SecVerifyFileTrust(const char *filePath, int *outStatus, char *outSi
 
     if (!hWintrust)
     {
-        hWintrust = LoadLibraryA("wintrust.dll");
+        hWintrust = LoadLibraryExA("wintrust.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (hWintrust)
             pWvt = (PFN_WinVerifyTrust)(void *)GetProcAddress(hWintrust, "WinVerifyTrust");
     }
@@ -774,7 +774,7 @@ static void SecCheckFileLocks(const char *filePath)
 
     if (!hRm)
     {
-        hRm = LoadLibraryA("rstrtmgr.dll");
+        hRm = LoadLibraryExA("rstrtmgr.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (hRm)
         {
             pStart = (PFN_RmStartSession)(void *)GetProcAddress(hRm, "RmStartSession");

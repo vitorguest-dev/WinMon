@@ -961,7 +961,7 @@ static void AtualizarTrafegoProcessos(void)
     if (!g_estatsTried) {
         g_estatsTried = 1;
         iphlp = GetModuleHandleA("iphlpapi.dll");
-        if (!iphlp) iphlp = LoadLibraryA("iphlpapi.dll");
+        if (!iphlp) iphlp = LoadLibraryExA("iphlpapi.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (iphlp) {
             g_setEstats = (WM_SET_TCP_ESTATS)GetProcAddress(iphlp, "SetPerTcpConnectionEStats");
             g_getEstats = (WM_GET_TCP_ESTATS)GetProcAddress(iphlp, "GetPerTcpConnectionEStats");

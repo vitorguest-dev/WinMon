@@ -1482,6 +1482,18 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
     (void)hPrevInstance;
 
+    /* Restrict DLL search order to System32 to prevent local DLL hijacking */
+    {
+        HMODULE hK32 = GetModuleHandleA("kernel32.dll");
+        if (hK32)
+        {
+            typedef BOOL(WINAPI * SetDefDllDirFunc)(DWORD);
+            SetDefDllDirFunc pSetDef = (SetDefDllDirFunc)(void *)GetProcAddress(hK32, "SetDefaultDllDirectories");
+            if (pSetDef)
+                pSetDef(LOAD_LIBRARY_SEARCH_SYSTEM32);
+        }
+    }
+
     int flagOverlay = (lpCmdLine &&
                        (strstr(lpCmdLine, "--overlay") != NULL ||
                         strstr(lpCmdLine, "-overlay") != NULL));

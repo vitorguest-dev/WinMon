@@ -251,7 +251,7 @@ static int TtsIsFullscreenOrQuiet(void)
         tried = 1;
         hShell = GetModuleHandleA("shell32.dll");
         if (!hShell)
-            hShell = LoadLibraryA("shell32.dll");
+            hShell = LoadLibraryExA("shell32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (hShell)
             pQuery = (PfnQueryNotificationState)(void *)GetProcAddress(hShell, "SHQueryUserNotificationState");
     }

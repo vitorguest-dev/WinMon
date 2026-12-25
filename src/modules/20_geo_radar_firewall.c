@@ -66,33 +66,72 @@ static int FwIsElevated(void)
     return res;
 }
 
-static int FwRunNetsh(HWND hwnd, const char *cmdArgs)
+static int FwIsSafePath(const char *path)
 {
-    SHELLEXECUTEINFOA sei;
-    char fullParams[1536];
+    const unsigned char *p = (const unsigned char *)path;
+    if (!path || !path[0])
+        return 0;
+    while (*p)
+    {
+        if (*p < 0x20 || *p == '"' || *p == '\r' || *p == '\n')
+            return 0;
+        p++;
+    }
+    return 1;
+}
 
-    snprintf(fullParams, sizeof(fullParams), "/C %s", cmdArgs);
+/* Executes netsh.exe directly from System32 using -f <script> (no cmd.exe shell) */
+static int FwRunNetshScript(HWND hwnd, const char *scriptBody)
+{
+    char tmpDir[MAX_PATH], tmpFile[MAX_PATH], sysDir[MAX_PATH], netshPath[MAX_PATH + 16];
+    char params[MAX_PATH + 16];
+    SHELLEXECUTEINFOA sei;
+    FILE *fp;
+    int ok = 0;
+
+    if (!GetTempPathA(sizeof(tmpDir), tmpDir) || !GetTempFileNameA(tmpDir, "wmf", 0, tmpFile))
+        return 0;
+
+    fp = fopen(tmpFile, "wb");
+    if (!fp)
+    {
+        DeleteFileA(tmpFile);
+        return 0;
+    }
+    fwrite(scriptBody, 1, strlen(scriptBody), fp);
+    fclose(fp);
+
+    if (GetSystemDirectoryA(sysDir, sizeof(sysDir)))
+        snprintf(netshPath, sizeof(netshPath), "%s\\netsh.exe", sysDir);
+    else
+        strncpy_s(netshPath, sizeof(netshPath), "netsh.exe", _TRUNCATE);
+
+    snprintf(params, sizeof(params), "-f \"%s\"", tmpFile);
     ZeroMemory(&sei, sizeof(sei));
     sei.cbSize = sizeof(sei);
     sei.fMask = SEE_MASK_NOCLOSEPROCESS;
     sei.hwnd = hwnd;
     sei.lpVerb = FwIsElevated() ? "open" : "runas";
-    sei.lpFile = "cmd.exe";
-    sei.lpParameters = fullParams;
+    sei.lpFile = netshPath;
+    sei.lpParameters = params;
     sei.nShow = SW_HIDE;
 
-    if (!ShellExecuteExA(&sei))
-        return 0;
-
-    if (sei.hProcess)
+    if (ShellExecuteExA(&sei))
     {
-        DWORD exitCode = 1;
-        WaitForSingleObject(sei.hProcess, 8000);
-        GetExitCodeProcess(sei.hProcess, &exitCode);
-        CloseHandle(sei.hProcess);
-        return (exitCode == 0);
+        if (sei.hProcess)
+        {
+            DWORD exitCode = 1;
+            WaitForSingleObject(sei.hProcess, 8000);
+            GetExitCodeProcess(sei.hProcess, &exitCode);
+            CloseHandle(sei.hProcess);
+            ok = (exitCode == 0);
+        }
+        else
+            ok = 1;
     }
-    return 1;
+
+    DeleteFileA(tmpFile);
+    return ok;
 }
 
 int FwGetExePath(DWORD pid, const char *exeName, char *outPath, size_t outSz)
@@ -155,18 +194,18 @@ void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName)
 
     strncpy_s(safeName, sizeof(safeName), exeName, _TRUNCATE);
     {
-        char *p;
-        for (p = safeName; *p; p++)
-            if (*p == '"' || *p == '&' || *p == '|' || *p == ';')
+        unsigned char *p;
+        for (p = (unsigned char *)safeName; *p; p++)
+            if (*p < 0x20 || *p == '"' || *p == '&' || *p == '|' || *p == ';' || *p == '\r' || *p == '\n')
                 *p = '_';
     }
 
     currentlyBlocked = FwIsProcessBlocked(safeName);
     if (!currentlyBlocked)
     {
-        if (!FwGetExePath(pid, safeName, exePath, sizeof(exePath)))
+        if (!FwGetExePath(pid, safeName, exePath, sizeof(exePath)) || !FwIsSafePath(exePath))
         {
-            MessageBoxA(hwnd, "Could not resolve executable path (may require Administrator privileges).",
+            MessageBoxA(hwnd, "Could not resolve a valid executable path (may require Administrator privileges).",
                         "WinMon Firewall", MB_OK | MB_ICONWARNING);
             return;
         }
@@ -177,12 +216,12 @@ void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName)
             return;
 
         snprintf(cmd, sizeof(cmd),
-                 "netsh advfirewall firewall delete rule name=\"WinMon Block: %s\" >nul 2>&1 & "
-                 "netsh advfirewall firewall add rule name=\"WinMon Block: %s\" dir=out action=block program=\"%s\" enable=yes >nul && "
-                 "netsh advfirewall firewall add rule name=\"WinMon Block: %s\" dir=in action=block program=\"%s\" enable=yes >nul",
+                 "advfirewall firewall delete rule name=\"WinMon Block: %s\"\r\n"
+                 "advfirewall firewall add rule name=\"WinMon Block: %s\" dir=out action=block program=\"%s\" enable=yes\r\n"
+                 "advfirewall firewall add rule name=\"WinMon Block: %s\" dir=in action=block program=\"%s\" enable=yes\r\n",
                  safeName, safeName, exePath, safeName, exePath);
 
-        if (FwRunNetsh(hwnd, cmd))
+        if (FwRunNetshScript(hwnd, cmd))
         {
             FwMarkBlocked(safeName, 1);
             snprintf(msg, sizeof(msg), "Blocked %s in Windows Firewall.", safeName);
@@ -197,9 +236,9 @@ void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName)
     else
     {
         snprintf(cmd, sizeof(cmd),
-                 "netsh advfirewall firewall delete rule name=\"WinMon Block: %s\" >nul",
+                 "advfirewall firewall delete rule name=\"WinMon Block: %s\"\r\n",
                  safeName);
-        if (FwRunNetsh(hwnd, cmd))
+        if (FwRunNetshScript(hwnd, cmd))
         {
             FwMarkBlocked(safeName, 0);
             snprintf(msg, sizeof(msg), "Unblocked %s in Windows Firewall.", safeName);

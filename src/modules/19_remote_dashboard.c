@@ -438,11 +438,13 @@ static SOCKET g_remListenSock = INVALID_SOCKET;
 static HANDLE g_remAcceptThread = NULL;
 static int g_remPort = REMOTE_DEFAULT_PORT;
 static char g_remLanIp[64] = "127.0.0.1";
-static char g_remPin[8] = "4829";
+static char g_remPin[16] = "";
 static char g_remUrl[160] = "";
 static char g_remJson[REMOTE_JSON_MAX] = "{}";
 static WmQrCode g_remQr;
 static int g_remQrValid = 0;
+static LONG g_remFailCount = 0;
+static ULONGLONG g_remLockUntilTick = 0;
 
 static void RemoteDash_EnsureLock(void)
 {
@@ -455,9 +457,40 @@ static void RemoteDash_EnsureLock(void)
 
 static void RemoteDash_GeneratePin(void)
 {
-    unsigned int seed = (unsigned int)(GetTickCount64() ^ (ULONGLONG)GetCurrentProcessId() ^ (ULONGLONG)(uintptr_t)&g_remPin);
-    int pin = (int)((seed * 1103515245u + 12345u) % 9000u) + 1000;
-    snprintf(g_remPin, sizeof(g_remPin), "%04d", pin);
+    static const char kAlpha[] = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    BYTE rnd[8];
+    int gotCsprng = 0;
+    int i;
+
+    /* Use Windows CSPRNG (BCryptGenRandom from System32) for unpredictable 8-char token */
+    {
+        HMODULE hBcrypt = LoadLibraryExA("bcrypt.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (hBcrypt)
+        {
+            typedef LONG (WINAPI *PFN_BCryptGenRandom)(PVOID, PUCHAR, ULONG, ULONG);
+            PFN_BCryptGenRandom pGen = (PFN_BCryptGenRandom)(void *)GetProcAddress(hBcrypt, "BCryptGenRandom");
+            if (pGen && pGen(NULL, rnd, (ULONG)sizeof(rnd), 0x00000002 /* BCRYPT_USE_SYSTEM_PREFERRED_RNG */) == 0)
+                gotCsprng = 1;
+            FreeLibrary(hBcrypt);
+        }
+    }
+    if (!gotCsprng)
+    {
+        LARGE_INTEGER pc;
+        ULONGLONG st = GetTickCount64() ^ ((ULONGLONG)GetCurrentProcessId() << 17);
+        QueryPerformanceCounter(&pc);
+        st ^= (ULONGLONG)pc.QuadPart;
+        for (i = 0; i < 8; i++)
+        {
+            st = st * 6364136223846793005ULL + 1442695040888963407ULL;
+            rnd[i] = (BYTE)(st >> 56);
+        }
+    }
+    for (i = 0; i < 8; i++)
+        g_remPin[i] = kAlpha[rnd[i] & 31];
+    g_remPin[8] = '\0';
+    g_remFailCount = 0;
+    g_remLockUntilTick = 0;
 }
 
 static void RemoteDash_DetectLanIp(char *out, size_t outSz)
@@ -757,7 +790,8 @@ static const char kRemoteHtmlPart2[] =
     "<div class='tbl'><div class='row hd'><div>Process</div><div>CPU</div><div>RAM</div><div>Action</div></div><div id='procs'></div></div>"
     "<div id='toast' class='toast'></div>"
     "<script>"
-    "const PIN=new URLSearchParams(location.search).get('pin')||'';"
+    "let PIN=new URLSearchParams(location.search).get('pin')||'';"
+    "if(!PIN){PIN=prompt('Enter WinMon PIN:')||'';}"
     "const H={cpu:[],ram:[],gpu:[],tmp:[],dsk:[],net:[]};const MAX=40;"
     "function push(k,v){H[k].push(v);if(H[k].length>MAX)H[k].shift();}"
     "function spark(id,arr,col,mx){const c=document.getElementById(id);if(!c||arr.length<2)return;const g=c.getContext('2d'),w=c.width,h=c.height;g.clearRect(0,0,w,h);let top=mx||Math.max(1,...arr);g.beginPath();arr.forEach((v,i)=>{const x=i*(w/(MAX-1)),y=h-Math.min(1,Math.max(0,v/top))*(h-4)-2;i?g.lineTo(x,y):g.moveTo(x,y)});g.strokeStyle=col;g.lineWidth=2;g.stroke();g.lineTo((arr.length-1)*(w/(MAX-1)),h);g.lineTo(0,h);g.closePath();g.fillStyle=col+'24';g.fill();}"
@@ -781,10 +815,10 @@ static const char kRemoteHtmlPart2[] =
     "if(d.disks&&d.disks.length){document.getElementById('dkSec').style.display='block';document.getElementById('disks').innerHTML=d.disks.map(k=>`<div class='dk'><b>${k.model}</b><span style='color:${k.status==2?'#ef4444':k.status==1?'#f59e0b':'#10b981'}'>${k.bus} \u2022 ${k.health>=0?k.health+'%':'OK'}</span> \u2022 ${k.temp>=0?k.temp+'\u00b0C':'--'}</div>`).join('');}"
     "if(d.procs){document.getElementById('procs').innerHTML=d.procs.map(p=>`<div class='row'><div class='pn'>${p.name}<span class='pid'>PID ${p.pid}</span></div><div>${p.cpu.toFixed(1)}%</div><div>${p.ram} MB</div><div><button class='kill' onclick='killP(${p.pid},\"${p.name.replace(/\"/g,\"\")}\")'>Kill</button></div></div>`).join('');}"
     "}"
-    "async function act(cmd){const pin=PIN||prompt('Enter WinMon PIN:');if(!pin)return;const r=await fetch('/api/action?cmd='+cmd+'&pin='+encodeURIComponent(pin),{method:'POST'});const j=await r.json();toast(j.msg||'Done');}"
-    "async function killP(pid,nm){if(!confirm('Terminate '+nm+' (PID '+pid+')?'))return;const pin=PIN||prompt('Enter WinMon PIN:');if(!pin)return;const r=await fetch('/api/kill?pid='+pid+'&pin='+encodeURIComponent(pin),{method:'POST'});const j=await r.json();toast(j.msg||'Done');}"
-    "function connect(){const es=new EventSource('/api/stream');es.onmessage=e=>{try{render(JSON.parse(e.data))}catch(_){}};es.onerror=()=>{document.getElementById('dot').className='dot off';document.getElementById('up').textContent='Reconnecting...';es.close();setTimeout(connect,2000);};}"
-    "fetch('/api/metrics').then(r=>r.json()).then(render).catch(()=>{});connect();"
+    "async function act(cmd){const pin=PIN||prompt('Enter WinMon PIN:');if(!pin)return;PIN=pin;const r=await fetch('/api/action?cmd='+cmd,{method:'POST',headers:{'X-WinMon-Pin':pin}});const j=await r.json();toast(j.msg||'Done');}"
+    "async function killP(pid,nm){if(!confirm('Terminate '+nm+' (PID '+pid+')?'))return;const pin=PIN||prompt('Enter WinMon PIN:');if(!pin)return;PIN=pin;const r=await fetch('/api/kill?pid='+pid,{method:'POST',headers:{'X-WinMon-Pin':pin}});const j=await r.json();toast(j.msg||'Done');}"
+    "function connect(){const es=new EventSource('/api/stream?pin='+encodeURIComponent(PIN));es.onmessage=e=>{try{render(JSON.parse(e.data))}catch(_){}};es.onerror=()=>{document.getElementById('dot').className='dot off';document.getElementById('up').textContent='Reconnecting...';es.close();setTimeout(connect,2000);};}"
+    "fetch('/api/metrics',{headers:{'X-WinMon-Pin':PIN}}).then(r=>r.ok?r.json():Promise.reject()).then(render).catch(()=>{});connect();"
     "</script></body></html>";
 
 /* ------------------------------------------------------------------------- */
@@ -830,6 +864,95 @@ static int RemoteQueryParam(const char *path, const char *key, char *out, size_t
     return 0;
 }
 
+static int RemoteConstTimeEq(const char *a, const char *b)
+{
+    size_t la = strlen(a), lb = strlen(b), i;
+    unsigned char diff = (unsigned char)(la ^ lb);
+    size_t m = (la < lb) ? la : lb;
+    for (i = 0; i < m; i++)
+        diff |= (unsigned char)(a[i] ^ b[i]);
+    return (diff == 0 && la > 0);
+}
+
+static void RemoteExtractPin(const char *req, const char *path, char *out, size_t outSz)
+{
+    const char *p;
+    out[0] = '\0';
+    /* Prefer X-WinMon-Pin HTTP header */
+    for (p = req; p && *p; )
+    {
+        const char *nl = strstr(p, "\r\n");
+        if (_strnicmp(p, "X-WinMon-Pin:", 13) == 0)
+        {
+            const char *v = p + 13;
+            size_t i = 0;
+            while (*v == ' ' || *v == '\t') v++;
+            while (*v && *v != '\r' && *v != '\n' && i + 1 < outSz)
+                out[i++] = *v++;
+            out[i] = '\0';
+            if (out[0])
+                return;
+        }
+        if (!nl || nl == p)
+            break;
+        p = nl + 2;
+    }
+    /* Fallback to ?pin= query param (required for EventSource / QR URL) */
+    RemoteQueryParam(path, "pin", out, outSz);
+}
+
+/* Returns: 1 = authorized, 0 = invalid PIN (401), -1 = rate-limited lockout (429) */
+static int RemoteCheckAuth(const char *req, const char *path)
+{
+    char pin[32];
+    ULONGLONG now = GetTickCount64();
+    int res;
+
+    RemoteExtractPin(req, path, pin, sizeof(pin));
+
+    RemoteDash_EnsureLock();
+    EnterCriticalSection(&g_remLock);
+    if (now < g_remLockUntilTick)
+    {
+        res = -1;
+    }
+    else if (RemoteConstTimeEq(pin, g_remPin))
+    {
+        g_remFailCount = 0;
+        res = 1;
+    }
+    else
+    {
+        g_remFailCount++;
+        if (g_remFailCount >= 5)
+        {
+            g_remLockUntilTick = now + 30000ULL;
+            g_remFailCount = 0;
+            res = -1;
+        }
+        else
+        {
+            res = 0;
+        }
+    }
+    LeaveCriticalSection(&g_remLock);
+    return res;
+}
+
+static void RemoteSendAuthError(SOCKET cs, int authCode)
+{
+    const char *resp = (authCode < 0)
+        ? "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\n"
+          "X-Content-Type-Options: nosniff\r\nRetry-After: 30\r\n"
+          "Content-Length: 49\r\nConnection: close\r\n\r\n"
+          "{\"ok\":false,\"msg\":\"Too many attempts (wait 30s)\"}"
+        : "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\n"
+          "X-Content-Type-Options: nosniff\r\n"
+          "Content-Length: 34\r\nConnection: close\r\n\r\n"
+          "{\"ok\":false,\"msg\":\"Invalid PIN\"}";
+    RemoteSendAll(cs, resp, (int)strlen(resp));
+}
+
 static DWORD WINAPI RemoteClientThread(LPVOID param)
 {
     SOCKET cs = (SOCKET)(uintptr_t)param;
@@ -855,9 +978,10 @@ static DWORD WINAPI RemoteClientThread(LPVOID param)
         {
             size_t len1 = sizeof(kRemoteHtmlPart1) - 1;
             size_t len2 = sizeof(kRemoteHtmlPart2) - 1;
-            char hdr[256];
+            char hdr[320];
             int hlen = snprintf(hdr, sizeof(hdr),
                                 "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
+                                "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n"
                                 "Cache-Control: no-store\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
                                 len1 + len2);
             if (RemoteSendAll(cs, hdr, hlen) &&
@@ -866,61 +990,80 @@ static DWORD WINAPI RemoteClientThread(LPVOID param)
         }
         else if (strcmp(method, "GET") == 0 && strncmp(path, "/api/metrics", 12) == 0)
         {
-            char snap[REMOTE_JSON_MAX];
-            char hdr[256];
-            int hlen;
-            RemoteDash_EnsureLock();
-            EnterCriticalSection(&g_remLock);
-            strncpy_s(snap, sizeof(snap), g_remJson, _TRUNCATE);
-            LeaveCriticalSection(&g_remLock);
+            int auth = RemoteCheckAuth(req, path);
+            if (auth != 1)
+            {
+                RemoteSendAuthError(cs, auth);
+            }
+            else
+            {
+                char snap[REMOTE_JSON_MAX];
+                char hdr[280];
+                int hlen;
+                RemoteDash_EnsureLock();
+                EnterCriticalSection(&g_remLock);
+                strncpy_s(snap, sizeof(snap), g_remJson, _TRUNCATE);
+                LeaveCriticalSection(&g_remLock);
 
-            hlen = snprintf(hdr, sizeof(hdr),
-                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-                            "Cache-Control: no-store\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
-                            strlen(snap));
-            if (RemoteSendAll(cs, hdr, hlen))
-                RemoteSendAll(cs, snap, (int)strlen(snap));
+                hlen = snprintf(hdr, sizeof(hdr),
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                "X-Content-Type-Options: nosniff\r\n"
+                                "Cache-Control: no-store\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
+                                strlen(snap));
+                if (RemoteSendAll(cs, hdr, hlen))
+                    RemoteSendAll(cs, snap, (int)strlen(snap));
+            }
         }
         else if (strcmp(method, "GET") == 0 && strncmp(path, "/api/stream", 11) == 0)
         {
-            const char *sseHdr =
-                "HTTP/1.1 200 OK\r\n"
-                "Content-Type: text/event-stream\r\n"
-                "Cache-Control: no-cache\r\n"
-                "Connection: keep-alive\r\n\r\n";
-            if (RemoteSendAll(cs, sseHdr, (int)strlen(sseHdr)))
+            int auth = RemoteCheckAuth(req, path);
+            if (auth != 1)
             {
-                while (g_remRunning)
+                RemoteSendAuthError(cs, auth);
+            }
+            else
+            {
+                const char *sseHdr =
+                    "HTTP/1.1 200 OK\r\n"
+                    "Content-Type: text/event-stream\r\n"
+                    "X-Content-Type-Options: nosniff\r\n"
+                    "Cache-Control: no-cache\r\n"
+                    "Connection: keep-alive\r\n\r\n";
+                if (RemoteSendAll(cs, sseHdr, (int)strlen(sseHdr)))
                 {
-                    char snap[REMOTE_JSON_MAX];
-                    char frame[REMOTE_JSON_MAX + 32];
-                    int flen;
-                    RemoteDash_EnsureLock();
-                    EnterCriticalSection(&g_remLock);
-                    strncpy_s(snap, sizeof(snap), g_remJson, _TRUNCATE);
-                    LeaveCriticalSection(&g_remLock);
+                    while (g_remRunning)
+                    {
+                        char snap[REMOTE_JSON_MAX];
+                        char frame[REMOTE_JSON_MAX + 32];
+                        int flen;
+                        RemoteDash_EnsureLock();
+                        EnterCriticalSection(&g_remLock);
+                        strncpy_s(snap, sizeof(snap), g_remJson, _TRUNCATE);
+                        LeaveCriticalSection(&g_remLock);
 
-                    flen = snprintf(frame, sizeof(frame), "data: %s\n\n", snap);
-                    if (!RemoteSendAll(cs, frame, flen))
-                        break;
-                    Sleep(1000);
+                        flen = snprintf(frame, sizeof(frame), "data: %s\n\n", snap);
+                        if (!RemoteSendAll(cs, frame, flen))
+                            break;
+                        Sleep(1000);
+                    }
                 }
             }
         }
         else if (strcmp(method, "POST") == 0 && strncmp(path, "/api/kill", 9) == 0)
         {
-            char pin[32] = "", pidStr[32] = "";
-            char body[160];
-            char hdr[256];
-            RemoteQueryParam(path, "pin", pin, sizeof(pin));
-            RemoteQueryParam(path, "pid", pidStr, sizeof(pidStr));
-            if (strcmp(pin, g_remPin) != 0)
+            int auth = RemoteCheckAuth(req, path);
+            if (auth != 1)
             {
-                snprintf(body, sizeof(body), "{\"ok\":false,\"msg\":\"Invalid PIN\"}");
+                RemoteSendAuthError(cs, auth);
             }
             else
             {
-                DWORD pid = (DWORD)strtoul(pidStr, NULL, 10);
+                char pidStr[32] = "";
+                char body[160];
+                char hdr[280];
+                DWORD pid;
+                RemoteQueryParam(path, "pid", pidStr, sizeof(pidStr));
+                pid = (DWORD)strtoul(pidStr, NULL, 10);
                 if (pid <= 4 || pid == GetCurrentProcessId())
                 {
                     snprintf(body, sizeof(body), "{\"ok\":false,\"msg\":\"Protected system process\"}");
@@ -941,48 +1084,53 @@ static DWORD WINAPI RemoteClientThread(LPVOID param)
                         snprintf(body, sizeof(body), "{\"ok\":false,\"msg\":\"Access denied for PID %lu\"}", (unsigned long)pid);
                     }
                 }
-            }
-            {
-                int hlen = snprintf(hdr, sizeof(hdr),
-                                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-                                    "Content-Length: %zu\r\nConnection: close\r\n\r\n",
-                                    strlen(body));
-                if (RemoteSendAll(cs, hdr, hlen))
-                    RemoteSendAll(cs, body, (int)strlen(body));
+                {
+                    int hlen = snprintf(hdr, sizeof(hdr),
+                                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                        "X-Content-Type-Options: nosniff\r\n"
+                                        "Content-Length: %zu\r\nConnection: close\r\n\r\n",
+                                        strlen(body));
+                    if (RemoteSendAll(cs, hdr, hlen))
+                        RemoteSendAll(cs, body, (int)strlen(body));
+                }
             }
         }
         else if (strcmp(method, "POST") == 0 && strncmp(path, "/api/action", 11) == 0)
         {
-            char pin[32] = "", cmd[32] = "";
-            char body[160];
-            char hdr[256];
-            RemoteQueryParam(path, "pin", pin, sizeof(pin));
-            RemoteQueryParam(path, "cmd", cmd, sizeof(cmd));
-            if (strcmp(pin, g_remPin) != 0)
+            int auth = RemoteCheckAuth(req, path);
+            if (auth != 1)
             {
-                snprintf(body, sizeof(body), "{\"ok\":false,\"msg\":\"Invalid PIN\"}");
-            }
-            else if (strcmp(cmd, "overlay") == 0)
-            {
-                if (hMainWindow) PostMessageA(hMainWindow, WM_REMOTE_ACTION, REMOTE_ACT_OVERLAY, 0);
-                snprintf(body, sizeof(body), "{\"ok\":true,\"msg\":\"Toggled desktop overlay\"}");
-            }
-            else if (strcmp(cmd, "voice") == 0)
-            {
-                if (hMainWindow) PostMessageA(hMainWindow, WM_REMOTE_ACTION, REMOTE_ACT_VOICE, 0);
-                snprintf(body, sizeof(body), "{\"ok\":true,\"msg\":\"Speaking status on PC\"}");
+                RemoteSendAuthError(cs, auth);
             }
             else
             {
-                snprintf(body, sizeof(body), "{\"ok\":false,\"msg\":\"Unknown command\"}");
-            }
-            {
-                int hlen = snprintf(hdr, sizeof(hdr),
-                                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-                                    "Content-Length: %zu\r\nConnection: close\r\n\r\n",
-                                    strlen(body));
-                if (RemoteSendAll(cs, hdr, hlen))
-                    RemoteSendAll(cs, body, (int)strlen(body));
+                char cmd[32] = "";
+                char body[160];
+                char hdr[280];
+                RemoteQueryParam(path, "cmd", cmd, sizeof(cmd));
+                if (strcmp(cmd, "overlay") == 0)
+                {
+                    if (hMainWindow) PostMessageA(hMainWindow, WM_REMOTE_ACTION, REMOTE_ACT_OVERLAY, 0);
+                    snprintf(body, sizeof(body), "{\"ok\":true,\"msg\":\"Toggled desktop overlay\"}");
+                }
+                else if (strcmp(cmd, "voice") == 0)
+                {
+                    if (hMainWindow) PostMessageA(hMainWindow, WM_REMOTE_ACTION, REMOTE_ACT_VOICE, 0);
+                    snprintf(body, sizeof(body), "{\"ok\":true,\"msg\":\"Speaking status on PC\"}");
+                }
+                else
+                {
+                    snprintf(body, sizeof(body), "{\"ok\":false,\"msg\":\"Unknown command\"}");
+                }
+                {
+                    int hlen = snprintf(hdr, sizeof(hdr),
+                                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                        "X-Content-Type-Options: nosniff\r\n"
+                                        "Content-Length: %zu\r\nConnection: close\r\n\r\n",
+                                        strlen(body));
+                    if (RemoteSendAll(cs, hdr, hlen))
+                        RemoteSendAll(cs, body, (int)strlen(body));
+                }
             }
         }
         else
