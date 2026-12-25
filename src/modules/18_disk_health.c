@@ -1,32 +1,13 @@
+#include "../winmon.h"
+
 /* 18 disk health: native Windows S.M.A.R.T. & NVMe telemetry via DeviceIoControl */
 #include <winioctl.h>
 
-#define MAX_DISK_HEALTH 8
 #define DISK_HEALTH_POLL_MS 15000ULL
 
-typedef struct
-{
-    int driveIndex;
-    char model[64];
-    char busName[16];
-    double capacityGB;
-    int hasTemp;
-    int tempC;
-    int warnTempC;
-    int critTempC;
-    int hasHealth;
-    int healthPct;
-    int hasTbw;
-    double tbwTB;
-    int hasHours;
-    unsigned long powerOnHours;
-    int predictFailure;
-    int status; /* 0 = Healthy, 1 = Warning, 2 = Critical */
-    char statusNote[48];
-} DiskHealthInfo;
 
-static DiskHealthInfo g_diskHealth[MAX_DISK_HEALTH];
-static int g_diskHealthCount = 0;
+DiskHealthInfo g_diskHealth[MAX_DISK_HEALTH];
+int g_diskHealthCount = 0;
 static ULONGLONG g_diskHealthLastTick = 0;
 static int g_diskHealthAlertSent[MAX_DISK_HEALTH] = {0};
 
@@ -417,7 +398,7 @@ static int DiskQueryOneDrive(int idx, DiskHealthInfo *out)
     return 1;
 }
 
-static void DiskHealthAtualizar(int force)
+void DiskHealthAtualizar(int force)
 {
     ULONGLONG now = GetTickCount64();
     int i, count = 0;

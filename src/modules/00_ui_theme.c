@@ -1,94 +1,28 @@
-/* 00 ui theme: modern Fluent-inspired theme engine, typography, DWM & owner-draw controls */
+#include "../winmon.h"
 
-#define HEADER_ALTURA 48
-#define ID_CYCLE_THEME 1017
-#define ID_TOGGLE_VOICE 1018
-#define ID_CONFIG_VOICE 1019
-#define ID_VOICE_READ_NOW 1020
-#define ID_VOICE_NEXT     1021
-#define IDC_SETTINGS_THEME_DARK   8040
-#define IDC_SETTINGS_THEME_LIGHT  8041
-#define IDC_SETTINGS_THEME_OLED   8042
-#define IDC_SETTINGS_THEME_SYS    8043
-#define IDC_SETTINGS_HDR_VOZ      8006
-#define IDC_SETTINGS_VOZ_TOGGLE   8050
-#define IDC_SETTINGS_VOZ_READ     8051
-#define IDC_SETTINGS_VOZ_CFG      8052
-#define IDC_SETTINGS_VOZ_NEXT     8053
 
-enum
-{
-    UI_THEME_DARK = 0,
-    UI_THEME_LIGHT = 1,
-    UI_THEME_SYSTEM = 2,
-    UI_THEME_OLED = 3,
-    UI_THEME_COUNT = 4
-};
+UiPalette g_ui;
+int g_uiThemeMode = UI_THEME_DARK;
 
-typedef struct
-{
-    int isDark;
-    COLORREF bgWindow;
-    COLORREF bgSidebar;
-    COLORREF bgHeader;
-    COLORREF bgCard;
-    COLORREF bgCardHover;
-    COLORREF bgInput;
-    COLORREF bgNavHover;
-    COLORREF bgNavActive;
-    COLORREF bgBtn;
-    COLORREF bgBtnHover;
-    COLORREF bgBtnPress;
-    COLORREF border;
-    COLORREF borderHover;
-    COLORREF textPrimary;
-    COLORREF textSecondary;
-    COLORREF textMuted;
-    COLORREF navText;
-    COLORREF navTextActive;
-    COLORREF accent;
-    COLORREF accentHover;
-    COLORREF accentText;
-    COLORREF okBg;
-    COLORREF okText;
-    COLORREF warnText;
-    COLORREF alertBg;
-    COLORREF alertText;
-    COLORREF tooltipBg;
-    COLORREF tooltipBorder;
-    COLORREF tooltipText;
-} UiPalette;
+HFONT g_fontBrand = NULL;
+HFONT g_fontHeading = NULL;
+HFONT g_fontSubheading = NULL;
+HFONT g_fontBody = NULL;
+HFONT g_fontSmall = NULL;
+HFONT g_fontMetric = NULL;
 
-static UiPalette g_ui;
-static int g_uiThemeMode = UI_THEME_DARK;
-
-static HFONT g_fontBrand = NULL;
-static HFONT g_fontHeading = NULL;
-static HFONT g_fontSubheading = NULL;
-static HFONT g_fontBody = NULL;
-static HFONT g_fontSmall = NULL;
-static HFONT g_fontMetric = NULL;
-
-static HBRUSH g_brWindow = NULL;
-static HBRUSH g_brSidebar = NULL;
-static HBRUSH g_brHeader = NULL;
+HBRUSH g_brWindow = NULL;
+HBRUSH g_brSidebar = NULL;
+HBRUSH g_brHeader = NULL;
 static HBRUSH g_brCard = NULL;
-static HBRUSH g_brInput = NULL;
+HBRUSH g_brInput = NULL;
 
-static HWND hBtnTheme = NULL;
-static HWND hBtnCfgOverlay = NULL;
-static HWND hBtnVoice = NULL;
+HWND hBtnTheme = NULL;
+HWND hBtnCfgOverlay = NULL;
+HWND hBtnVoice = NULL;
 
-typedef struct
-{
-    HDC dc;
-    HBITMAP bmp;
-    HBITMAP oldBmp;
-    int w;
-    int h;
-} UiBackBuffer;
 
-static HDC UiBackBufferBegin(UiBackBuffer *bb, HDC target, int w, int h)
+HDC UiBackBufferBegin(UiBackBuffer *bb, HDC target, int w, int h)
 {
     if (!bb || w <= 0 || h <= 0)
         return NULL;
@@ -109,7 +43,7 @@ static HDC UiBackBufferBegin(UiBackBuffer *bb, HDC target, int w, int h)
     return bb->dc;
 }
 
-static void UiBackBufferFree(UiBackBuffer *bb)
+void UiBackBufferFree(UiBackBuffer *bb)
 {
     if (!bb)
         return;
@@ -126,11 +60,11 @@ static void UiBackBufferFree(UiBackBuffer *bb)
     bb->h = 0;
 }
 
-static UiBackBuffer g_uiBtnBB = {0};
-static UiBackBuffer g_uiDashBB = {0};
-static UiBackBuffer g_uiGraphBB = {0};
+UiBackBuffer g_uiBtnBB = {0};
+UiBackBuffer g_uiDashBB = {0};
+UiBackBuffer g_uiGraphBB = {0};
 
-static COLORREF UiBlendColor(COLORREF fg, COLORREF bg, int alpha255)
+COLORREF UiBlendColor(COLORREF fg, COLORREF bg, int alpha255)
 {
     int inv = 255 - alpha255;
     int r = (GetRValue(fg) * alpha255 + GetRValue(bg) * inv) / 255;
@@ -184,7 +118,7 @@ static void UiRebuildBrushes(void)
     g_brInput   = CreateSolidBrush(g_ui.bgInput);
 }
 
-static void UiDestroyResources(void)
+void UiDestroyResources(void)
 {
     if (g_brWindow)  { DeleteObject(g_brWindow);  g_brWindow = NULL; }
     if (g_brSidebar) { DeleteObject(g_brSidebar); g_brSidebar = NULL; }
@@ -204,7 +138,7 @@ static void UiDestroyResources(void)
     UiBackBufferFree(&g_uiGraphBB);
 }
 
-static void UiCreateFonts(void)
+void UiCreateFonts(void)
 {
     if (g_fontBrand)
         return;
@@ -229,7 +163,7 @@ static void UiCreateFonts(void)
                                CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, "Segoe UI");
 }
 
-static void UiSetPaletteFromMode(int mode, int syncVisualDefaults)
+void UiSetPaletteFromMode(int mode, int syncVisualDefaults)
 {
     int effective = mode;
     if (effective < 0 || effective >= UI_THEME_COUNT)
@@ -397,7 +331,7 @@ static void UiSetPaletteFromMode(int mode, int syncVisualDefaults)
 }
 
 /* Dynamic Windows 10/11 DWM & UxTheme integration (zero extra link deps) */
-static void UiApplyWindowFrame(HWND hwnd)
+void UiApplyWindowFrame(HWND hwnd)
 {
     static HMODULE hDwm = NULL;
     static HRESULT (WINAPI *pDwmSetAttr)(HWND, DWORD, LPCVOID, DWORD) = NULL;
@@ -430,7 +364,7 @@ static void UiApplyWindowFrame(HWND hwnd)
     }
 }
 
-static void UiApplyControlTheme(HWND hwnd)
+void UiApplyControlTheme(HWND hwnd)
 {
     static HMODULE hUx = NULL;
     static HRESULT (WINAPI *pSetTheme)(HWND, LPCWSTR, LPCWSTR) = NULL;
@@ -452,7 +386,7 @@ static void UiApplyControlTheme(HWND hwnd)
         pSetTheme(hwnd, g_ui.isDark ? L"DarkMode_Explorer" : L"Explorer", NULL);
 }
 
-static void UiApplyListViewTheme(HWND hLv)
+void UiApplyListViewTheme(HWND hLv)
 {
     if (!hLv || !IsWindow(hLv))
         return;
@@ -468,7 +402,7 @@ static void UiApplyListViewTheme(HWND hLv)
     InvalidateRect(hLv, NULL, TRUE);
 }
 
-static void UiDrawRoundedRect(HDC hdc, RECT rc, int radius,
+void UiDrawRoundedRect(HDC hdc, RECT rc, int radius,
                               COLORREF fill, COLORREF border, int borderW)
 {
     HBRUSH br = CreateSolidBrush(fill);
@@ -487,7 +421,7 @@ static void UiDrawRoundedRect(HDC hdc, RECT rc, int radius,
 }
 
 /* Fluent-style elevated surface with soft multi-layer drop shadow + subtle top specular edge */
-static void UiDrawElevatedCard(HDC hdc, RECT rc, int radius,
+void UiDrawElevatedCard(HDC hdc, RECT rc, int radius,
                                COLORREF fill, COLORREF border, int elevated)
 {
     COLORREF shadowBase = g_ui.isDark ? RGB(4, 6, 10) : RGB(148, 163, 184);
@@ -563,18 +497,18 @@ static LRESULT CALLBACK UiHoverBtnSubclass(HWND hwnd, UINT msg, WPARAM wParam,
     return DefSubclassProc(hwnd, msg, wParam, lParam);
 }
 
-static void UiEnableHoverButton(HWND hwnd)
+void UiEnableHoverButton(HWND hwnd)
 {
     if (hwnd && IsWindow(hwnd))
         SetWindowSubclass(hwnd, UiHoverBtnSubclass, 101, 0);
 }
 
-static int UiIsButtonHovered(HWND hwnd)
+int UiIsButtonHovered(HWND hwnd)
 {
     return (hwnd && GetPropA(hwnd, "WmHover") != NULL) ? 1 : 0;
 }
 
-static void UiDrawToolbarButton(const DRAWITEMSTRUCT *dis, int isAccent)
+void UiDrawToolbarButton(const DRAWITEMSTRUCT *dis, int isAccent)
 {
     RECT rc;
     int w, h;
@@ -645,7 +579,7 @@ static void UiDrawToolbarButton(const DRAWITEMSTRUCT *dis, int isAccent)
         BitBlt(dis->hDC, rc.left, rc.top, w, h, mem, 0, 0, SRCCOPY);
 }
 
-static void UiDrawSettingsSectionHeader(const DRAWITEMSTRUCT *dis, int isOpen)
+void UiDrawSettingsSectionHeader(const DRAWITEMSTRUCT *dis, int isOpen)
 {
     RECT rc;
     int w, h;
@@ -703,7 +637,7 @@ static void UiDrawSettingsSectionHeader(const DRAWITEMSTRUCT *dis, int isOpen)
         BitBlt(dis->hDC, rc.left, rc.top, w, h, mem, 0, 0, SRCCOPY);
 }
 
-static void UiDrawStatusBadge(HDC hdc, RECT rc, int alertActive)
+void UiDrawStatusBadge(HDC hdc, RECT rc, int alertActive)
 {
     COLORREF bg = alertActive ? g_ui.alertBg : g_ui.okBg;
     COLORREF fg = alertActive ? g_ui.alertText : g_ui.okText;
@@ -743,7 +677,7 @@ static void UiDrawStatusBadge(HDC hdc, RECT rc, int alertActive)
     SelectObject(hdc, oldFont);
 }
 
-static void UiUpdateThemeButtonLabel(void)
+void UiUpdateThemeButtonLabel(void)
 {
     if (hBtnTheme)
     {

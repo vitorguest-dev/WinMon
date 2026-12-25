@@ -1,15 +1,5 @@
-/* 21 security inspector: Native Windows Security & Privacy Inspector
- *
- * Features (100% native Win32 C, dynamic API loading — zero extra linker flags):
- *   1. Real-Time Privacy Radar: detects apps actively using Camera or Microphone
- *      via Windows CapabilityAccessManager registry (Win32 + UWP/Packaged apps)
- *   2. Authenticode Digital Signature Verifier (wintrust.dll WinVerifyTrust +
- *      crypt32.dll CryptQueryObject/CertGetNameStringA) & CNG SHA-256 Hasher
- *      (bcrypt.dll) + 1-Click VirusTotal lookup + Bulk Unsigned Process Scanner
- *   3. "Who's Locking This File?" via Windows Restart Manager API (rstrtmgr.dll)
- */
+#include "../winmon.h"
 
-#define ID_SECURITY_INSP     1023
 
 #define IDC_SEC_TAB_PRIV     8701
 #define IDC_SEC_TAB_TRUST    8702
@@ -185,8 +175,8 @@ typedef struct
 #define SEC_TRUST_MAX  256
 #define SEC_LOCK_MAX   64
 
-static HWND hBtnSecurity = NULL;
-static HWND hSecDlg = NULL;
+HWND hBtnSecurity = NULL;
+HWND hSecDlg = NULL;
 static HWND hSecTabBtns[3] = {NULL, NULL, NULL};
 static HWND hSecList = NULL;
 static HWND hSecBtnRefresh = NULL;
@@ -202,8 +192,8 @@ static HWND hSecBtnFw = NULL;
 static int g_secMode = 0; /* 0 = Privacy, 1 = Process Trust, 2 = File Locks */
 static SecPrivacyItem g_secPriv[SEC_PRIV_MAX];
 static int g_secPrivCount = 0;
-static int g_secCamActiveCount = 0;
-static int g_secMicActiveCount = 0;
+int g_secCamActiveCount = 0;
+int g_secMicActiveCount = 0;
 static int g_secPrevCamActive = 0;
 static int g_secPrevMicActive = 0;
 static ULONGLONG g_secLastPrivPoll = 0;
@@ -376,7 +366,7 @@ static void SecRefreshPrivacy(int announceChanges)
 }
 
 /* Lightweight periodic hook called from AtualizarMonitor() every ~3s */
-static void SecurityInspector_Tick(void)
+void SecurityInspector_Tick(void)
 {
     ULONGLONG now = GetTickCount64();
     if (now - g_secLastPrivPoll < 3000ULL)
@@ -1372,7 +1362,7 @@ static LRESULT CALLBACK SecurityInspWndProc(HWND hwnd, UINT msg, WPARAM wParam, 
     return DefWindowProcA(hwnd, msg, wParam, lParam);
 }
 
-static void SecurityInspector_Open(HWND hwndPai, int initialMode, DWORD inspectPid, const char *inspectExe)
+void SecurityInspector_Open(HWND hwndPai, int initialMode, DWORD inspectPid, const char *inspectExe)
 {
     static int clsReg = 0;
     if (!clsReg)
@@ -1420,7 +1410,7 @@ static void SecurityInspector_Open(HWND hwndPai, int initialMode, DWORD inspectP
     }
 }
 
-static void SecurityInspector_Cleanup(void)
+void SecurityInspector_Cleanup(void)
 {
     if (hSecDlg && IsWindow(hSecDlg))
     {

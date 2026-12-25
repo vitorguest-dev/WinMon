@@ -1,8 +1,10 @@
+#include "../winmon.h"
+
 /* 02 utilities and collection */
 /* Balloon & WMI                                                             */
 /* ------------------------------------------------------------------------- */
 
-static void EnviarBalloon(const char *titulo, const char *msg)
+void EnviarBalloon(const char *titulo, const char *msg)
 {
     ULONGLONG agora = GetTickCount64();
 
@@ -37,14 +39,14 @@ static void EnviarBalloon(const char *titulo, const char *msg)
     ultimoBalloonTick = agora;
 }
 
-static void AlertaLimparFicheiro(void)
+void AlertaLimparFicheiro(void)
 {
     char caminho[MAX_PATH];
     CaminhoDados(ALERTAS_FICHEIRO, caminho, sizeof(caminho));
     DeleteFileA(caminho);
 }
 
-static void CarregarHistoricoAlertas(void)
+void CarregarHistoricoAlertas(void)
 {
     char caminho[MAX_PATH];
     char linha[512];
@@ -84,7 +86,7 @@ static void CarregarHistoricoAlertas(void)
     fclose(f);
 }
 
-static void RegistarEventoAlerta(const char *recurso, double valor, double limite, const char *culpado)
+void RegistarEventoAlerta(const char *recurso, double valor, double limite, const char *culpado)
 {
     AlertaHistoricoItem item;
     ZeroMemory(&item, sizeof(item));
@@ -103,7 +105,7 @@ static void RegistarEventoAlerta(const char *recurso, double valor, double limit
     EnviarBalloon("System Alert", msg);
 }
 
-static void AtualizarHistoricoAlertas(void)
+void AtualizarHistoricoAlertas(void)
 {
     int cpu = ultimoCpuPercent > limiteCpuPercent;
     int ram = ultimoRamPercent > limiteRamPercent;
@@ -134,9 +136,8 @@ static void AtualizarHistoricoAlertas(void)
     g_alertDiscoAnterior = disco;
 }
 
-static void MostrarDialogoHistoricoAlertas(HWND hwndPai);
 
-static void AdicionarHistorico(double cpu, double ram, double temp,
+void AdicionarHistorico(double cpu, double ram, double temp,
                                double diskRead, double diskWrite,
                                double netDown, double netUp, double gpu,
                                double gpuCopy, double gpuEncode, double gpuDecode)
@@ -224,7 +225,7 @@ void MonitorarSistema(char *buffer, size_t size, size_t *offset)
 
 /* Frequencia atual = frequencia nominal x "% Processor Performance" / 100
  * (e assim que o Gestor de Tarefas a calcula; passa de 100% em turbo). */
-static void CpuFreqInicializar(void)
+void CpuFreqInicializar(void)
 {
     HKEY hk;
 
@@ -383,7 +384,7 @@ static void GpuMemAdicionarContadores(const char *wildcard, const char *luidTag)
     free(paths);
 }
 
-static void GpuMemInicializar(void)
+void GpuMemInicializar(void)
 {
     char tag[64];
     const char *tagUsada = NULL;
@@ -431,7 +432,7 @@ static void GpuMemAtualizar(void)
         ultimaVramUsadaMB = g_vramTotalMB;
 }
 
-static void FormatarMemMB(double mb, char *out, size_t n)
+void FormatarMemMB(double mb, char *out, size_t n)
 {
     if (mb >= 1024.0)
         snprintf(out, n, "%.1f GB", mb / 1024.0);
@@ -440,7 +441,7 @@ static void FormatarMemMB(double mb, char *out, size_t n)
 }
 
 /* "5.2/8.0 GB", "5.2 GB" (total desconhecido) ou "N/A" */
-static void TextoVramCurto(char *out, size_t n)
+void TextoVramCurto(char *out, size_t n)
 {
     if (ultimaVramUsadaMB < 0.0)
     {
@@ -1236,67 +1237,11 @@ void MonitorarProcessos(char *buffer, size_t size, size_t *offset)
     }
 }
 
-/* ------------------------------------------------------------------------- */
-/* Declaracoes antecipadas (forward declarations)                            */
-/* ------------------------------------------------------------------------- */
 
-typedef enum GraphType GraphType;
+void EnviarBalloon(const char *titulo, const char *msg);
 
-static void IniciarLogCSV(void);
-static void FecharLogCSV(void);
-static void EscreverLinhaLog(void);
-static void MostrarDialogoAlertas(HWND hwndPai);
-static void MostrarDialogoEstiloPrincipal(HWND hwndPai);
-static void MostrarDialogoConfigTray(HWND hwndPai);
-static void CarregarConfigVisual(void);
-static void GravarConfigVisual(void);
-static void CarregarConfigTray(void);
-static void GravarConfigTray(void);
-static void CarregarConfigIni(void);
-static void GravarConfigIni(void);
-static void InicializarTemperaturaCPU(void);
-static void LerTemperaturaCPU(char *buffer, size_t size, size_t *offset);
-static void TerminarWMI(void);
-static void EnviarBalloon(const char *titulo, const char *msg);
-static void VerificarAlertasBalloon(void);
-static void CriarOverlay(void);
-static void FecharOverlay(void);
-static void ToggleOverlay(void);
-static void AtualizarOverlay(void);
-static void RecalcOverlaySize(void);
-static void AplicarClickThrough(void);
-static void SnapOverlayAoCanto(void);
-static void InicializarPerfisOverlay(void);
-static void GravarPerfisOverlay(void);
-static void CarregarPerfisOverlay(void);
-static void AtivarPerfil(int idx);
-static void MostrarDialogoConfigOverlay(HWND hwndPai);
-static void CriarPainelDefinicoes(HWND hwndPai);
-static void AtualizarDefinicoesVisibilidade(void);
-static void RedimensionarDefinicoes(const RECT *content);
-static void AbrirDetalheProcesso(DWORD pid, const char *nome);
-static LRESULT CALLBACK ProcessDetailProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
-static void AtualizarHistoricoProcessos(void);
-static ProcessoSerieHistorico *EncontrarSerieProcesso(DWORD pid, int criar);
-static void AtivarAlertaOverlay(void);
-static void AplicarEstiloJanelaPrincipal(void);
-static void CriarPainelProcessos(HWND hwndPai);
-static void CriarPainelLigacoes(HWND hwndPai);
-static void CriarPainelRedeLocal(HWND hwndPai);
-static void HardwareExtrasCriar(HWND parent);
-static void HardwareExtrasMostrar(int indice);
-static void HardwareExtrasLayout(const RECT *rc);
-static void HardwareExtrasAtualizar(void);
-static void RedeLocalMostrar(int visivel);
-static void RedeLocalRedimensionar(int x, int y, int w, int h);
-static void AtualizarLigacoes(void);
-static void MostrarLigacoesDoProcesso(const char *exe);
-static void AtualizarListViewProcessos(void);
-static void RedimensionarPainelProcessos(HWND hwndPai);
-static void FiltrarListaProcessos(void);
-static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg,
-                                      WPARAM wParam, LPARAM lParam);
-static void DesenharBotaoNavegacao(const DRAWITEMSTRUCT *dis)
+
+void DesenharBotaoNavegacao(const DRAWITEMSTRUCT *dis)
 {
     RECT rc, local;
     int w, h;
@@ -1382,21 +1327,4 @@ static void DesenharBotaoNavegacao(const DRAWITEMSTRUCT *dis)
         BitBlt(dis->hDC, rc.left, rc.top, w, h, mem, 0, 0, SRCCOPY);
 }
 
-static void ObterFaixaGrafico(GraphType type, int *start, int *count);
-static void ResetGraphView(GraphType type);
-static void ZoomGraph(GraphType type, int delta, int anchorX, int graphWidth);
-static void ExportarGraficoPNG(HWND hwndGraph);
-static BOOL ObterAreaMonitor(int monitorIndex, RECT *workArea);
-static int ContarMonitores(void);
-static void MoverOverlayParaMonitorSelecionado(void);
-static void ToggleCompactMode(void);
-static void AtualizarCompacto(void);
-static LRESULT CALLBACK CompactProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
-static void AplicarVisibilidadeModoNormal(void);
-static void SessaoIniciar(void);
-static void SessaoAdicionarAmostra(double cpu, double ram, double temp);
-static void SessaoExportarRelatorio(void);
-static void SessaoResetar(void);
-static void SessaoAdicionarMarcador(const char *texto);
-static void MostrarAjudaAtalhos(HWND hwndPai);
 

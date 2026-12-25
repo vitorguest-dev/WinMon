@@ -1,3 +1,5 @@
+#include "../winmon.h"
+
 /* 17 voice tts: advanced native Windows SAPI 5 + OneCore English voice assistant
  *
  * Features:
@@ -624,7 +626,7 @@ static DWORD WINAPI TtsWorkerThread(LPVOID arg)
     return 0;
 }
 
-static void TtsIniciar(void)
+void TtsIniciar(void)
 {
     if (!g_ttsLockReady)
     {
@@ -640,7 +642,7 @@ static void TtsIniciar(void)
     }
 }
 
-static void TtsTerminar(void)
+void TtsTerminar(void)
 {
     if (g_ttsThread)
     {
@@ -739,12 +741,12 @@ static void TtsSilenciar(void)
     SetEvent(g_ttsEvent);
 }
 
-static int TtsEstaAtivo(void)
+int TtsEstaAtivo(void)
 {
     return g_voiceConfig.ativo ? 1 : 0;
 }
 
-static void TtsAtualizarBotaoUI(void)
+void TtsAtualizarBotaoUI(void)
 {
     if (hBtnVoice)
     {
@@ -918,7 +920,7 @@ static void TtsFalarSaudacao(void)
     TtsEnfileirar(msg, TTS_PRIO_URGENT, 0, 1);
 }
 
-static void TtsCarregarConfig(void)
+void TtsCarregarConfig(void)
 {
     char val[32];
     GetPrivateProfileStringA("Voz", "Ativo", "0", val, sizeof(val), INI_FICHEIRO);
@@ -1008,7 +1010,7 @@ static int TtsFindTopRamProcess(char *spokenOut, size_t outSize, SIZE_T *mbOut)
 }
 
 /* Context-aware spoken diagnostics (Ctrl+R): adapts to the active tab */
-static void TtsLerResumoAgora(void)
+void TtsLerResumoAgora(void)
 {
     char frase[740];
     char parte[200];
@@ -1188,7 +1190,7 @@ static void TtsLerResumoAgora(void)
     TtsEnfileirar(frase, TTS_PRIO_URGENT, 0, 1);
 }
 
-static void TtsAnunciarNovoDispositivoLan(int count)
+void TtsAnunciarNovoDispositivoLan(int count)
 {
     char msg[128];
     if (!g_voiceConfig.ativo || !g_voiceConfig.falarEventos || count <= 0)
@@ -1229,7 +1231,7 @@ static const char *TtsPortServiceName(WORD port)
 
 /* Tracks processes that have already established external network connections.
  * Returns 1 if this is the first external connection seen for this process. */
-static int TtsRegistrarProcessoRede(const char *proc)
+int TtsRegistrarProcessoRede(const char *proc)
 {
     int i, slot;
     ULONGLONG now;
@@ -1277,7 +1279,7 @@ static int TtsFilaPendente(void)
     return count;
 }
 
-static void TtsAnunciarNovasConexoes(const char *proc, DWORD pid, const char *remoto,
+void TtsAnunciarNovasConexoes(const char *proc, DWORD pid, const char *remoto,
                                      int portaIncomum, int novoApp, int extraCount)
 {
     ULONGLONG agora;
@@ -1367,7 +1369,7 @@ static void TtsAnunciarNovasConexoes(const char *proc, DWORD pid, const char *re
     }
 }
 
-static void TtsAgendarPesquisa(const char *area, const char *keyword, int count)
+void TtsAgendarPesquisa(const char *area, const char *keyword, int count)
 {
     char clean[128];
     (void)area;
@@ -1398,7 +1400,7 @@ static void TtsAgendarPesquisa(const char *area, const char *keyword, int count)
         SetTimer(hMainWindow, TIMER_ID_SEARCH_TTS, 750, NULL);
 }
 
-static void TtsExecutarPesquisaPendente(void)
+void TtsExecutarPesquisaPendente(void)
 {
     char msg[240];
 
@@ -1421,7 +1423,7 @@ static void TtsExecutarPesquisaPendente(void)
     TtsEnfileirar(msg, TTS_PRIO_NORMAL, 0, 1);
 }
 
-static void TtsAnunciarServico(const char *serviceName, const char *action)
+void TtsAnunciarServico(const char *serviceName, const char *action)
 {
     char msg[220];
     if (!g_voiceConfig.ativo || !g_voiceConfig.falarEventos || !serviceName || !serviceName[0] || !action)
@@ -1430,7 +1432,7 @@ static void TtsAnunciarServico(const char *serviceName, const char *action)
     TtsEnfileirar(msg, TTS_PRIO_NORMAL, 0, 0);
 }
 
-static void TtsAnunciarDrive(char letter, int connected)
+void TtsAnunciarDrive(char letter, int connected)
 {
     char msg[96];
     if (!g_voiceConfig.ativo || !g_voiceConfig.falarEventos)
@@ -1442,7 +1444,7 @@ static void TtsAnunciarDrive(char letter, int connected)
     TtsEnfileirar(msg, TTS_PRIO_NORMAL, 0, 0);
 }
 
-static void TtsAnunciarAcao(const char *text)
+void TtsAnunciarAcao(const char *text)
 {
     if (!g_voiceConfig.ativo || !g_voiceConfig.falarEventos || !text || !text[0])
         return;
@@ -1628,7 +1630,7 @@ static void TtsMonitorarProcessos(ULONGLONG agora, int quiet)
     }
 }
 
-static void TtsProximaVoz(void)
+void TtsProximaVoz(void)
 {
     char vozes[TTS_MAX_VOICES][128];
     int total = TtsEnumerarVozes(vozes, TTS_MAX_VOICES);
@@ -1656,7 +1658,7 @@ static void TtsProximaVoz(void)
     TtsEnfileirar(msg, TTS_PRIO_URGENT, 0, 1);
 }
 
-static void TtsMostrarMenuVozes(HWND hwndPai)
+void TtsMostrarMenuVozes(HWND hwndPai)
 {
     char vozes[TTS_MAX_VOICES][128];
     int total = TtsEnumerarVozes(vozes, TTS_MAX_VOICES);
@@ -1729,7 +1731,7 @@ static void TtsMostrarMenuVozes(HWND hwndPai)
     }
 }
 
-static void TtsToggle(void)
+void TtsToggle(void)
 {
     g_voiceConfig.ativo = !g_voiceConfig.ativo;
     TtsGravarConfig();
@@ -1749,7 +1751,7 @@ static void TtsToggle(void)
     }
 }
 
-static const char *UiNomeAbaLocalizado(int indice)
+const char *UiNomeAbaLocalizado(int indice)
 {
     static const char *en[NUM_ABAS] = {
         "Overview", "CPU", "Memory", "Temperature", "Disk", "Network",
@@ -1761,7 +1763,7 @@ static const char *UiNomeAbaLocalizado(int indice)
     return en[indice];
 }
 
-static void TtsAnunciarAba(int indice)
+void TtsAnunciarAba(int indice)
 {
     if (!g_voiceConfig.ativo || !g_voiceConfig.anunciarAbas)
         return;
@@ -1771,7 +1773,7 @@ static void TtsAnunciarAba(int indice)
         TtsEnfileirar(UiNomeAbaLocalizado(indice), TTS_PRIO_NORMAL, 0, 1);
 }
 
-static void TtsTickMonitor(void)
+void TtsTickMonitor(void)
 {
     ULONGLONG agora;
     double temp;
@@ -2173,7 +2175,7 @@ static INT_PTR CALLBACK DialogoConfigVozProc(HWND hDlg, UINT msg, WPARAM wParam,
     return FALSE;
 }
 
-static void MostrarDialogoConfigVoz(HWND hwndPai)
+void MostrarDialogoConfigVoz(HWND hwndPai)
 {
     static WORD b[2048];
     WORD *p = b;

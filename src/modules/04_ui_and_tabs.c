@@ -1,3 +1,5 @@
+#include "../winmon.h"
+
 /* 04 ui and tabs */
 /* ------------------------------------------------------------------------- */
 /* RichEdit e Interface                                                      */
@@ -30,7 +32,7 @@ void AplicarCoresDeAlerta()
     SendMessage(hEdit, EM_SETSEL, 0, 0);
 }
 
-static void AplicarEstiloJanelaPrincipal(void)
+void AplicarEstiloJanelaPrincipal(void)
 {
     int i;
 
@@ -121,7 +123,7 @@ static void AplicarEstiloJanelaPrincipal(void)
                                       RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
 
-static void AplicarIdiomaInterface(void)
+void AplicarIdiomaInterface(void)
 {
     int i;
 
@@ -266,7 +268,7 @@ void ExportarSnapshot()
     }
 }
 
-static void ExportarGraficoPNG(HWND hwndGraph)
+void ExportarGraficoPNG(HWND hwndGraph)
 {
     OPENFILENAMEA ofn;
     char nome[MAX_PATH] = "winmon_chart.png";
@@ -436,7 +438,7 @@ cleanup:
 /* Abas                                                                      */
 /* ------------------------------------------------------------------------- */
 
-static void MostrarAba(int indice)
+void MostrarAba(int indice)
 {
     int i;
 
@@ -523,7 +525,7 @@ static void MostrarAba(int indice)
 }
 
 
-static void RedimensionarConteudo(HWND hwnd)
+void RedimensionarConteudo(HWND hwnd)
 {
     RECT rc;
     RECT content;

@@ -1,3 +1,5 @@
+#include "../winmon.h"
+
 /* 09 style dialogs */
 /* ------------------------------------------------------------------------- */
 /* Diálogo de Estilo da Janela Principal                                     */
@@ -190,7 +192,7 @@ static INT_PTR CALLBACK DialogoEstiloMainProc(HWND hDlg, UINT msg,
     return FALSE;
 }
 
-static void MostrarDialogoEstiloPrincipal(HWND hwndPai)
+void MostrarDialogoEstiloPrincipal(HWND hwndPai)
 {
     static WORD dlgBuf[512];
     WORD *p = dlgBuf;
@@ -329,7 +331,7 @@ static INT_PTR CALLBACK DialogoConfigTrayProc(HWND hDlg, UINT msg, WPARAM wParam
     return FALSE;
 }
 
-static void MostrarDialogoConfigTray(HWND hwndPai)
+void MostrarDialogoConfigTray(HWND hwndPai)
 {
     static WORD b[768];
     WORD *p = b;
@@ -395,7 +397,7 @@ static void MostrarDialogoConfigTray(HWND hwndPai)
 #undef CTRL
 }
 
-static void VerificarAlertasBalloon(void)
+void VerificarAlertasBalloon(void)
 {
     if (!alertaGlobalAtivo)
         return;
@@ -434,7 +436,7 @@ static IWbemLocator *g_pWbemLoc = NULL;
 static IWbemServices *g_pWbemSvc = NULL;
 static int g_wmiPronto = 0;
 
-static void InicializarTemperaturaCPU(void)
+void InicializarTemperaturaCPU(void)
 {
     HRESULT hr;
 
@@ -493,7 +495,7 @@ static void InicializarTemperaturaCPU(void)
     g_wmiPronto = 1;
 }
 
-static void LerTemperaturaCPU(char *buffer, size_t size, size_t *offset)
+void LerTemperaturaCPU(char *buffer, size_t size, size_t *offset)
 {
     HRESULT hr;
     BSTR bstrQuery = NULL;
@@ -614,7 +616,7 @@ cleanup:
     }
 }
 
-static void TerminarWMI(void)
+void TerminarWMI(void)
 {
     if (g_pWbemSvc)
     {

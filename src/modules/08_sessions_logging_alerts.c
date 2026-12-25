@@ -1,3 +1,5 @@
+#include "../winmon.h"
+
 /* 08 sessions logging alerts */
 /* ------------------------------------------------------------------------- */
 /* Sessao de monitorizacao                                                   */
@@ -8,7 +10,7 @@ static int CompararDoubleSessao(const void *a, const void *b)
     return (x > y) - (x < y);
 }
 
-static void SessaoIniciar(void)
+void SessaoIniciar(void)
 {
     if (!g_sessionLockReady)
     {
@@ -25,7 +27,7 @@ static void SessaoIniciar(void)
     LeaveCriticalSection(&g_sessionLock);
 }
 
-static void SessaoAdicionarAmostra(double cpu, double ram, double temp)
+void SessaoAdicionarAmostra(double cpu, double ram, double temp)
 {
     WinMonSample *novo;
     SYSTEMTIME st;
@@ -48,7 +50,7 @@ static void SessaoAdicionarAmostra(double cpu, double ram, double temp)
     LeaveCriticalSection(&g_sessionLock);
 }
 
-static void SessaoAdicionarMarcador(const char *texto)
+void SessaoAdicionarMarcador(const char *texto)
 {
     WinMonMarker *m;
     if (!g_sessionLockReady) SessaoIniciar();
@@ -70,7 +72,7 @@ static void SessaoAdicionarMarcador(const char *texto)
     }
 }
 
-static void SessaoExportarRelatorio(void)
+void SessaoExportarRelatorio(void)
 {
     char caminho[MAX_PATH], nome[128], msg[MAX_PATH+96], csvNome[128], csvPath[MAX_PATH];
     FILE *f = NULL; SYSTEMTIME st; size_t i; double dur;
@@ -108,13 +110,13 @@ static void SessaoExportarRelatorio(void)
     snprintf(msg,sizeof(msg),"HTML report exported to:\n%s",caminho); MessageBoxA(hMainWindow,msg,"WinMon",MB_OK|MB_ICONINFORMATION);
 }
 
-static void SessaoResetar(void){SessaoIniciar();AtualizarDefinicoesVisibilidade();InvalidateRect(hDashboard,NULL,FALSE);}static void MostrarAjudaAtalhos(HWND hwndPai){MessageBoxA(hwndPai,"Ctrl+S  Export snapshot\nCtrl+L  Toggle CSV log\nCtrl+A  Alerts\nCtrl+E  Appearance\nCtrl+O  Overlay\nCtrl+D  Settings\nCtrl+R  Read voice summary now\nCtrl+Shift+O  Quick overlay\nCtrl+Shift+C  Compact mode\nCtrl+Shift+V  Toggle voice synthesis\n\nDashboard: click a card to open its chart.\nProcesses: double-click to open process history.\nConnections: right-click a row to filter, copy address, or terminate the process.","WinMon Shortcuts & Help",MB_OK|MB_ICONINFORMATION);}
+void SessaoResetar(void){SessaoIniciar();AtualizarDefinicoesVisibilidade();InvalidateRect(hDashboard,NULL,FALSE);}void MostrarAjudaAtalhos(HWND hwndPai){MessageBoxA(hwndPai,"Ctrl+S  Export snapshot\nCtrl+L  Toggle CSV log\nCtrl+A  Alerts\nCtrl+E  Appearance\nCtrl+O  Overlay\nCtrl+D  Settings\nCtrl+R  Read voice summary now\nCtrl+Shift+O  Quick overlay\nCtrl+Shift+C  Compact mode\nCtrl+Shift+V  Toggle voice synthesis\n\nDashboard: click a card to open its chart.\nProcesses: double-click to open process history.\nConnections: right-click a row to filter, copy address, or terminate the process.","WinMon Shortcuts & Help",MB_OK|MB_ICONINFORMATION);}
 
 /* ------------------------------------------------------------------------- */
 /* Logging CSV Contínuo                                                      */
 /* ------------------------------------------------------------------------- */
 
-static void IniciarLogCSV(void)
+void IniciarLogCSV(void)
 {
     SYSTEMTIME st;
     errno_t err;
@@ -164,7 +166,7 @@ static void IniciarLogCSV(void)
     logUltimoTickMs = 0; /* forca gravar a 1.a linha logo no proximo ciclo */
 }
 
-static void FecharLogCSV(void)
+void FecharLogCSV(void)
 {
     if (hLogCSV)
     {
@@ -174,7 +176,7 @@ static void FecharLogCSV(void)
     logAtivo = 0;
 }
 
-static void EscreverLinhaLog(void)
+void EscreverLinhaLog(void)
 {
     SYSTEMTIME st;
     int i;
@@ -211,16 +213,10 @@ static void EscreverLinhaLog(void)
     fprintf(hLogCSV, "\n");
     fflush(hLogCSV);
 }
-
-/* ------------------------------------------------------------------------- */
-/* Alertas e Configuração INI                                                */
-/* ------------------------------------------------------------------------- */
-
-#define INI_FICHEIRO WinMonIniPath()
 #define INI_SECAO "Alertas"
 #define INI_SECAO_GERAL "Geral"
 
-static void AtualizarTextoIntervalo(void)
+void AtualizarTextoIntervalo(void)
 {
     char texto[40];
 
@@ -236,7 +232,7 @@ static void AtualizarTextoIntervalo(void)
     InvalidateRect(hBtnInterval, NULL, FALSE);
 }
 
-static void CiclarIntervaloAtualizacao(void)
+void CiclarIntervaloAtualizacao(void)
 {
     size_t i;
 
@@ -259,7 +255,7 @@ static void CiclarIntervaloAtualizacao(void)
     }
 }
 
-static void CarregarConfigVisual(void)
+void CarregarConfigVisual(void)
 {
     char val[32];
     int tema = UI_THEME_DARK;
@@ -308,7 +304,7 @@ static void CarregarConfigVisual(void)
         g_mainConfig.espessuraLinhas = 2;
 }
 
-static void GravarConfigVisual(void)
+void GravarConfigVisual(void)
 {
     char val[32];
 #define WV(k, v)                                                       \
@@ -339,7 +335,7 @@ static void GravarConfigVisual(void)
 #undef WV
 }
 
-static void CarregarConfigTray(void)
+void CarregarConfigTray(void)
 {
     char val[16];
 #define RV(k, d) GetPrivateProfileStringA("Tray", k, d, val, sizeof(val), INI_FICHEIRO)
@@ -362,7 +358,7 @@ static void CarregarConfigTray(void)
 #undef RV
 }
 
-static void GravarConfigTray(void)
+void GravarConfigTray(void)
 {
     char val[16];
 #define WVTR(k, v)                                                \
@@ -382,7 +378,7 @@ static void GravarConfigTray(void)
 #undef WVTR
 }
 
-static void CarregarConfigIni(void)
+void CarregarConfigIni(void)
 {
     char val[32];
 
@@ -424,7 +420,7 @@ static void CarregarConfigIni(void)
         intervaloAtualizacaoMs = 1000;
 }
 
-static void GravarConfigIni(void)
+void GravarConfigIni(void)
 {
     char val[32];
 
@@ -440,7 +436,7 @@ static void GravarConfigIni(void)
 
 /* Liga/desliga a vista agrupada. persistir=0 para mudancas temporarias
  * (ex.: "Ver instancias individuais"). */
-static void DefinirAgrupamentoProcessos(int ligado, int persistir)
+void DefinirAgrupamentoProcessos(int ligado, int persistir)
 {
     g_lvAgrupar = ligado ? 1 : 0;
     if (g_lvAgrupar)
@@ -467,7 +463,7 @@ static void DefinirAgrupamentoProcessos(int ligado, int persistir)
 }
 
 /* Liga/desliga a vista em arvore (pai/filho). Exclusiva do agrupamento. */
-static void DefinirArvoreProcessos(int ligado, int persistir)
+void DefinirArvoreProcessos(int ligado, int persistir)
 {
     g_lvArvore = ligado ? 1 : 0;
     if (g_lvArvore)
@@ -550,7 +546,7 @@ static INT_PTR CALLBACK DialogoAlertasProc(HWND hDlg, UINT msg,
     return FALSE;
 }
 
-static void MostrarDialogoAlertas(HWND hwndPai)
+void MostrarDialogoAlertas(HWND hwndPai)
 {
     static WORD dlgBuf[512];
     WORD *p = dlgBuf;

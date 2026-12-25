@@ -1,3 +1,5 @@
+#include "../winmon.h"
+
 /*
  * WinMon — Windows Services Monitor
  *
@@ -628,7 +630,7 @@ static void WM_ServicesApplyFilter(void)
    CRIAR PAINEL DE SERVIÇOS
    ============================================================ */
 
-static void WM_ServicesCreatePanel(HWND hwndPai)
+void WM_ServicesCreatePanel(HWND hwndPai)
 {
     if (hwndPai == NULL)
         return;
@@ -720,7 +722,7 @@ static void WM_ServicesCreatePanel(HWND hwndPai)
    MOSTRAR / ESCONDER ABA
    ============================================================ */
 
-static void WM_ServicesShow(int visible)
+void WM_ServicesShow(int visible)
 {
     int show = visible ? SW_SHOW : SW_HIDE;
 
@@ -750,7 +752,7 @@ static void WM_ServicesShow(int visible)
    CRIAR PAINEL DE SERVIÇOS
    ============================================================ */
 
-static void WM_ServicesLayout(const RECT *rc)
+void WM_ServicesLayout(const RECT *rc)
 {
     if (rc == NULL)
         return;
@@ -868,7 +870,7 @@ static void WM_ServicesLayout(const RECT *rc)
    ATUALIZAR PAINEL
    ============================================================ */
 
-static BOOL WM_ServicesRefreshPanel(void)
+BOOL WM_ServicesRefreshPanel(void)
 {
     if (hListViewServicos == NULL)
         return FALSE;
@@ -1775,7 +1777,7 @@ static LRESULT CALLBACK WM_ServicesListSubclass(
    EVENTOS DOS CONTROLos
    ============================================================ */
 
-static int WM_ServicesCommand(
+int WM_ServicesCommand(
     HWND hwnd,
     UINT id,
     UINT codigo)
@@ -1816,7 +1818,7 @@ static int WM_ServicesCommand(
    LIMPEZA
    ============================================================ */
 
-static void WM_ServicesCleanup(void)
+void WM_ServicesCleanup(void)
 {
     WM_ServicesFree();
 

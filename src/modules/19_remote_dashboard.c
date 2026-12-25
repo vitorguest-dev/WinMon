@@ -1,11 +1,6 @@
-/* 19 remote dashboard: Embedded Winsock2 HTTP/SSE telemetry server + native ISO 18004 QR Code
- *
- * Turns any smartphone, tablet, or browser on the local network into a live real-time
- * second-screen telemetry dashboard & remote controller for WinMon — zero external dependencies.
- */
+#include "../winmon.h"
 
-#define ID_REMOTE_DASH       1022
-#define WM_REMOTE_ACTION     (WM_APP + 40)
+
 #define WM_REMOTE_STATUS_UPD (WM_APP + 41)
 
 #define REMOTE_ACT_OVERLAY   1
@@ -428,8 +423,8 @@ static void QrDrawGdi(HDC dc, const WmQrCode *qr, RECT box)
 /* ------------------------------------------------------------------------- */
 /* Remote Dashboard Server State & Thread-Safe Telemetry Snapshot            */
 /* ------------------------------------------------------------------------- */
-static HWND hBtnRemote = NULL;
-static HWND hRemoteDlg = NULL;
+HWND hBtnRemote = NULL;
+HWND hRemoteDlg = NULL;
 static HWND hRemBtnToggle = NULL;
 static HWND hRemBtnCopy = NULL;
 static HWND hRemBtnOpen = NULL;
@@ -437,7 +432,7 @@ static HWND hRemBtnPin = NULL;
 
 static CRITICAL_SECTION g_remLock;
 static int g_remLockReady = 0;
-static volatile LONG g_remRunning = 0;
+volatile LONG g_remRunning = 0;
 static volatile LONG g_remClients = 0;
 static SOCKET g_remListenSock = INVALID_SOCKET;
 static HANDLE g_remAcceptThread = NULL;
@@ -587,7 +582,7 @@ static void RemoteDash_JsonEscape(const char *src, char *dst, size_t dstSz)
 }
 
 /* Called on the UI thread inside AtualizarMonitor() */
-static void RemoteDash_UpdateSnapshot(void)
+void RemoteDash_UpdateSnapshot(void)
 {
     char buf[REMOTE_JSON_MAX];
     int off = 0;
@@ -1134,7 +1129,7 @@ static void RemoteDash_Stop(void)
     TtsAnunciarAcao("Remote mobile dashboard stopped.");
 }
 
-static void RemoteDash_HandleAction(WPARAM wParam, LPARAM lParam)
+void RemoteDash_HandleAction(WPARAM wParam, LPARAM lParam)
 {
     if (wParam == REMOTE_ACT_OVERLAY)
     {
@@ -1152,7 +1147,7 @@ static void RemoteDash_HandleAction(WPARAM wParam, LPARAM lParam)
     }
 }
 
-static void RemoteDash_Cleanup(void)
+void RemoteDash_Cleanup(void)
 {
     RemoteDash_Stop();
     if (hRemoteDlg && IsWindow(hRemoteDlg))
@@ -1350,7 +1345,7 @@ static LRESULT CALLBACK RemoteDashWndProc(HWND hwnd, UINT msg, WPARAM wParam, LP
     return DefWindowProcA(hwnd, msg, wParam, lParam);
 }
 
-static void RemoteDash_OpenDialog(HWND hwndPai)
+void RemoteDash_OpenDialog(HWND hwndPai)
 {
     static int clsReg = 0;
     if (!clsReg)

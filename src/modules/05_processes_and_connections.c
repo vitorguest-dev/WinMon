@@ -1,10 +1,5 @@
-/* 05 processes and connections */
-/* =========================================================================
- * Painel de processos full-list  (aba "Processos")
- * ========================================================================= */
+#include "../winmon.h"
 
-/* Comparadores para qsort — usam g_lvSortCol / g_lvSortDesc */
-static void DefinirAgrupamentoProcessos(int ligado, int persistir);
 
 static int CompararLvProc(const void *a, const void *b)
 {
@@ -46,7 +41,7 @@ static int CompararLvProc(const void *a, const void *b)
     return r;
 }
 
-static void ParaMinusculas(char *dst, size_t n, const char *src)
+void ParaMinusculas(char *dst, size_t n, const char *src)
 {
     size_t i = 0;
     if (!dst || n == 0)
@@ -203,7 +198,7 @@ static void ConstruirArvoreProcessos(const char *filtroLow)
 /* Preenche g_lvProcessos com base no filtro de texto actual.
  * Com g_lvAgrupar ativo, as instancias com o mesmo nome fundem-se numa
  * linha (CPU e RAM somados). O filtro aplica-se antes de agrupar. */
-static void FiltrarListaProcessos(void)
+void FiltrarListaProcessos(void)
 {
     char filtro[MAX_PATH];
     char filtroLow[MAX_PATH];
@@ -266,7 +261,7 @@ static void FiltrarListaProcessos(void)
               sizeof(ProcessoInfo), CompararLvProc);
 }
 
-static void AtualizarLabelContagemProc(void)
+void AtualizarLabelContagemProc(void)
 {
     char buf[96];
 
@@ -283,7 +278,7 @@ static void AtualizarLabelContagemProc(void)
 }
 
 /* Reflete g_lvAgrupar na checkbox e no cabecalho da coluna 1 */
-static void SincronizarUIAgrupamento(void)
+void SincronizarUIAgrupamento(void)
 {
     if (hChkAgrupar)
         Button_SetCheck(hChkAgrupar, g_lvAgrupar ? BST_CHECKED : BST_UNCHECKED);
@@ -302,7 +297,7 @@ static void SincronizarUIAgrupamento(void)
 }
 
 /* Desliga o agrupamento e filtra pelo nome: mostra as instancias individuais */
-static void MostrarInstanciasGrupo(const char *nome)
+void MostrarInstanciasGrupo(const char *nome)
 {
     char copia[MAX_PATH];
 
@@ -312,7 +307,7 @@ static void MostrarInstanciasGrupo(const char *nome)
         SetWindowTextA(hEditPesquisaProc, copia); /* EN_CHANGE refaz a lista */
 }
 
-static void CopiarTextoClipboard(HWND hwnd, const char *txt)
+void CopiarTextoClipboard(HWND hwnd, const char *txt)
 {
     size_t len = strlen(txt) + 1;
     HGLOBAL hGlb;
@@ -340,7 +335,7 @@ static void CopiarTextoClipboard(HWND hwnd, const char *txt)
 /* Menu de contexto de uma linha agrupada (varias instancias).
  * Os dados do grupo sao copiados antes de mostrar o menu, porque o timer
  * continua a correr e g_lvProcessos pode ser reconstruido entretanto. */
-static void MenuContextoGrupo(HWND hwnd, const ProcessoInfo *grupo)
+void MenuContextoGrupo(HWND hwnd, const ProcessoInfo *grupo)
 {
     char nome[MAX_PATH];
     char txt[256];
@@ -468,7 +463,7 @@ static void MenuContextoGrupo(HWND hwnd, const ProcessoInfo *grupo)
 }
 
 /* Actualiza o conteúdo do ListView com os dados mais recentes */
-static void AtualizarListViewProcessos(void)
+void AtualizarListViewProcessos(void)
 {
     if (!hListViewProc)
         return;
@@ -493,7 +488,7 @@ static void AtualizarListViewProcessos(void)
 }
 
 /* Callback de notificação do ListView (LVN_GETDISPINFO para virtual list) */
-static void LvProcGetDispInfo(NMLVDISPINFOA *pdi)
+void LvProcGetDispInfo(NMLVDISPINFOA *pdi)
 {
     int idx;
 
@@ -545,7 +540,7 @@ static void LvProcGetDispInfo(NMLVDISPINFOA *pdi)
 }
 
 /* Trata cliques nos cabeçalhos do ListView para ordenação */
-static void LvProcColumnClick(int col)
+void LvProcColumnClick(int col)
 {
     if (g_lvSortCol == col)
         g_lvSortDesc = !g_lvSortDesc;
@@ -557,42 +552,18 @@ static void LvProcColumnClick(int col)
     AtualizarListViewProcessos();
 }
 
-/* =========================================================================
- * Aba "Ligacoes" — ligacoes TCP/UDP (IPv4 e IPv6) com o processo dono,
- * ao estilo de "netstat -ano". Usa GetExtendedTcpTable/GetExtendedUdpTable
- * (iphlpapi, ja usada pelo resto do programa); sem novas dependencias.
- * A tabela so e lida enquanto a aba esta aberta.
- * ========================================================================= */
-#define IDC_EDIT_PESQUISA_CX 6010
-#define IDC_LISTVIEW_CX 6011
-#define IDC_LABEL_CX_COUNT 6012
-#define IDC_CHK_CX_ATIVAS 6013
 
-#define MAX_CONEXOES 6000
 #define CX_AF_INET 2
 #define CX_AF_INET6 23
 #define CX_TCP_LISTEN 2
 #define CX_TCP_ESTABLISHED 5
 
-typedef struct
-{
-    BYTE udp;          /* 0 = TCP, 1 = UDP */
-    BYTE v6;           /* 1 = IPv6 */
-    BYTE estabelecida; /* TCP ESTABLISHED */
-    DWORD estado;      /* MIB_TCP_STATE (0 em UDP) */
-    DWORD pid;
-    char proc[64];
-    char local[72];  /* "ip:porta" */
-    char remoto[72]; /* "ip:porta" ou "*" */
-    char dns[256];
-    BYTE portaIncomum;
-} ConexaoInfo;
 
-static ConexaoInfo g_conexoes[MAX_CONEXOES];
-static int g_conexoesTotal = 0;
+ConexaoInfo g_conexoes[MAX_CONEXOES];
+int g_conexoesTotal = 0;
 static int g_cxTruncadas = 0;     /* linhas que nao couberam em g_conexoes */
-static int g_cxIdx[MAX_CONEXOES]; /* indices visiveis (apos filtro + ordenacao) */
-static int g_cxVisiveis = 0;
+int g_cxIdx[MAX_CONEXOES]; /* indices visiveis (apos filtro + ordenacao) */
+int g_cxVisiveis = 0;
 static int g_cxSortCol = 0;
 static int g_cxSortDesc = 0;
 
@@ -686,9 +657,9 @@ static void CxNomeProcesso(DWORD pid, char *out, size_t n)
 #define CX_CONHECIDAS_MAX 6000
 typedef struct { volatile LONG state; char ip[64]; char name[256]; } CxDnsEntry;
 static CxDnsEntry g_cxDns[CX_DNS_CACHE];
-static CRITICAL_SECTION g_cxDnsLock;
-static int g_cxDnsLockReady=0;
-static volatile LONG g_cxDnsThreads=0;
+CRITICAL_SECTION g_cxDnsLock;
+int g_cxDnsLockReady=0;
+volatile LONG g_cxDnsThreads=0;
 typedef struct { BYTE udp, v6; char proc[64], remoto[72]; ULONGLONG lastSeenTick; } CxConhecida;
 static CxConhecida g_cxConhecidas[CX_CONHECIDAS_MAX];
 static int g_cxConhecidasN=0, g_cxConhecidasInit=0;
@@ -701,7 +672,7 @@ static int CxPortaIncomum(WORD p)
     case 3306: case 3389: case 4444: case 5432: case 5900: case 6379:
     case 8080: case 8443: case 9200: case 27017: return 1; default: return 0; }
 }
-static int CxExtrairIP(const char *endpoint, char *ip, size_t n)
+int CxExtrairIP(const char *endpoint, char *ip, size_t n)
 {
     const char *start=endpoint, *end=NULL; size_t len;
     if(!endpoint || !endpoint[0] || strcmp(endpoint,"*")==0) return 0;
@@ -725,7 +696,7 @@ static DWORD WINAPI CxResolverThread(LPVOID arg)
     InterlockedExchange(&g_cxDns[idx].state,2);
     LeaveCriticalSection(&g_cxDnsLock); InterlockedDecrement(&g_cxDnsThreads); return 0;
 }
-static const char *CxDnsNome(const char *endpoint)
+const char *CxDnsNome(const char *endpoint)
 {
     char ip[64]; int i,freeIdx=-1; static char pending[]="resolving...";
     if(!g_cxDnsLockReady) return "(DNS unavailable)";
@@ -789,7 +760,7 @@ static void CxRegistarConhecida(const ConexaoInfo *c, ULONGLONG now)
     strncpy_s(g_cxConhecidas[slot].remoto, sizeof(g_cxConhecidas[slot].remoto), c->remoto, _TRUNCATE);
     g_cxConhecidas[slot].lastSeenTick = now;
 }
-static void CxVerificarNovasLigacoes(void)
+void CxVerificarNovasLigacoes(void)
 {
     int i;
     ULONGLONG now = GetTickCount64();
@@ -923,7 +894,7 @@ static void *CxObterTabela(int tcp, ULONG af)
     return NULL;
 }
 
-static void ConexoesRecolher(void)
+void ConexoesRecolher(void)
 {
     char loc[72], rem[72];
     DWORD i;
@@ -993,7 +964,7 @@ static void ConexoesRecolher(void)
     }
 }
 
-static const char *CxProtoTxt(const ConexaoInfo *c)
+const char *CxProtoTxt(const ConexaoInfo *c)
 {
     if (c->udp)
         return c->v6 ? "UDP6" : "UDP";
@@ -1070,7 +1041,7 @@ static int CxComparar(const void *a, const void *b)
     return r;
 }
 
-static int CxPassaFiltro(const ConexaoInfo *c, const char *filtroLow, int soEstabelecidas)
+int CxPassaFiltro(const ConexaoInfo *c, const char *filtroLow, int soEstabelecidas)
 {
     char tmp[320], low[320];
 
@@ -1093,7 +1064,7 @@ static int CxMesmaLinha(const ConexaoInfo *c, const ConexaoInfo *k)
            strcmp(c->local, k->local) == 0 && strcmp(c->remoto, k->remoto) == 0;
 }
 
-static void AtualizarLigacoes(void)
+void AtualizarLigacoes(void)
 {
     char filtro[128], filtroLow[128];
     int soEstab, i, estab = 0, haSel = 0;
@@ -1169,7 +1140,7 @@ static void AtualizarLigacoes(void)
     GeoRadar_SyncConnections();
 }
 
-static void LvLigGetDispInfo(NMLVDISPINFOA *pdi)
+void LvLigGetDispInfo(NMLVDISPINFOA *pdi)
 {
     const ConexaoInfo *c;
     int idx;
@@ -1213,7 +1184,7 @@ static void LvLigGetDispInfo(NMLVDISPINFOA *pdi)
     }
 }
 
-static void LvLigColumnClick(int col)
+void LvLigColumnClick(int col)
 {
     if (g_cxSortCol == col)
         g_cxSortDesc = !g_cxSortDesc;
@@ -1226,7 +1197,7 @@ static void LvLigColumnClick(int col)
 }
 
 /* Filtra a lista pelo nome do processo e passa para a aba Ligacoes */
-static void MostrarLigacoesDoProcesso(const char *exe)
+void MostrarLigacoesDoProcesso(const char *exe)
 {
     if (hEditLig)
         SetWindowTextA(hEditLig, exe);
@@ -1236,7 +1207,7 @@ static void MostrarLigacoesDoProcesso(const char *exe)
     MostrarAba(8);
 }
 
-static void AbrirDetalheLigacao(int visIdx)
+void AbrirDetalheLigacao(int visIdx)
 {
     DWORD pid;
     char proc[64];
@@ -1249,7 +1220,7 @@ static void AbrirDetalheLigacao(int visIdx)
         AbrirDetalheProcesso(pid, proc);
 }
 
-static void MenuContextoLigacao(HWND hwnd, int visIdx)
+void MenuContextoLigacao(HWND hwnd, int visIdx)
 {
     const ConexaoInfo *c;
     DWORD pid;

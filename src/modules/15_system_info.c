@@ -1,3 +1,5 @@
+#include "../winmon.h"
+
 /* 15 system info: aba "Sistema" (SO, BIOS, placa-mae, CPU, modulos de RAM e GPU).
  *
  * Os dados vem de WMI (ROOT\CIMV2). Como as consultas podem demorar, correm
@@ -325,7 +327,7 @@ static DWORD WINAPI SistemaInfoThread(LPVOID arg)
     return 0;
 }
 
-static void SistemaInfoCriar(HWND parent)
+void SistemaInfoCriar(HWND parent)
 {
     hEditSistema = CreateWindowExA(0, "EDIT", "Querying WMI...",
                                    WS_CHILD | WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
@@ -339,7 +341,7 @@ static void SistemaInfoCriar(HWND parent)
     }
 }
 
-static void SistemaInfoAtualizar(void)
+void SistemaInfoAtualizar(void)
 {
     ULONGLONG agora;
     HANDLE th;
@@ -360,7 +362,7 @@ static void SistemaInfoAtualizar(void)
         InterlockedExchange(&g_siAExecutar, 0);
 }
 
-static void SistemaInfoMostrar(int indice)
+void SistemaInfoMostrar(int indice)
 {
     if (hEditSistema)
         ShowWindow(hEditSistema, indice == 14 ? SW_SHOW : SW_HIDE);
@@ -368,7 +370,7 @@ static void SistemaInfoMostrar(int indice)
         SistemaInfoAtualizar(); /* arranca ja, sem esperar pelo proximo tick */
 }
 
-static void SistemaInfoLayout(const RECT *rc)
+void SistemaInfoLayout(const RECT *rc)
 {
     if (rc && hEditSistema)
     {
@@ -381,7 +383,7 @@ static void SistemaInfoLayout(const RECT *rc)
     }
 }
 
-static void SistemaInfoMensagem(LPARAM lParam)
+void SistemaInfoMensagem(LPARAM lParam)
 {
     char *txt = (char *)lParam;
 

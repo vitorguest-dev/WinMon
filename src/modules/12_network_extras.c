@@ -1,3 +1,5 @@
+#include "../winmon.h"
+
 /*
  * 12_network_extras.inc — ferramentas de rede adicionais (janela propria).
  *

@@ -1,3 +1,5 @@
+#include "../winmon.h"
+
 /* 07 panels and events */
 /* ------------------------------------------------------------------------- */
 /* Painel: criacao, visibilidade, layout e despacho de eventos               */
@@ -5,7 +7,7 @@
 
 static HWND hRedeExtras = NULL; /* botao que abre as ferramentas de rede (12_network_extras.inc) */
 
-static void RedeLocalMostrar(int visivel)
+void RedeLocalMostrar(int visivel)
 {
     int m = g_redeModo;
     int i;
@@ -42,7 +44,7 @@ static void RedeDefinirModo(int modo)
     RedeLocalMostrar(g_redeVisivel);
 }
 
-static void RedeLocalRedimensionar(int x, int y, int w, int h)
+void RedeLocalRedimensionar(int x, int y, int w, int h)
 {
     int yBarra = y + 34;
     int yLista = y + 66;
@@ -96,7 +98,7 @@ static void RedeLocalRedimensionar(int x, int y, int w, int h)
         MoveWindow(hDnsList, x, yLista, w, hLista, TRUE);
 }
 
-static void CriarPainelRedeLocal(HWND pai)
+void CriarPainelRedeLocal(HWND pai)
 {
     hRedeModo[0] = RedeCriarCtl(pai, "BUTTON", "Devices", BS_AUTORADIOBUTTON | BS_PUSHLIKE | WS_GROUP, 0, IDC_REDE_MODO_LAN);
     hRedeModo[1] = RedeCriarCtl(pai, "BUTTON", "Traceroute", BS_AUTORADIOBUTTON | BS_PUSHLIKE, 0, IDC_REDE_MODO_TRACE);
@@ -169,7 +171,7 @@ static void CriarPainelRedeLocal(HWND pai)
 }
 
 /* Devolve 1 se o comando pertencia ao painel. */
-static int RedeLocalComando(HWND hwnd, UINT id, UINT codigo)
+int RedeLocalComando(HWND hwnd, UINT id, UINT codigo)
 {
     if (codigo != BN_CLICKED)
         return 0;
@@ -203,7 +205,7 @@ static int RedeLocalComando(HWND hwnd, UINT id, UINT codigo)
     return 0;
 }
 
-static void RedeLocalMensagem(UINT msg, WPARAM wParam, LPARAM lParam)
+void RedeLocalMensagem(UINT msg, WPARAM wParam, LPARAM lParam)
 {
     switch (msg)
     {
@@ -226,7 +228,7 @@ static void RedeLocalMensagem(UINT msg, WPARAM wParam, LPARAM lParam)
     }
 }
 
-static void CriarPainelLigacoes(HWND hwndPai)
+void CriarPainelLigacoes(HWND hwndPai)
 {
     LVCOLUMNA lvc;
     HINSTANCE hInst = GetModuleHandle(NULL);
@@ -306,7 +308,7 @@ static void CriarPainelLigacoes(HWND hwndPai)
  * o próprio hListViewProc + controlos de barra de pesquisa; usamos
  * hPainelProcessos como sentinela NULL/não-NULL para saber se foi criado.
  */
-static void CriarPainelProcessos(HWND hwndPai)
+void CriarPainelProcessos(HWND hwndPai)
 {
     LVCOLUMNA lvc;
     HINSTANCE hInst = GetModuleHandle(NULL);
@@ -420,12 +422,12 @@ static void CriarPainelProcessos(HWND hwndPai)
 }
 
 /* Stub mantido para compatibilidade — posicionamento é feito em RedimensionarConteudo */
-static void RedimensionarPainelProcessos(HWND hwndPai)
+void RedimensionarPainelProcessos(HWND hwndPai)
 {
     (void)hwndPai;
 }
 
-static HWND hSettingsThemeBtns[4] = {NULL, NULL, NULL, NULL};
+HWND hSettingsThemeBtns[4] = {NULL, NULL, NULL, NULL};
 
 static int SettingsSectionActionCount(int sec)
 {
@@ -440,7 +442,7 @@ static int SettingsSectionActionCount(int sec)
     }
 }
 
-static void AtualizarDefinicoesVisibilidade(void)
+void AtualizarDefinicoesVisibilidade(void)
 {
     int i, j;
 
@@ -512,7 +514,7 @@ static void AtualizarDefinicoesVisibilidade(void)
     if (hSettingsActions[5][3]) SetWindowTextA(hSettingsActions[5][3], "Voice settings...");
 }
 
-static void RedimensionarDefinicoes(const RECT *content)
+void RedimensionarDefinicoes(const RECT *content)
 {
     int i, j;
     int y;
@@ -573,7 +575,7 @@ static void RedimensionarDefinicoes(const RECT *content)
     AtualizarDefinicoesVisibilidade();
 }
 
-static void CriarPainelDefinicoes(HWND hwndPai)
+void CriarPainelDefinicoes(HWND hwndPai)
 {
     HINSTANCE hInst = GetModuleHandle(NULL);
     const char *headers[SETTINGS_SECTIONS] = {
@@ -643,7 +645,7 @@ static void CriarPainelDefinicoes(HWND hwndPai)
     }
 }
 
-static void CriarAbas(HWND hwnd)
+void CriarAbas(HWND hwnd)
 {
     TCITEMA item;
     const char *nomes[] = {

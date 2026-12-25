@@ -1,31 +1,26 @@
-/* 06 local network */
-/* ========================================================================= */
-/* Painel Rede Local: Dispositivos (ARP ativo), Traceroute e Teste de DNS    */
-/* ========================================================================= */
+#include "../winmon.h"
 
-#define REDE_MODO_LAN 0
-#define REDE_MODO_TRACE 1
-#define REDE_MODO_DNS 2
+
 #define LAN_THREADS 48
 #define LAN_REG_CHAVE "Software\\WinMon\\RedeLocal"
 #define TRACE_MAX_SALTOS 30
-#define TRACE_SONDAS 3
+
 #define TRACE_TIMEOUT_MS 1500
 #define DNS_MAX_SERVIDORES 16
 #define DNS_TENTATIVAS 5
 /* BYPASS_CACHE | NO_HOSTS_FILE | WIRE_ONLY: mede mesmo o servidor, nao a cache local */
 #define DNS_OPCOES_CONSULTA (0x00000008u | 0x00000040u | 0x00000100u)
 
-static int g_redeModo = REDE_MODO_LAN;
-static int g_redeVisivel = 0;
+int g_redeModo = REDE_MODO_LAN;
+int g_redeVisivel = 0;
 
-static void RedeMostrarCtl(HWND h, int on)
+void RedeMostrarCtl(HWND h, int on)
 {
     if (h)
         ShowWindow(h, on ? SW_SHOW : SW_HIDE);
 }
 
-static HWND RedeCriarCtl(HWND pai, const char *cls, const char *txt, DWORD estilo, DWORD estiloEx, int id)
+HWND RedeCriarCtl(HWND pai, const char *cls, const char *txt, DWORD estilo, DWORD estiloEx, int id)
 {
     HWND h = CreateWindowExA(estiloEx, cls, txt, WS_CHILD | estilo, 0, 0, 100, 24, pai,
                              (HMENU)(UINT_PTR)id, GetModuleHandle(NULL), NULL);
@@ -34,7 +29,7 @@ static HWND RedeCriarCtl(HWND pai, const char *cls, const char *txt, DWORD estil
     return h;
 }
 
-static HWND RedeCriarLista(HWND pai, int id)
+HWND RedeCriarLista(HWND pai, int id)
 {
     HWND h = CreateWindowExA(WS_EX_CLIENTEDGE, WC_LISTVIEWA, "",
                              WS_CHILD | WS_VSCROLL | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
@@ -50,7 +45,7 @@ static HWND RedeCriarLista(HWND pai, int id)
     return h;
 }
 
-static void RedeAddCol(HWND lv, int idx, const char *nome, int larg, int fmt)
+void RedeAddCol(HWND lv, int idx, const char *nome, int larg, int fmt)
 {
     LVCOLUMNA col;
     ZeroMemory(&col, sizeof(col));
@@ -541,7 +536,7 @@ static void LanPreencherLista(void)
     }
 }
 
-static void LanScanConcluido(void)
+void LanScanConcluido(void)
 {
     char *known = LanLerConhecidos();
     int baseFeita = LanBaselineFeito();
@@ -611,7 +606,7 @@ static void LanScanConcluido(void)
     free(known);
 }
 
-static void LanAceitarNovos(void)
+void LanAceitarNovos(void)
 {
     int i;
 
@@ -626,7 +621,7 @@ static void LanAceitarNovos(void)
         SetWindowTextA(hLanStatus, "Current devices marked as known.");
 }
 
-static void LanIniciarPesquisa(HWND hwndPai)
+void LanIniciarPesquisa(HWND hwndPai)
 {
     DWORD tid;
 
@@ -673,15 +668,6 @@ typedef struct
     int resolver;
 } TraceArg;
 
-typedef struct
-{
-    int hop;
-    int atingido;
-    int soNome; /* 1: apenas atualiza o nome de um salto ja listado */
-    char ip[16];
-    char nome[96];
-    int ms[TRACE_SONDAS]; /* <0: sem resposta */
-} TraceHopMsg;
 
 static volatile LONG g_traceRunning = 0;
 static volatile LONG g_traceCancel = 0;
@@ -833,7 +819,7 @@ static void TraceFormatarMs(int ms, char *dst, size_t n)
         snprintf(dst, n, "%d ms", ms);
 }
 
-static void TraceMostrarHop(const TraceHopMsg *m)
+void TraceMostrarHop(const TraceHopMsg *m)
 {
     int row, s, soma = 0, ok = 0;
     char txt[32];
@@ -869,7 +855,7 @@ static void TraceMostrarHop(const TraceHopMsg *m)
     ListView_SetItemText(hTraceList, row, 7, txt);
 }
 
-static void TraceIniciarOuParar(HWND hwnd)
+void TraceIniciarOuParar(HWND hwnd)
 {
     TraceArg *a;
     DWORD tid;
@@ -927,7 +913,7 @@ static void TraceIniciarOuParar(HWND hwnd)
         SetWindowTextA(hTraceStatus, "Tracing route...");
 }
 
-static void TraceConcluido(int codigo)
+void TraceConcluido(int codigo)
 {
     char status[160];
     int saltos = hTraceList ? ListView_GetItemCount(hTraceList) : 0;
@@ -994,15 +980,6 @@ typedef struct
     char dominio[128];
 } DnsJob;
 
-typedef struct
-{
-    int idx;
-    int falhas;
-    int tentativas;
-    int ok;
-    double primeira, media, mn, mx; /* ms; primeira/media <0: sem dados */
-    char resposta[20];
-} DnsResultado;
 
 static PfnWmDnsQuery g_dnsQuery = NULL;
 static PfnWmDnsFree g_dnsFree = NULL;
@@ -1172,7 +1149,7 @@ static int DnsRecolherServidores(DWORD *ips, char origem[][24], int max)
     return n;
 }
 
-static void DnsIniciar(HWND hwnd)
+void DnsIniciar(HWND hwnd)
 {
     DWORD ips[DNS_MAX_SERVIDORES];
     char origem[DNS_MAX_SERVIDORES][24];
@@ -1263,7 +1240,7 @@ static void DnsIniciar(HWND hwnd)
         SetWindowTextA(hDnsStatus, "Could not start the test.");
 }
 
-static void DnsMostrarResultado(DnsResultado *r)
+void DnsMostrarResultado(DnsResultado *r)
 {
     char txt[40];
     int i;

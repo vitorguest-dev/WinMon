@@ -1,3 +1,5 @@
+#include "../winmon.h"
+
 /* 11 window and entrypoint */
 /* ------------------------------------------------------------------------- */
 /* WindowProc                                                                */
@@ -1014,7 +1016,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
     return DefWindowProc(hwnd, uMsg, wParam, lParam);
 }
 
-static void AplicarVisibilidadeModoNormal(void)
+void AplicarVisibilidadeModoNormal(void)
 {
     int i, j;
 
@@ -1096,7 +1098,7 @@ static void AplicarVisibilidadeModoNormal(void)
     }
 }
 
-static void ToggleCompactMode(void)
+void ToggleCompactMode(void)
 {
     RECT wa;
 
@@ -1248,13 +1250,13 @@ static void ToggleCompactMode(void)
     }
 }
 
-static void AtualizarCompacto(void)
+void AtualizarCompacto(void)
 {
     if (hCompact && g_compactMode)
         InvalidateRect(hCompact, NULL, FALSE);
 }
 
-static LRESULT CALLBACK CompactProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+LRESULT CALLBACK CompactProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     (void)wParam;
     (void)lParam;
@@ -1436,7 +1438,7 @@ static LRESULT CALLBACK AlertHistoryProc(HWND hwnd, UINT msg, WPARAM wParam, LPA
     return DefWindowProcA(hwnd, msg, wParam, lParam);
 }
 
-static void MostrarDialogoHistoricoAlertas(HWND hwndPai)
+void MostrarDialogoHistoricoAlertas(HWND hwndPai)
 {
     if (hAlertHistory && IsWindow(hAlertHistory))
     {

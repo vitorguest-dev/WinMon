@@ -1,18 +1,5 @@
-/* 03 graphics */
-/* ------------------------------------------------------------------------- */
-/* Graficos GDI — Fluent-consistent chart engine (zero extra dependencies)   */
-/* ------------------------------------------------------------------------- */
+#include "../winmon.h"
 
-typedef enum GraphType
-{
-    GRAPH_CPU,
-    GRAPH_RAM,
-    GRAPH_TEMP,
-    GRAPH_DISK,
-    GRAPH_NET,
-    GRAPH_GPU,
-    GRAPH_PROCESS
-} GraphType;
 
 typedef enum GraphUnitKind
 {
@@ -436,7 +423,7 @@ static void DrawGraphGridEx(HDC hdc, RECT rc, double maxY, GraphUnitKind unit)
     DeleteObject(penAxis);
 }
 
-static void ObterFaixaGrafico(GraphType type, int *start, int *count)
+void ObterFaixaGrafico(GraphType type, int *start, int *count)
 {
     GraphViewState *view;
     int visible;
@@ -476,7 +463,7 @@ static void ObterFaixaGrafico(GraphType type, int *start, int *count)
     *count = visible;
 }
 
-static void ResetGraphView(GraphType type)
+void ResetGraphView(GraphType type)
 {
     if (type < GRAPH_CPU || type > GRAPH_PROCESS)
         return;
@@ -485,7 +472,7 @@ static void ResetGraphView(GraphType type)
     g_graphViews[type].dragging = 0;
 }
 
-static void ZoomGraph(GraphType type, int delta, int anchorX, int graphWidth)
+void ZoomGraph(GraphType type, int delta, int anchorX, int graphWidth)
 {
     GraphViewState *view;
     RECT fakeClient = {0, 0, graphWidth, 600};
@@ -1023,7 +1010,7 @@ static void DrawGraphHeader(HDC hdc, RECT card, GraphType type, const char *titl
 /* Dashboard Overview Cards                                                  */
 /* ------------------------------------------------------------------------- */
 
-static HFONT g_hValueFont = NULL;
+HFONT g_hValueFont = NULL;
 static char g_cardSubTxt[64]; /* sub-valor opcional (canto superior direito do cartao) */
 static int g_dashHoverCard = -1;
 static int g_dashTracking = 0;
@@ -1191,7 +1178,7 @@ static int DashboardHitTestCard(HWND hwnd, POINT pt)
     return row * 3 + col;
 }
 
-static LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     (void)wParam;
     switch (msg)
@@ -2094,7 +2081,7 @@ static void DrawHoverMarker(HDC hdc, RECT plot, int x, double value,
 /* Main Chart Paint                                                          */
 /* ------------------------------------------------------------------------- */
 
-static void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
+void PaintGraph(HWND hwnd, HDC hdc, GraphType type)
 {
     RECT client;
     RECT card;
@@ -2934,7 +2921,7 @@ LRESULT CALLBACK GraphProc(HWND hwnd, UINT msg,
     return DefWindowProc(hwnd, msg, wParam, lParam);
 }
 
-static HWND CriarGrafico(HWND parent, GraphType type)
+HWND CriarGrafico(HWND parent, GraphType type)
 {
     HWND hwnd = CreateWindowExA(
         0,
@@ -2957,7 +2944,7 @@ static HWND CriarGrafico(HWND parent, GraphType type)
 /* Per-Process History & Detail Window (Fluent cards + persistent backbuffer)*/
 /* ------------------------------------------------------------------------- */
 
-static ProcessoSerieHistorico *EncontrarSerieProcesso(DWORD pid, int criar)
+ProcessoSerieHistorico *EncontrarSerieProcesso(DWORD pid, int criar)
 {
     int i;
     ProcessoSerieHistorico *slot = NULL;
@@ -3006,7 +2993,7 @@ static ProcessoSerieHistorico *EncontrarSerieProcesso(DWORD pid, int criar)
     return slot;
 }
 
-static void AtualizarHistoricoProcessos(void)
+void AtualizarHistoricoProcessos(void)
 {
     int i;
     ULONGLONG agora = GetTickCount64();
@@ -3213,7 +3200,7 @@ static void DesenharGraficoProcessoDetalhe(HDC hdc, RECT card,
     }
 }
 
-static LRESULT CALLBACK ProcessDetailProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+LRESULT CALLBACK ProcessDetailProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     (void)wParam;
     (void)lParam;
@@ -3349,7 +3336,7 @@ static LRESULT CALLBACK ProcessDetailProc(HWND hwnd, UINT msg, WPARAM wParam, LP
     return DefWindowProc(hwnd, msg, wParam, lParam);
 }
 
-static void AbrirDetalheProcesso(DWORD pid, const char *nome)
+void AbrirDetalheProcesso(DWORD pid, const char *nome)
 {
     WNDCLASSA wc;
 

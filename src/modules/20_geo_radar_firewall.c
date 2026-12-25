@@ -1,24 +1,6 @@
-/* 20 geo radar & firewall: Interactive Geo-Network World Map Radar + 1-Click Windows Firewall
- *
- * Features:
- *   - High-detail vector world map (24 landmasses, adaptive graticule, Equator/Tropics,
- *     live solar Day/Night terminator, and major global IXP/internet hubs on zoom)
- *   - Smooth Zoom (1x..8x toward cursor), Click-and-Drag Pan, Double-Click focus,
- *     Fit-All, Reset, and Keyboard Navigation (+/-/arrows/R/F/L/H/N/P/Esc)
- *   - Async batch IP geolocation via WinHTTP (ip-api.com) + thread-safe 512-entry cache
- *   - On-demand async ICMP RTT Ping per endpoint + Haversine great-circle distance (km)
- *   - Animated Bezier arcs with glow halos, packet pulses scaled by connection count,
- *     optional traffic density Heatmap, and non-overlapping on-map Labels
- *   - Collapsible live Side Drawer with clickable Top Countries bars & scrollable Endpoints list
- *   - Interactive Filter Chips (All / High-Risk / Blocked / Country) + Layer Toggles
- *   - Syncs live with the Connections search filter & Established-only checkbox
- *   - Rich hover tooltips, right-click context menu, bottom action bar, and
- *     1-Click Windows Firewall Block / Unblock per process (inbound + outbound rules)
- */
+#include "../winmon.h"
 
-#ifndef IDC_CX_GEO_TOGGLE
-#define IDC_CX_GEO_TOGGLE   6055
-#endif
+
 #define TIMER_ID_GEO_ANIM   41
 #define GEO_CACHE_MAX       512
 #define GEO_NODES_MAX       128
@@ -34,7 +16,7 @@
 static char g_fwBlockedExes[FW_BLOCKED_MAX][64];
 static int g_fwBlockedCount = 0;
 
-static int FwIsProcessBlocked(const char *exeName)
+int FwIsProcessBlocked(const char *exeName)
 {
     int i;
     if (!exeName || !exeName[0])
@@ -113,7 +95,7 @@ static int FwRunNetsh(HWND hwnd, const char *cmdArgs)
     return 1;
 }
 
-static int FwGetExePath(DWORD pid, const char *exeName, char *outPath, size_t outSz)
+int FwGetExePath(DWORD pid, const char *exeName, char *outPath, size_t outSz)
 {
     HANDLE hp;
     DWORD sz = (DWORD)outSz;
@@ -157,7 +139,7 @@ static int FwGetExePath(DWORD pid, const char *exeName, char *outPath, size_t ou
     return 0;
 }
 
-static void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName)
+void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName)
 {
     char safeName[64];
     char exePath[MAX_PATH];
@@ -295,9 +277,9 @@ enum
     GEO_FILTER_BLOCKED = 2
 };
 
-static HWND hBtnGeoToggle = NULL;
-static HWND hGeoRadarPanel = NULL;
-static int g_geoMapMode = 0;
+HWND hBtnGeoToggle = NULL;
+HWND hGeoRadarPanel = NULL;
+int g_geoMapMode = 0;
 
 static CRITICAL_SECTION g_geoLock;
 static int g_geoLockReady = 0;
@@ -824,7 +806,7 @@ static int GeoNodeMatchesActiveFilter(const GeoMapNode *nd)
 }
 
 /* Rebuilds the active GeoMapNode list from g_conexoes (respecting top search filter) */
-static void GeoRadar_SyncConnections(void)
+void GeoRadar_SyncConnections(void)
 {
     int i, needResolve = 0;
     GeoMapNode nextNodes[GEO_NODES_MAX];
@@ -982,7 +964,7 @@ static void GeoRadar_SyncConnections(void)
 /* ------------------------------------------------------------------------- */
 /* Natural Earth 50m Cartographic World Map Data (228 countries, 112 lakes)  */
 /* ------------------------------------------------------------------------- */
-#include "20_world_map_data.inc"
+#include "20_world_map_data.h"
 
 typedef struct { const char *name; float lon; float lat; } GeoHubCity;
 static const GeoHubCity kWorldHubs[] = {
@@ -2976,7 +2958,7 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
     return DefWindowProcA(hwnd, msg, wParam, lParam);
 }
 
-static void GeoRadar_CreateControls(HWND hwndPai)
+void GeoRadar_CreateControls(HWND hwndPai)
 {
     static int clsReg = 0;
     HINSTANCE hi = GetModuleHandle(NULL);
@@ -3005,7 +2987,7 @@ static void GeoRadar_CreateControls(HWND hwndPai)
                                      0, 0, 100, 100, hwndPai, NULL, hi, NULL);
 }
 
-static void GeoRadar_SetVisible(int tabVisible)
+void GeoRadar_SetVisible(int tabVisible)
 {
     if (hBtnGeoToggle)
         ShowWindow(hBtnGeoToggle, tabVisible ? SW_SHOW : SW_HIDE);
@@ -3033,7 +3015,7 @@ static void GeoRadar_SetVisible(int tabVisible)
     }
 }
 
-static void GeoRadar_ToggleMode(void)
+void GeoRadar_ToggleMode(void)
 {
     g_geoMapMode = !g_geoMapMode;
     if (hBtnGeoToggle)
@@ -3045,7 +3027,7 @@ static void GeoRadar_ToggleMode(void)
     TtsAnunciarAcao(g_geoMapMode ? "Geo network world map enabled." : "Connections table view.");
 }
 
-static void GeoRadar_Layout(int cx, int cy, int cw, int ch, int barH, int xBtn)
+void GeoRadar_Layout(int cx, int cy, int cw, int ch, int barH, int xBtn)
 {
     if (hBtnGeoToggle)
         MoveWindow(hBtnGeoToggle, xBtn, cy + 2, 108, 24, TRUE);
@@ -3053,7 +3035,7 @@ static void GeoRadar_Layout(int cx, int cy, int cw, int ch, int barH, int xBtn)
         MoveWindow(hGeoRadarPanel, cx, cy + barH, cw, ch - barH, TRUE);
 }
 
-static void GeoRadar_Cleanup(void)
+void GeoRadar_Cleanup(void)
 {
     if (hGeoRadarPanel && IsWindow(hGeoRadarPanel))
         KillTimer(hGeoRadarPanel, TIMER_ID_GEO_ANIM);

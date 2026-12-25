@@ -1,3 +1,5 @@
+#include "../winmon.h"
+
 /* 10 overlay */
 /* ------------------------------------------------------------------------- */
 /* Overlay Alargado                                                          */
@@ -11,7 +13,7 @@
 static BOOL ovArrastar = FALSE;
 static POINT ovPtArrastar = {0, 0};
 
-static void InicializarPerfisOverlay(void)
+void InicializarPerfisOverlay(void)
 {
     strncpy_s(ovPerfis[0].nome, OV_NOME_MAX, "Gaming", _TRUNCATE);
     ovPerfis[0].fontePt = 10;
@@ -98,7 +100,7 @@ static void InicializarPerfisOverlay(void)
     ovPerfilActivo = 2;
 }
 
-static void GravarPerfisOverlay(void)
+void GravarPerfisOverlay(void)
 {
     HKEY hkBase;
     int i;
@@ -186,7 +188,7 @@ static void GravarPerfisOverlay(void)
     }
 }
 
-static void CarregarPerfisOverlay(void)
+void CarregarPerfisOverlay(void)
 {
     HKEY hkBase;
     DWORD v, sz;
@@ -298,7 +300,7 @@ static void CarregarPerfisOverlay(void)
         ovPerfilActivo = 0;
 }
 
-static void AtivarPerfil(int idx)
+void AtivarPerfil(int idx)
 {
     if (idx < 0 || idx >= ovNumPerfis)
         return;
@@ -313,7 +315,7 @@ static void AtivarPerfil(int idx)
     }
 }
 
-static void AplicarAtributosOverlay(void)
+void AplicarAtributosOverlay(void)
 {
     if (!hOverlay) return;
     if (ovPerfis[ovPerfilActivo].modoTransparente)
@@ -323,7 +325,7 @@ static void AplicarAtributosOverlay(void)
         SetLayeredWindowAttributes(hOverlay, 0, OV_OPACIDADE, LWA_ALPHA);
 }
 
-static void AplicarClickThrough(void)
+void AplicarClickThrough(void)
 {
     if (!hOverlay)
         return;
@@ -373,7 +375,7 @@ static BOOL CALLBACK EnumerarMonitorCallback(HMONITOR hMon,
     return TRUE;
 }
 
-static BOOL ObterAreaMonitor(int monitorIndex, RECT *workArea)
+BOOL ObterAreaMonitor(int monitorIndex, RECT *workArea)
 {
     MonitorEnumContext ctx;
     RECT dummy = {0};
@@ -400,14 +402,14 @@ static BOOL CALLBACK ContarMonitorCallback(HMONITOR hMon, HDC hdcMon,
     return TRUE;
 }
 
-static int ContarMonitores(void)
+int ContarMonitores(void)
 {
     int count = 0;
     EnumDisplayMonitors(NULL, NULL, ContarMonitorCallback, (LPARAM)&count);
     return count > 0 ? count : 1;
 }
 
-static void MoverOverlayParaMonitorSelecionado(void)
+void MoverOverlayParaMonitorSelecionado(void)
 {
     RECT wa;
     if (!hOverlay || !ObterAreaMonitor(ovMonitorIndex, &wa))
@@ -419,7 +421,7 @@ static void MoverOverlayParaMonitorSelecionado(void)
                  SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
-static void SnapOverlayAoCanto(void)
+void SnapOverlayAoCanto(void)
 {
     RECT wa = {0}, wr = {0};
     int wx, wy;
@@ -472,7 +474,7 @@ static void SnapOverlayAoCanto(void)
     }
 }
 
-static void RecalcOverlaySize(void)
+void RecalcOverlaySize(void)
 {
     int charW = (OV_FONTE_PT * 8) / 13;
     int lineH = (OV_FONTE_PT * 20) / 13;
@@ -1332,7 +1334,7 @@ static INT_PTR CALLBACK DialogoConfigOverlayProc(HWND hDlg, UINT uMsg,
     return FALSE;
 }
 
-static void MostrarDialogoConfigOverlay(HWND hwndPai)
+void MostrarDialogoConfigOverlay(HWND hwndPai)
 {
     static WORD dlgBuf[1400];
     WORD *p = dlgBuf;
@@ -1469,7 +1471,7 @@ static LRESULT CALLBACK OverlayToastProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
     return DefWindowProcA(hwnd, msg, wp, lp);
 }
 
-static void MostrarAlertaAbaixoOverlay(const char *titulo, const char *mensagem)
+void MostrarAlertaAbaixoOverlay(const char *titulo, const char *mensagem)
 {
     WNDCLASSA wc; RECT wr; int x, y, w, h = 76;
     if (!hOverlay || !overlayAtivo) return;
@@ -1493,7 +1495,7 @@ static void MostrarAlertaAbaixoOverlay(const char *titulo, const char *mensagem)
     SetTimer(hOverlayToast, OV_TOAST_TIMER, 5000, NULL);
 }
 
-static void CriarOverlay(void)
+void CriarOverlay(void)
 {
     HINSTANCE hInst = GetModuleHandle(NULL);
 
@@ -1535,7 +1537,7 @@ static void CriarOverlay(void)
     overlayAtivo = 1;
 }
 
-static void FecharOverlay(void)
+void FecharOverlay(void)
 {
     if (hOverlay)
     {
@@ -1545,7 +1547,7 @@ static void FecharOverlay(void)
     overlayAtivo = 0;
 }
 
-static void ToggleOverlay(void)
+void ToggleOverlay(void)
 {
     if (overlayAtivo)
         FecharOverlay();
@@ -1553,7 +1555,7 @@ static void ToggleOverlay(void)
         CriarOverlay();
 }
 
-static void AtivarAlertaOverlay(void)
+void AtivarAlertaOverlay(void)
 {
     if (!hOverlay || !overlayAtivo)
         return;
@@ -1564,7 +1566,7 @@ static void AtivarAlertaOverlay(void)
     InvalidateRect(hOverlay, NULL, FALSE);
 }
 
-static void AtualizarOverlay(void)
+void AtualizarOverlay(void)
 {
     if (hOverlay && overlayAtivo)
         InvalidateRect(hOverlay, NULL, FALSE);

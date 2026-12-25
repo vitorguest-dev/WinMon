@@ -1,3 +1,5 @@
+#include "../winmon.h"
+
 /* 16 process tools: menu de contexto da aba Processos.
  *
  *  - submenu de prioridade (Baixa ... Alta) com a prioridade atual marcada;
@@ -111,7 +113,7 @@ static void PtCentrar(HWND owner, int w, int h, int *x, int *y)
 /* Prioridade                                                                */
 /* ------------------------------------------------------------------------- */
 
-static int ProcDefinirPrioridade(DWORD pid, DWORD classe)
+int ProcDefinirPrioridade(DWORD pid, DWORD classe)
 {
     HANDLE h = OpenProcess(PROCESS_SET_INFORMATION, FALSE, pid);
     int ok = 0;
@@ -125,7 +127,7 @@ static int ProcDefinirPrioridade(DWORD pid, DWORD classe)
 }
 
 /* Classe de prioridade do item i do submenu (0..4); usado pelo menu de grupos. */
-static DWORD ProcClasseDoIndice(int i)
+DWORD ProcClasseDoIndice(int i)
 {
     return (i >= 0 && i < PT_PRIO_N) ? k_ptPrio[i].classe : NORMAL_PRIORITY_CLASS;
 }
@@ -145,7 +147,7 @@ static DWORD ProcPrioridadeAtual(DWORD pid)
 
 /* Acrescenta as 5 classes ao submenu; os ids sao idBase .. idBase+4.
  * "Tempo real" fica de fora de proposito: pode bloquear o sistema. */
-static void ProcAnexarMenuPrioridade(HMENU sub, DWORD atual, UINT idBase)
+void ProcAnexarMenuPrioridade(HMENU sub, DWORD atual, UINT idBase)
 {
     int i, marcado = -1;
 
@@ -658,7 +660,7 @@ static void ProcMostrarDetalhes(HWND owner, const ProcessoInfo *p)
 /* Menu de contexto de um processo (linha simples)                           */
 /* ------------------------------------------------------------------------- */
 
-static void MenuContextoProcesso(HWND hwnd, const ProcessoInfo *src)
+void MenuContextoProcesso(HWND hwnd, const ProcessoInfo *src)
 {
     /* copia local: o timer reconstroi g_lvProcessos enquanto o menu esta aberto */
     ProcessoInfo p = *src;

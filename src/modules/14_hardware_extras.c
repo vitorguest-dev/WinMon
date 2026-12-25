@@ -1,10 +1,12 @@
+#include "../winmon.h"
+
 /* 14 hardware extras: battery and fan telemetry. */
 #include <wbemidl.h>
 
 static ULONGLONG g_fansLastRead = 0;
 static char g_fansCache[4096] = "Waiting for sensor readings...";
 
-static void HardwareExtrasCriar(HWND parent)
+void HardwareExtrasCriar(HWND parent)
 {
     HINSTANCE hi = GetModuleHandleA(NULL);
     hEditEnergia = CreateWindowExA(0, "EDIT", "Collecting battery data...",
@@ -27,13 +29,13 @@ static void HardwareExtrasCriar(HWND parent)
     ShowWindow(hEditVentoinhas, SW_HIDE);
 }
 
-static void HardwareExtrasMostrar(int indice)
+void HardwareExtrasMostrar(int indice)
 {
     if (hEditEnergia) ShowWindow(hEditEnergia, indice == 12 ? SW_SHOW : SW_HIDE);
     if (hEditVentoinhas) ShowWindow(hEditVentoinhas, indice == 13 ? SW_SHOW : SW_HIDE);
 }
 
-static void HardwareExtrasLayout(const RECT *rc)
+void HardwareExtrasLayout(const RECT *rc)
 {
     int pad = 14;
     int x, y, w, h;
@@ -158,7 +160,7 @@ cleanup:
     SetWindowTextA(hEditVentoinhas, g_fansCache);
 }
 
-static void HardwareExtrasAtualizar(void)
+void HardwareExtrasAtualizar(void)
 {
     if (abaAtual == 12) HardwareExtrasAtualizarBateria();
     else if (abaAtual == 13) HardwareExtrasAtualizarVentoinhas();

@@ -1,14 +1,9 @@
-/* 01 network status */
-/* ------------------------------------------------------------------------- */
-/* Latencia (ICMP) e Wi-Fi (WLAN API)                                        */
-/* DLLs carregadas dinamicamente de System32 (sem novas libs no linker) e    */
-/* recolha numa thread propria, para nunca bloquear a interface.             */
-/* ------------------------------------------------------------------------- */
+#include "../winmon.h"
 
-#define PING_ALVOS 3
+
 #define PING_JANELA 60
 #define PING_INTERVALO_MS 1000
-#define PING_PAINEL_ALTURA_MIN 480
+
 
 typedef struct
 {
@@ -79,45 +74,16 @@ typedef DWORD(WINAPI *PfnWlanEnumInterfaces)(HANDLE, PVOID, WmWlanIntfList **);
 typedef DWORD(WINAPI *PfnWlanQueryInterface)(HANDLE, const GUID *, int, PVOID, PDWORD, PVOID *, PVOID);
 typedef VOID(WINAPI *PfnWlanFreeMemory)(PVOID);
 
-typedef struct
-{
-    int ativo;
-    int alvo;
-    int semGateway;
-    char alvoNome[48];
-    double ultimoMs; /* NAN = sem dados, -1 = pacote perdido */
-    double minMs;
-    double maxMs;
-    double mediaMs;
-    double jitterMs;
-    unsigned long enviados;
-    unsigned long recebidos;
-    double perdaJanela; /* % nos ultimos PING_JANELA pacotes */
-} PingEstado;
-
-typedef struct
-{
-    int adaptador;
-    int ligado;
-    char ssid[64];
-    char adaptadorNome[96];
-    int qualidade; /* 0..100 */
-    double dbm;    /* estimativa a partir da qualidade */
-    ULONG rxKbps;
-    ULONG txKbps;
-    int phy;
-    int auth;
-} WifiEstado;
 
 static CRITICAL_SECTION g_pwCs;
 static int g_pwCsInit = 0;
 static HANDLE g_pwThread = NULL;
 static HANDLE g_pwStopEvt = NULL;
-static volatile LONG g_pingAlvoIdx = 1;
+volatile LONG g_pingAlvoIdx = 1;
 static PingEstado g_pingEst;
 static WifiEstado g_wifiEst;
-static RECT g_pingTitleRect = {0, 0, 0, 0};
-static const char *const g_pingAlvoNome[PING_ALVOS] = {"Gateway", "1.1.1.1", "8.8.8.8"};
+RECT g_pingTitleRect = {0, 0, 0, 0};
+const char *const g_pingAlvoNome[PING_ALVOS] = {"Gateway", "1.1.1.1", "8.8.8.8"};
 static const BYTE g_pingAlvoIp[PING_ALVOS][4] = {{0, 0, 0, 0}, {1, 1, 1, 1}, {8, 8, 8, 8}};
 
 static void PingGuardarAlvo(void)
@@ -148,7 +114,7 @@ static void PingCarregarAlvo(void)
     }
 }
 
-static void PingCiclarAlvo(void)
+void PingCiclarAlvo(void)
 {
     LONG n = (g_pingAlvoIdx + 1) % PING_ALVOS;
     InterlockedExchange(&g_pingAlvoIdx, n);
@@ -211,7 +177,7 @@ static void WifiSsidParaAnsi(const UCHAR *s, ULONG len, char *out, size_t n)
     snprintf(out, n, "%s", raw);
 }
 
-static const char *WifiPhyNome(int phy)
+const char *WifiPhyNome(int phy)
 {
     switch (phy)
     {
@@ -236,7 +202,7 @@ static const char *WifiPhyNome(int phy)
     }
 }
 
-static const char *WifiAuthNome(int auth)
+const char *WifiAuthNome(int auth)
 {
     switch (auth)
     {
@@ -524,7 +490,7 @@ static DWORD WINAPI PingWifiThread(LPVOID arg)
     return 0;
 }
 
-static void PingWifiIniciar(void)
+void PingWifiIniciar(void)
 {
     if (g_pwThread)
         return;
@@ -549,7 +515,7 @@ static void PingWifiIniciar(void)
     }
 }
 
-static void PingWifiParar(void)
+void PingWifiParar(void)
 {
     if (!g_pwThread)
         return;
@@ -561,7 +527,7 @@ static void PingWifiParar(void)
     g_pwStopEvt = NULL;
 }
 
-static void PingWifiObter(PingEstado *p, WifiEstado *w)
+void PingWifiObter(PingEstado *p, WifiEstado *w)
 {
     if (!g_pwCsInit)
     {
@@ -576,80 +542,45 @@ static void PingWifiObter(PingEstado *p, WifiEstado *w)
     LeaveCriticalSection(&g_pwCs);
 }
 
-static int abaAtual = 0;
+int abaAtual = 0;
 
-static const UINT intervalosAtualizacao[] = {500, 1000, 2000, 5000};
-static UINT intervaloAtualizacaoMs = 1000;
+const UINT intervalosAtualizacao[] = {500, 1000, 2000, 5000};
+UINT intervaloAtualizacaoMs = 1000;
 
-static double processoCpuAtual = 0.0;
-static double processoRamAtual = 0.0;
-static double coresCpuAtuais[MAX_CORES];
-static double processoCpuTop[HISTORICO_PONTOS];
-static double processoRamTop[HISTORICO_PONTOS];
+double processoCpuAtual = 0.0;
+double processoRamAtual = 0.0;
+double coresCpuAtuais[MAX_CORES];
+double processoCpuTop[HISTORICO_PONTOS];
+double processoRamTop[HISTORICO_PONTOS];
 
-static ProcessoSerieHistorico g_processSeries[MAX_PROCESS_SERIES];
-static int g_processSeriesCount = 0;
-static DWORD g_processDetailPid = 0;
-static char g_processDetailName[MAX_PATH] = {0};
-static HWND hProcessDetail = NULL;
-static HWND hBtnGraphPNG = NULL;
-static HWND hCompact = NULL;
+ProcessoSerieHistorico g_processSeries[MAX_PROCESS_SERIES];
+int g_processSeriesCount = 0;
+DWORD g_processDetailPid = 0;
+char g_processDetailName[MAX_PATH] = {0};
+HWND hProcessDetail = NULL;
+HWND hBtnGraphPNG = NULL;
+HWND hCompact = NULL;
 
-#define COMPACT_WIDTH 360
-#define COMPACT_HEIGHT 160
-static int g_compactMode = 0;
-static LONG_PTR g_normalStyle = 0;
-static LONG_PTR g_normalExStyle = 0;
-static RECT g_normalRect = {0};
+int g_compactMode = 0;
+LONG_PTR g_normalStyle = 0;
+LONG_PTR g_normalExStyle = 0;
+RECT g_normalRect = {0};
 
-typedef struct
-{
-    ULONGLONG tickMs;
-    SYSTEMTIME timestamp;
-    double cpu, ram, temp;
-} WinMonSample;
 
-typedef struct
-{
-    ULONGLONG tickMs;
-    SYSTEMTIME timestamp;
-    char texto[128];
-} WinMonMarker;
-
-typedef struct
-{
-    ULONGLONG inicioTickMs;
-    unsigned long amostras;
-    double somaCpu, somaRam, somaTemp;
-    double maxCpu, maxRam, maxTemp;
-    double minCpu, minRam, minTemp;
-    unsigned long alertas;
-} WinMonSessionStats;
-
-static WinMonSessionStats g_session = {0};
-static WinMonSample *g_sessionSamples = NULL;
-static size_t g_sessionSampleCount = 0;
-static WinMonMarker g_sessionMarkers[SESSION_MAX_MARKERS];
-static size_t g_sessionMarkerCount = 0;
-static CRITICAL_SECTION g_sessionLock;
-static int g_sessionLockReady = 0;
+WinMonSessionStats g_session = {0};
+WinMonSample *g_sessionSamples = NULL;
+size_t g_sessionSampleCount = 0;
+WinMonMarker g_sessionMarkers[SESSION_MAX_MARKERS];
+size_t g_sessionMarkerCount = 0;
+CRITICAL_SECTION g_sessionLock;
+int g_sessionLockReady = 0;
 
 #define PROCESS_HISTORY_INVALID (NAN)
-static int g_processHistoryPos = -1;
-static int g_processHistoryCount = 0;
+int g_processHistoryPos = -1;
+int g_processHistoryCount = 0;
 
-typedef struct
-{
-    int visible;
-    int endOffset;
-    int dragging;
-    int dragX;
-    int dragStartEnd;
-    int hoverX;
-    int isHovering;
-} GraphViewState;
 
-static GraphViewState g_graphViews[7] = {
+GraphViewState g_graphViews[7] = {
     {GRAPH_DEFAULT_VISIBLE, 0, 0, 0, 0, 0, 0},
     {GRAPH_DEFAULT_VISIBLE, 0, 0, 0, 0, 0, 0},
     {GRAPH_DEFAULT_VISIBLE, 0, 0, 0, 0, 0, 0},
@@ -658,19 +589,17 @@ static GraphViewState g_graphViews[7] = {
     {GRAPH_DEFAULT_VISIBLE, 0, 0, 0, 0, 0, 0},
     {GRAPH_DEFAULT_VISIBLE, 0, 0, 0, 0, 0, 0}};
 
-static int ovMonitorIndex = 0;
+int ovMonitorIndex = 0;
 
-#define OVERLAY_ALERT_TIMER 9001
-#define OVERLAY_ALERT_MS 5000
-static ULONGLONG overlayAlertaAteTick = 0;
-static int overlayAlertaVisivel = 0;
-static int alertaGlobalAnterior = 0;
+ULONGLONG overlayAlertaAteTick = 0;
+int overlayAlertaVisivel = 0;
+int alertaGlobalAnterior = 0;
 
 /* ------------------------------------------------------------------------- */
 /* Seleção de Cores e Fontes                                                 */
 /* ------------------------------------------------------------------------- */
 
-static BOOL SelecionarCor(HWND hwndPai, COLORREF *corAtual)
+BOOL SelecionarCor(HWND hwndPai, COLORREF *corAtual)
 {
     CHOOSECOLORA cc;
     static COLORREF custColors[16] = {0};
@@ -690,7 +619,7 @@ static BOOL SelecionarCor(HWND hwndPai, COLORREF *corAtual)
     return FALSE;
 }
 
-static BOOL SelecionarFonte(HWND hwndPai, LOGFONTA *lf)
+BOOL SelecionarFonte(HWND hwndPai, LOGFONTA *lf)
 {
     CHOOSEFONTA cf;
     ZeroMemory(&cf, sizeof(cf));
@@ -706,7 +635,7 @@ static BOOL SelecionarFonte(HWND hwndPai, LOGFONTA *lf)
 /* Utilitários                                                               */
 /* ------------------------------------------------------------------------- */
 
-static int AppendFormat(char *buffer, size_t capacity, size_t *offset,
+int AppendFormat(char *buffer, size_t capacity, size_t *offset,
                         const char *format, ...)
 {
     va_list args;
@@ -739,7 +668,7 @@ static int AppendFormat(char *buffer, size_t capacity, size_t *offset,
     return 1;
 }
 
-static void InicializarBuffer(char *buffer, size_t capacity, size_t *offset)
+void InicializarBuffer(char *buffer, size_t capacity, size_t *offset)
 {
     if (buffer && capacity > 0)
     {
@@ -761,7 +690,7 @@ void FormatarBytes(double bytes, char *buffer, size_t size)
         snprintf(buffer, size, "%.0f B", bytes);
 }
 
-static ULONGLONG FileTimeToU64(FILETIME ft)
+ULONGLONG FileTimeToU64(FILETIME ft)
 {
     ULARGE_INTEGER uli;
     uli.LowPart = ft.dwLowDateTime;
@@ -769,7 +698,7 @@ static ULONGLONG FileTimeToU64(FILETIME ft)
     return uli.QuadPart;
 }
 
-static ProcessoCpuHistorico *EncontrarHistorico(DWORD pid)
+ProcessoCpuHistorico *EncontrarHistorico(DWORD pid)
 {
     int i;
     for (i = 0; i < totalHistorico; i++)
@@ -780,7 +709,7 @@ static ProcessoCpuHistorico *EncontrarHistorico(DWORD pid)
     return NULL;
 }
 
-static void RegistarAlerta(long inicio, long fim)
+void RegistarAlerta(long inicio, long fim)
 {
     if (totalIntervalosAlerta < MAX_ALERT_RANGES)
     {
@@ -813,7 +742,7 @@ int CompararProcessosPorCPU(const void *a, const void *b)
     return 0;
 }
 
-static int HistoricoIndex(int offset)
+int HistoricoIndex(int offset)
 {
     int idx;
     if (historico.count == 0)
@@ -826,7 +755,7 @@ static int HistoricoIndex(int offset)
     return idx;
 }
 
-static double ObterTemperaturaMaxima(void)
+double ObterTemperaturaMaxima(void)
 {
     double maxTemp = 0.0;
     int i;
@@ -835,15 +764,13 @@ static double ObterTemperaturaMaxima(void)
             maxTemp = tempAtual[i];
     return maxTemp;
 }
-
-#define ALERTAS_FICHEIRO "winmon_alertas.csv"
-static unsigned g_alertHistoryRev = 0; /* incrementa a cada alteracao (refresco do dialogo) */
+unsigned g_alertHistoryRev = 0; /* incrementa a cada alteracao (refresco do dialogo) */
 
 /* Caminho absoluto para dados/config/logs:
  *   - Modo portatil: se existir "portable.txt" junto ao executavel, guarda na pasta do .exe
  *   - Modo instalado (padrao): guarda em %APPDATA%\WinMon\ (cria a pasta automaticamente)
  *     com fallback para a pasta do executavel se %APPDATA% nao estiver disponivel. */
-static void CaminhoDados(const char *nome, char *out, size_t n)
+void CaminhoDados(const char *nome, char *out, size_t n)
 {
     static char s_dataDir[MAX_PATH] = {0};
     static int s_dirInit = 0;
@@ -884,7 +811,7 @@ static void CaminhoDados(const char *nome, char *out, size_t n)
     snprintf(out, n, "%s%s", s_dataDir, nome);
 }
 
-static const char *WinMonIniPath(void)
+const char *WinMonIniPath(void)
 {
     static char s_ini[MAX_PATH] = {0};
     if (!s_ini[0])
@@ -892,7 +819,7 @@ static const char *WinMonIniPath(void)
     return s_ini;
 }
 
-static void AlertaAdicionarMemoria(const AlertaHistoricoItem *novo)
+void AlertaAdicionarMemoria(const AlertaHistoricoItem *novo)
 {
     if (g_alertHistoryCount >= ALERT_HISTORY_MAX)
     {
@@ -904,7 +831,7 @@ static void AlertaAdicionarMemoria(const AlertaHistoricoItem *novo)
     g_alertHistoryRev++;
 }
 
-static void AlertaGuardarNoFicheiro(const AlertaHistoricoItem *it)
+void AlertaGuardarNoFicheiro(const AlertaHistoricoItem *it)
 {
     char caminho[MAX_PATH];
     FILE *f = NULL;
