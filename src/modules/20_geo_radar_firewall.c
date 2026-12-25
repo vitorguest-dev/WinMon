@@ -292,6 +292,7 @@ typedef struct
     int connCount;
     int distKm;
     int rttMs; /* -3 = unmeasured, -2 = pinging, -1 = timeout, >=0 = ms */
+    double kbps;
     int screenX;
     int screenY;
     int visible;
@@ -379,12 +380,16 @@ static int g_geoShowArcs = 1;
 static int g_geoShowLabels = 0;
 static int g_geoShowHeat = 0;
 static int g_geoShowNight = 1;
+static int g_geoShowRings = 1;
 static int g_geoShowPanel = 1;
 static int g_geoPanelScroll = 0;
 static int g_geoHoverHitHand = 0;
+static char *g_geoMapJsonCache = NULL;
+static size_t g_geoMapJsonLen = 0;
 
 /* Cached UI hit-test rectangles (updated on paint) */
 static RECT g_geoMapRc = {0, 0, 0, 0};
+static RECT g_geoMiniMapRc = {0, 0, 0, 0};
 static RECT g_geoPanelRc = {0, 0, 0, 0};
 static RECT g_geoBtnZoomIn = {0, 0, 0, 0};
 static RECT g_geoBtnZoomOut = {0, 0, 0, 0};
@@ -400,6 +405,7 @@ static RECT g_geoTogArcs = {0, 0, 0, 0};
 static RECT g_geoTogLabels = {0, 0, 0, 0};
 static RECT g_geoTogHeat = {0, 0, 0, 0};
 static RECT g_geoTogNight = {0, 0, 0, 0};
+static RECT g_geoTogRings = {0, 0, 0, 0};
 static RECT g_geoTogPanel = {0, 0, 0, 0};
 
 static RECT g_geoBtnBlockRc = {0, 0, 0, 0};
@@ -844,8 +850,7 @@ static int GeoNodeMatchesActiveFilter(const GeoMapNode *nd)
     return 1;
 }
 
-/* Rebuilds the active GeoMapNode list from g_conexoes (respecting top search filter) */
-void GeoRadar_SyncConnections(void)
+static void GeoRadar_SyncInternal(int forceSync)
 {
     int i, needResolve = 0;
     GeoMapNode nextNodes[GEO_NODES_MAX];
@@ -855,7 +860,7 @@ void GeoRadar_SyncConnections(void)
     char prevSelIp[64] = "", prevSelProc[64] = "";
     char prevHovIp[64] = "", prevHovProc[64] = "";
 
-    if (!g_geoMapMode)
+    if (!forceSync && !g_geoMapMode)
         return;
 
     if (g_geoSelectIdx >= 0 && g_geoSelectIdx < g_geoNodeCount)
@@ -957,9 +962,21 @@ void GeoRadar_SyncConnections(void)
 
     LeaveCriticalSection(&g_geoLock);
 
-    /* Attach cached RTT values */
+    /* Attach cached RTT values & live process bandwidth (KB/s) */
     for (i = 0; i < nextN; i++)
+    {
+        int p;
         nextNodes[i].rttMs = GeoRttLookup(nextNodes[i].ip);
+        nextNodes[i].kbps = 0.0;
+        for (p = 0; p < totalListaProcessos; p++)
+        {
+            if (listaProcessos[p].pid == nextNodes[i].pid)
+            {
+                nextNodes[i].kbps = (listaProcessos[p].netDownBps + listaProcessos[p].netUpBps) / 1024.0;
+                break;
+            }
+        }
+    }
 
     memcpy(g_geoNodes, nextNodes, (size_t)nextN * sizeof(GeoMapNode));
     g_geoNodeCount = nextN;
@@ -1000,34 +1017,173 @@ void GeoRadar_SyncConnections(void)
     }
 }
 
+void GeoRadar_SyncConnections(void)
+{
+    GeoRadar_SyncInternal(0);
+}
+
+void GeoRadar_SyncForRemote(void)
+{
+    GeoRadar_SyncInternal(1);
+}
+
+void GeoRadar_PingIp(const char *ip)
+{
+    if (ip && ip[0])
+        GeoTriggerPing(ip, 1);
+}
+
+static void GeoJsonEsc(const char *src, char *dst, size_t dstSz)
+{
+    size_t i = 0;
+    if (!src || dstSz < 2)
+    {
+        if (dst && dstSz > 0) dst[0] = '\0';
+        return;
+    }
+    while (*src && i + 2 < dstSz)
+    {
+        unsigned char c = (unsigned char)*src++;
+        if (c == '"' || c == '\\')
+        {
+            if (i + 3 >= dstSz) break;
+            dst[i++] = '\\';
+            dst[i++] = (char)c;
+        }
+        else if (c < 0x20)
+            dst[i++] = ' ';
+        else
+            dst[i++] = (char)c;
+    }
+    dst[i] = '\0';
+}
+
+int GeoRadar_BuildNodesJson(char *out, size_t outSz)
+{
+    int off = 0, i;
+    char hEsc[96];
+
+    GeoJsonEsc(g_geoHomeLabel, hEsc, sizeof(hEsc));
+    off += snprintf(out + off, outSz - (size_t)off,
+                    "\"home\":{\"lat\":%.3f,\"lon\":%.3f,\"label\":\"%s\"},\"nodes\":[",
+                    g_geoHomeLat, g_geoHomeLon, hEsc);
+
+    for (i = 0; i < g_geoNodeCount && off < (int)outSz - 320; i++)
+    {
+        const GeoMapNode *nd = &g_geoNodes[i];
+        char pEsc[80], cEsc[64], coEsc[64], ispEsc[80], ptEsc[64];
+        GeoJsonEsc(nd->proc, pEsc, sizeof(pEsc));
+        GeoJsonEsc(nd->city, cEsc, sizeof(cEsc));
+        GeoJsonEsc(nd->country, coEsc, sizeof(coEsc));
+        GeoJsonEsc(nd->isp, ispEsc, sizeof(ispEsc));
+        GeoJsonEsc(nd->ports, ptEsc, sizeof(ptEsc));
+        off += snprintf(out + off, outSz - (size_t)off,
+                        "%s{\"ip\":\"%s\",\"proc\":\"%s\",\"pid\":%lu,\"proto\":\"%s\",\"ports\":\"%s\","
+                        "\"lat\":%.3f,\"lon\":%.3f,\"city\":\"%s\",\"country\":\"%s\",\"cc\":\"%s\","
+                        "\"isp\":\"%s\",\"conns\":%d,\"dist\":%d,\"rtt\":%d,\"kbps\":%.1f,\"risk\":%d,\"blocked\":%d}",
+                        i > 0 ? "," : "",
+                        nd->ip, pEsc, (unsigned long)nd->pid, nd->proto, ptEsc,
+                        nd->lat, nd->lon, cEsc, coEsc, nd->cc, ispEsc,
+                        nd->connCount, nd->distKm, nd->rttMs, nd->kbps,
+                        nd->highRisk ? 1 : 0, nd->blocked ? 1 : 0);
+    }
+    off += snprintf(out + off, outSz - (size_t)off, "]");
+    return off;
+}
+
 /* ------------------------------------------------------------------------- */
 /* Natural Earth 50m Cartographic World Map Data (228 countries, 112 lakes)  */
 /* ------------------------------------------------------------------------- */
 #include "20_world_map_data.h"
 
-typedef struct { const char *name; float lon; float lat; } GeoHubCity;
+/* Builds & caches compact JSON of Natural Earth polygons for the Remote Web Map */
+const char *GeoRadar_GetMapGeoJson(size_t *outLen)
+{
+    if (!g_geoMapJsonCache)
+    {
+        size_t cap = 160000;
+        char *buf = (char *)malloc(cap);
+        size_t off = 0;
+        int p, firstPoly = 1;
+        if (!buf)
+        {
+            if (outLen) *outLen = 0;
+            return "[]";
+        }
+        buf[off++] = '[';
+        for (p = 0; p < GEO_MAP_POLY_COUNT; p++)
+        {
+            const GeoMapPoly *pl = &kGeoMapPolys[p];
+            int step, i, n = pl->vertCount;
+            const GeoVert100 *v = &kGeoMapVerts[pl->vertStart];
+            /* Skip tiny islets (< 0.4 deg span) to keep mobile payload ultra-fast */
+            if ((pl->maxLon100 - pl->minLon100) < 40 && (pl->maxLat100 - pl->minLat100) < 40)
+                continue;
+            step = (n > 80) ? (n / 55) : (n > 24 ? 2 : 1);
+            if (step < 1) step = 1;
+            if (off + (size_t)(n / step + 4) * 14 >= cap)
+            {
+                cap *= 2;
+                {
+                    char *nb = (char *)realloc(buf, cap);
+                    if (!nb) break;
+                    buf = nb;
+                }
+            }
+            if (!firstPoly) buf[off++] = ',';
+            firstPoly = 0;
+            buf[off++] = '[';
+            for (i = 0; i < n; i += step)
+            {
+                if (i > 0) buf[off++] = ',';
+                off += (size_t)snprintf(buf + off, cap - off, "%d,%d",
+                                        (int)(v[i].lon100 / 10), (int)(v[i].lat100 / 10));
+            }
+            buf[off++] = ']';
+        }
+        buf[off++] = ']';
+        buf[off] = '\0';
+        g_geoMapJsonCache = buf;
+        g_geoMapJsonLen = off;
+    }
+    if (outLen) *outLen = g_geoMapJsonLen;
+    return g_geoMapJsonCache;
+}
+
+typedef struct { const char *name; float lon; float lat; int tier; } GeoHubCity;
 static const GeoHubCity kWorldHubs[] = {
-    {"New York",     -74.0f,  40.7f},
-    {"Ashburn",      -77.5f,  39.0f},
-    {"San Fran",    -122.4f,  37.8f},
-    {"Dallas",       -96.8f,  32.8f},
-    {"Sao Paulo",    -46.6f, -23.5f},
-    {"London",        -0.1f,  51.5f},
-    {"Dublin",        -6.3f,  53.3f},
-    {"Frankfurt",      8.7f,  50.1f},
-    {"Amsterdam",      4.9f,  52.4f},
-    {"Paris",          2.3f,  48.9f},
-    {"Lisbon",        -9.1f,  38.7f},
-    {"Stockholm",     18.1f,  59.3f},
-    {"Warsaw",        21.0f,  52.2f},
-    {"Dubai",         55.3f,  25.2f},
-    {"Mumbai",        72.9f,  19.1f},
-    {"Singapore",    103.8f,   1.3f},
-    {"Tokyo",        139.7f,  35.7f},
-    {"Seoul",        127.0f,  37.6f},
-    {"Hong Kong",    114.2f,  22.3f},
-    {"Sydney",       151.2f, -33.9f},
-    {"Johannesburg",  28.0f, -26.2f}
+    /* Tier 1: Global IXP & Cloud Mega-Hubs (visible at zoom >= 1.6x) */
+    {"New York",     -74.0f,  40.7f, 1}, {"Ashburn",      -77.5f,  39.0f, 1},
+    {"San Fran",    -122.4f,  37.8f, 1}, {"Dallas",       -96.8f,  32.8f, 1},
+    {"Sao Paulo",    -46.6f, -23.5f, 1}, {"London",        -0.1f,  51.5f, 1},
+    {"Dublin",        -6.3f,  53.3f, 1}, {"Frankfurt",      8.7f,  50.1f, 1},
+    {"Amsterdam",      4.9f,  52.4f, 1}, {"Paris",          2.3f,  48.9f, 1},
+    {"Lisbon",        -9.1f,  38.7f, 1}, {"Stockholm",     18.1f,  59.3f, 1},
+    {"Warsaw",        21.0f,  52.2f, 1}, {"Dubai",         55.3f,  25.2f, 1},
+    {"Mumbai",        72.9f,  19.1f, 1}, {"Singapore",    103.8f,   1.3f, 1},
+    {"Tokyo",        139.7f,  35.7f, 1}, {"Seoul",        127.0f,  37.6f, 1},
+    {"Hong Kong",    114.2f,  22.3f, 1}, {"Sydney",       151.2f, -33.9f, 1},
+    {"Johannesburg",  28.0f, -26.2f, 1},
+    /* Tier 2: Regional Capitals & Hubs (visible at zoom >= 3.0x) */
+    {"Madrid",        -3.7f,  40.4f, 2}, {"Barcelona",      2.2f,  41.4f, 2},
+    {"Milan",          9.2f,  45.5f, 2}, {"Rome",          12.5f,  41.9f, 2},
+    {"Zurich",         8.5f,  47.4f, 2}, {"Vienna",        16.4f,  48.2f, 2},
+    {"Berlin",        13.4f,  52.5f, 2}, {"Brussels",       4.4f,  50.8f, 2},
+    {"Prague",        14.4f,  50.1f, 2}, {"Oslo",          10.7f,  59.9f, 2},
+    {"Helsinki",      24.9f,  60.2f, 2}, {"Athens",        23.7f,  38.0f, 2},
+    {"Istanbul",      29.0f,  41.0f, 2}, {"Cairo",         31.2f,  30.0f, 2},
+    {"Lagos",          3.4f,   6.5f, 2}, {"Nairobi",       36.8f,  -1.3f, 2},
+    {"Riyadh",        46.7f,  24.7f, 2}, {"Tel Aviv",      34.8f,  32.1f, 2},
+    {"Bangalore",     77.6f,  13.0f, 2}, {"Delhi",         77.2f,  28.6f, 2},
+    {"Beijing",      116.4f,  39.9f, 2}, {"Shanghai",     121.5f,  31.2f, 2},
+    {"Taipei",       121.5f,  25.0f, 2}, {"Osaka",        135.5f,  34.7f, 2},
+    {"Bangkok",      100.5f,  13.8f, 2}, {"Jakarta",      106.8f,  -6.2f, 2},
+    {"Melbourne",    145.0f, -37.8f, 2}, {"Auckland",     174.8f, -36.8f, 2},
+    {"Toronto",      -79.4f,  43.7f, 2}, {"Chicago",      -87.6f,  41.9f, 2},
+    {"Miami",        -80.2f,  25.8f, 2}, {"Los Angeles", -118.2f,  34.1f, 2},
+    {"Seattle",     -122.3f,  47.6f, 2}, {"Mexico City",  -99.1f,  19.4f, 2},
+    {"Bogota",       -74.1f,   4.7f, 2}, {"Buenos Aires", -58.4f, -34.6f, 2},
+    {"Santiago",     -70.7f, -33.4f, 2}
 };
 
 static int GeoHitTestCountry(double lon, double lat)
@@ -1067,7 +1223,7 @@ static void GeoClampCamera(void)
 {
     double halfSpanLon, halfSpanLat;
     if (g_geoZoom < 1.0) g_geoZoom = 1.0;
-    if (g_geoZoom > 8.0) g_geoZoom = 8.0;
+    if (g_geoZoom > 16.0) g_geoZoom = 16.0;
 
     halfSpanLon = 180.0 / g_geoZoom;
     halfSpanLat = (GEO_MAX_LAT - GEO_MIN_LAT) * 0.5 / g_geoZoom;
@@ -1170,7 +1326,7 @@ static void GeoZoomAt(double factor, int anchorX, int anchorY)
     double beforeLon, beforeLat;
     double newZoom = g_geoZoom * factor;
     if (newZoom < 1.0) newZoom = 1.0;
-    if (newZoom > 8.0) newZoom = 8.0;
+    if (newZoom > 16.0) newZoom = 16.0;
 
     if (g_geoMapRc.right > g_geoMapRc.left + 10)
     {
@@ -1531,12 +1687,17 @@ static void GeoShowContextMenu(HWND hwnd, POINT clientPt)
             AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
         }
         AppendMenuA(hMenu, MF_STRING, 201, "Fit All Active Nodes (F)");
-        AppendMenuA(hMenu, MF_STRING, 202, "Reset World View 1:1 (R)");
+        AppendMenuA(hMenu, MF_STRING, 202, "Reset World View 1:1 (R / 1)");
+        AppendMenuA(hMenu, MF_STRING, 211, "Jump to Europe (2)");
+        AppendMenuA(hMenu, MF_STRING, 212, "Jump to Americas (3)");
+        AppendMenuA(hMenu, MF_STRING, 213, "Jump to Asia-Pacific (4)");
+        AppendMenuA(hMenu, MF_STRING, 214, "Jump to Home Beacon (5)");
         AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
         AppendMenuA(hMenu, MF_STRING | (g_geoShowArcs ? MF_CHECKED : 0), 203, "Show Connection Arcs");
         AppendMenuA(hMenu, MF_STRING | (g_geoShowLabels ? MF_CHECKED : 0), 204, "Show City & Process Labels (L)");
         AppendMenuA(hMenu, MF_STRING | (g_geoShowHeat ? MF_CHECKED : 0), 205, "Show Traffic Heatmap (H)");
         AppendMenuA(hMenu, MF_STRING | (g_geoShowNight ? MF_CHECKED : 0), 206, "Show Live Day/Night Terminator (N)");
+        AppendMenuA(hMenu, MF_STRING | (g_geoShowRings ? MF_CHECKED : 0), 215, "Show Distance Range Rings & Sweep (G)");
         AppendMenuA(hMenu, MF_STRING | (g_geoShowPanel ? MF_CHECKED : 0), 207, "Show Live Side Panel (P)");
         AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
         AppendMenuA(hMenu, MF_STRING, 208, "Copy Geo-Radar Summary to Clipboard");
@@ -1548,10 +1709,15 @@ static void GeoShowContextMenu(HWND hwnd, POINT clientPt)
         {
         case 201: GeoFitAllNodes(); break;
         case 202: GeoResetView(); break;
+        case 211: GeoFocusLonLat(12.0, 49.0, 3.4); break;
+        case 212: GeoFocusLonLat(-82.0, 18.0, 2.0); break;
+        case 213: GeoFocusLonLat(116.0, 16.0, 2.2); break;
+        case 214: GeoFocusLonLat(g_geoHomeLon, g_geoHomeLat, 4.5); break;
         case 203: g_geoShowArcs = !g_geoShowArcs; break;
         case 204: g_geoShowLabels = !g_geoShowLabels; break;
         case 205: g_geoShowHeat = !g_geoShowHeat; break;
         case 206: g_geoShowNight = !g_geoShowNight; break;
+        case 215: g_geoShowRings = !g_geoShowRings; break;
         case 207: g_geoShowPanel = !g_geoShowPanel; break;
         case 208: GeoCopySummaryToClipboard(hwnd); break;
         case 209:
@@ -1586,7 +1752,8 @@ static int GeoPointOverInteractive(POINT pt)
         PtInRect(&g_geoChipBlocked, pt) || PtInRect(&g_geoChipCountry, pt) ||
         PtInRect(&g_geoTogArcs, pt) || PtInRect(&g_geoTogLabels, pt) ||
         PtInRect(&g_geoTogHeat, pt) || PtInRect(&g_geoTogNight, pt) ||
-        PtInRect(&g_geoTogPanel, pt) || PtInRect(&g_geoBtnBlockRc, pt) ||
+        PtInRect(&g_geoTogRings, pt) || PtInRect(&g_geoTogPanel, pt) ||
+        PtInRect(&g_geoMiniMapRc, pt) || PtInRect(&g_geoBtnBlockRc, pt) ||
         PtInRect(&g_geoBtnInspectRc, pt) || PtInRect(&g_geoBtnPingRc, pt) ||
         PtInRect(&g_geoBtnFilterRc, pt) || PtInRect(&g_geoBtnKillRc, pt) ||
         PtInRect(&g_geoBtnClearRc, pt))
@@ -1650,9 +1817,9 @@ static void GeoRenderBaseMap(HDC dc, int w, int h, const unsigned char countryFl
     if (g_geoShowNight)
         GeoDrawSolarTerminator(dc, localRc);
 
-    /* 3. Adaptive Lat / Lon Graticule */
+    /* 3. Adaptive Lat / Lon Graticule (scales down to 1 deg at deep zoom) */
     {
-        int step = (g_geoZoom >= 4.0) ? 5 : (g_geoZoom >= 1.8) ? 15 : 30;
+        int step = (g_geoZoom >= 10.0) ? 1 : (g_geoZoom >= 6.0) ? 2 : (g_geoZoom >= 3.2) ? 5 : (g_geoZoom >= 1.8) ? 15 : 30;
         HPEN penGrid = CreatePen(PS_DOT, 1, g_ui.isDark ? RGB(24, 38, 60) : RGB(196, 210, 228));
         HPEN eqPen = CreatePen(PS_DASH, 1, g_ui.isDark ? RGB(42, 66, 98) : RGB(166, 186, 210));
         HPEN trPen = CreatePen(PS_DOT, 1, g_ui.isDark ? RGB(34, 52, 78) : RGB(184, 200, 218));
@@ -1670,7 +1837,7 @@ static void GeoRenderBaseMap(HDC dc, int w, int h, const unsigned char countryFl
                 LineTo(dc, t.x, h);
             }
         }
-        for (i = -60; i <= 75; i += step)
+        for (i = -60; i <= 80; i += step)
         {
             POINT l = GeoProject(-180.0, (double)i, localRc);
             if (l.y >= 0 && l.y <= h)
@@ -1690,23 +1857,37 @@ static void GeoRenderBaseMap(HDC dc, int w, int h, const unsigned char countryFl
         DeleteObject(trPen);
     }
 
-    /* 4. Coastal Shelf Glow Pass (subtle outer halo around landmasses) */
-    penGlow = CreatePen(PS_SOLID, 3, coastGlow);
-    oldPen = (HPEN)SelectObject(dc, penGlow);
-    oldBr = (HBRUSH)SelectObject(dc, GetStockObject(NULL_BRUSH));
-    for (p = 0; p < GEO_MAP_POLY_COUNT; p++)
+    /* 4. Multi-Tier Bathymetric Continental Shelf (deep outer shelf + mid shelf glow) */
     {
-        const GeoMapPoly *pl = &kGeoMapPolys[p];
-        if (pl->maxLon100 < vMinLon100 || pl->minLon100 > vMaxLon100 ||
-            pl->maxLat100 < vMinLat100 || pl->minLat100 > vMaxLat100)
-            continue;
-        GeoDrawMapPoly100(dc, pl, localRc, minLon, invSpanLon, maxLat, invSpanLat);
+        COLORREF deepShelf = UiBlendColor(g_ui.isDark ? RGB(32, 64, 108) : RGB(148, 178, 210), oceanCol, 58);
+        HPEN penDeep = CreatePen(PS_SOLID, 7, deepShelf);
+        penGlow = CreatePen(PS_SOLID, 3, coastGlow);
+        oldBr = (HBRUSH)SelectObject(dc, GetStockObject(NULL_BRUSH));
+        oldPen = (HPEN)SelectObject(dc, penDeep);
+        for (p = 0; p < GEO_MAP_POLY_COUNT; p++)
+        {
+            const GeoMapPoly *pl = &kGeoMapPolys[p];
+            if (pl->maxLon100 < vMinLon100 || pl->minLon100 > vMaxLon100 ||
+                pl->maxLat100 < vMinLat100 || pl->minLat100 > vMaxLat100)
+                continue;
+            GeoDrawMapPoly100(dc, pl, localRc, minLon, invSpanLon, maxLat, invSpanLat);
+        }
+        SelectObject(dc, penGlow);
+        for (p = 0; p < GEO_MAP_POLY_COUNT; p++)
+        {
+            const GeoMapPoly *pl = &kGeoMapPolys[p];
+            if (pl->maxLon100 < vMinLon100 || pl->minLon100 > vMaxLon100 ||
+                pl->maxLat100 < vMinLat100 || pl->minLat100 > vMaxLat100)
+                continue;
+            GeoDrawMapPoly100(dc, pl, localRc, minLon, invSpanLon, maxLat, invSpanLat);
+        }
+        SelectObject(dc, oldPen);
+        SelectObject(dc, oldBr);
+        DeleteObject(penDeep);
+        DeleteObject(penGlow);
     }
-    SelectObject(dc, oldPen);
-    SelectObject(dc, oldBr);
-    DeleteObject(penGlow);
 
-    /* 5. All 228 Natural Earth 50m Countries with Borders & Active/Hover Tinting */
+    /* 5. All 228 Natural Earth 50m Countries with Borders, Elevation Tint & Active/Hover Tinting */
     brLand   = CreateSolidBrush(landCol);
     brHover  = CreateSolidBrush(landHover);
     brActive = CreateSolidBrush(landActive);
@@ -1716,40 +1897,52 @@ static void GeoRenderBaseMap(HDC dc, int w, int h, const unsigned char countryFl
     penBorder = CreatePen(PS_SOLID, 1, borderCol);
     penAccent = CreatePen(PS_SOLID, 1, g_ui.accent);
 
-    oldBr = (HBRUSH)SelectObject(dc, brLand);
-    oldPen = (HPEN)SelectObject(dc, penBorder);
-
-    for (p = 0; p < GEO_MAP_POLY_COUNT; p++)
     {
-        const GeoMapPoly *pl = &kGeoMapPolys[p];
-        int ci = (int)pl->countryIdx;
-        unsigned char fl;
-        int isHov, isFilt;
-        HBRUSH useBr = brLand;
-        HPEN usePen = penBorder;
+        HBRUSH brLandPolar = CreateSolidBrush(UiBlendColor(g_ui.isDark ? RGB(34, 48, 70) : RGB(218, 226, 236), landCol, 155));
+        HBRUSH brLandTrop  = CreateSolidBrush(UiBlendColor(g_ui.isDark ? RGB(22, 42, 54) : RGB(194, 214, 218), landCol, 130));
+        oldBr = (HBRUSH)SelectObject(dc, brLand);
+        oldPen = (HPEN)SelectObject(dc, penBorder);
 
-        if (pl->maxLon100 < vMinLon100 || pl->minLon100 > vMaxLon100 ||
-            pl->maxLat100 < vMinLat100 || pl->minLat100 > vMaxLat100)
-            continue;
+        for (p = 0; p < GEO_MAP_POLY_COUNT; p++)
+        {
+            const GeoMapPoly *pl = &kGeoMapPolys[p];
+            int ci = (int)pl->countryIdx;
+            unsigned char fl;
+            int isHov, isFilt;
+            HBRUSH useBr = brLand;
+            HPEN usePen = penBorder;
 
-        fl = (ci >= 0 && ci < GEO_MAP_COUNTRY_COUNT) ? countryFlags[ci] : 0;
-        isHov = (ci == g_geoHoverCountryIdx);
-        isFilt = (ci >= 0 && ci < GEO_MAP_COUNTRY_COUNT &&
-                  g_geoFilterCountry[0] && _stricmp(kGeoMapCountries[ci].cc, g_geoFilterCountry) == 0);
+            if (pl->maxLon100 < vMinLon100 || pl->minLon100 > vMaxLon100 ||
+                pl->maxLat100 < vMinLat100 || pl->minLat100 > vMaxLat100)
+                continue;
 
-        if (isFilt)        { useBr = brFilt;   usePen = penAccent; }
-        else if (isHov)    { useBr = brHover;  usePen = penAccent; }
-        else if (fl & 4)   { useBr = brBlock; }
-        else if (fl & 2)   { useBr = brRisk; }
-        else if (fl & 1)   { useBr = brActive; }
+            fl = (ci >= 0 && ci < GEO_MAP_COUNTRY_COUNT) ? countryFlags[ci] : 0;
+            isHov = (ci == g_geoHoverCountryIdx);
+            isFilt = (ci >= 0 && ci < GEO_MAP_COUNTRY_COUNT &&
+                      g_geoFilterCountry[0] && _stricmp(kGeoMapCountries[ci].cc, g_geoFilterCountry) == 0);
 
-        SelectObject(dc, useBr);
-        SelectObject(dc, usePen);
-        GeoDrawMapPoly100(dc, pl, localRc, minLon, invSpanLon, maxLat, invSpanLat);
+            if (isFilt)        { useBr = brFilt;   usePen = penAccent; }
+            else if (isHov)    { useBr = brHover;  usePen = penAccent; }
+            else if (fl & 4)   { useBr = brBlock; }
+            else if (fl & 2)   { useBr = brRisk; }
+            else if (fl & 1)   { useBr = brActive; }
+            else if (ci >= 0 && ci < GEO_MAP_COUNTRY_COUNT)
+            {
+                int absLat = abs((int)kGeoMapCountries[ci].labelLat100);
+                if (absLat >= 5500) useBr = brLandPolar;
+                else if (absLat <= 1800) useBr = brLandTrop;
+            }
+
+            SelectObject(dc, useBr);
+            SelectObject(dc, usePen);
+            GeoDrawMapPoly100(dc, pl, localRc, minLon, invSpanLon, maxLat, invSpanLat);
+        }
+
+        SelectObject(dc, oldPen);
+        SelectObject(dc, oldBr);
+        DeleteObject(brLandPolar);
+        DeleteObject(brLandTrop);
     }
-
-    SelectObject(dc, oldPen);
-    SelectObject(dc, oldBr);
     DeleteObject(brLand);
     DeleteObject(brHover);
     DeleteObject(brActive);
@@ -1822,8 +2015,8 @@ static void GeoRenderBaseMap(HDC dc, int w, int h, const unsigned char countryFl
         }
     }
 
-    /* 8. Subtle Major Internet Hub Reference Markers when zoomed in */
-    if (g_geoZoom >= 1.8)
+    /* 8. Subtle Major Internet Hub & Regional Capital Markers (2 Tiers) */
+    if (g_geoZoom >= 1.6)
     {
         int hc = (int)(sizeof(kWorldHubs) / sizeof(kWorldHubs[0]));
         HBRUSH hb = CreateSolidBrush(g_ui.isDark ? RGB(88, 122, 166) : RGB(96, 120, 148));
@@ -1832,11 +2025,15 @@ static void GeoRenderBaseMap(HDC dc, int w, int h, const unsigned char countryFl
         SetTextColor(dc, g_ui.isDark ? RGB(108, 138, 178) : RGB(88, 110, 138));
         for (i = 0; i < hc; i++)
         {
-            POINT hp = GeoProject(kWorldHubs[i].lon, kWorldHubs[i].lat, localRc);
+            POINT hp;
+            if (kWorldHubs[i].tier == 2 && g_geoZoom < 3.0)
+                continue;
+            hp = GeoProject(kWorldHubs[i].lon, kWorldHubs[i].lat, localRc);
             if (hp.x > 16 && hp.x < w - 60 && hp.y > 68 && hp.y < h - 28)
             {
-                RECT lr = {hp.x + 5, hp.y - 7, hp.x + 92, hp.y + 8};
-                Ellipse(dc, hp.x - 2, hp.y - 2, hp.x + 3, hp.y + 3);
+                RECT lr = {hp.x + 5, hp.y - 7, hp.x + 96, hp.y + 8};
+                int rr = (kWorldHubs[i].tier == 1) ? 2 : 1;
+                Ellipse(dc, hp.x - rr, hp.y - rr, hp.x + rr + 1, hp.y + rr + 1);
                 DrawTextA(dc, kWorldHubs[i].name, -1, &lr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
             }
         }
@@ -2063,7 +2260,20 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         if (PtInRect(&g_geoTogLabels, pt)) { g_geoShowLabels = !g_geoShowLabels; InvalidateRect(hwnd, NULL, FALSE); return 0; }
         if (PtInRect(&g_geoTogHeat, pt)) { g_geoShowHeat = !g_geoShowHeat; InvalidateRect(hwnd, NULL, FALSE); return 0; }
         if (PtInRect(&g_geoTogNight, pt)) { g_geoShowNight = !g_geoShowNight; InvalidateRect(hwnd, NULL, FALSE); return 0; }
+        if (PtInRect(&g_geoTogRings, pt)) { g_geoShowRings = !g_geoShowRings; InvalidateRect(hwnd, NULL, FALSE); return 0; }
         if (PtInRect(&g_geoTogPanel, pt)) { g_geoShowPanel = !g_geoShowPanel; InvalidateRect(hwnd, NULL, FALSE); return 0; }
+
+        /* Mini-map click-to-jump navigation */
+        if (!IsRectEmpty(&g_geoMiniMapRc) && PtInRect(&g_geoMiniMapRc, pt))
+        {
+            double nx = (double)(pt.x - g_geoMiniMapRc.left) / (double)(g_geoMiniMapRc.right - g_geoMiniMapRc.left);
+            double ny = (double)(pt.y - g_geoMiniMapRc.top) / (double)(g_geoMiniMapRc.bottom - g_geoMiniMapRc.top);
+            g_geoCenterLon = -180.0 + nx * 360.0;
+            g_geoCenterLat = GEO_MAX_LAT - ny * (GEO_MAX_LAT - GEO_MIN_LAT);
+            GeoClampCamera();
+            InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
+        }
 
         /* Bottom action bar buttons */
         if (g_geoSelectIdx >= 0 && g_geoSelectIdx < g_geoNodeCount)
@@ -2225,10 +2435,16 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         case VK_UP:    g_geoCenterLat += panStep * 0.7; GeoClampCamera(); break;
         case VK_DOWN:  g_geoCenterLat -= panStep * 0.7; GeoClampCamera(); break;
         case 'R':      GeoResetView(); break;
+        case '1':      GeoResetView(); break;
+        case '2':      GeoFocusLonLat(12.0, 49.0, 3.4); break;
+        case '3':      GeoFocusLonLat(-82.0, 18.0, 2.0); break;
+        case '4':      GeoFocusLonLat(116.0, 16.0, 2.2); break;
+        case '5':      GeoFocusLonLat(g_geoHomeLon, g_geoHomeLat, 4.5); break;
         case 'F':      GeoFitAllNodes(); break;
         case 'L':      g_geoShowLabels = !g_geoShowLabels; break;
         case 'H':      g_geoShowHeat = !g_geoShowHeat; break;
         case 'N':      g_geoShowNight = !g_geoShowNight; break;
+        case 'G':      g_geoShowRings = !g_geoShowRings; break;
         case 'P':      g_geoShowPanel = !g_geoShowPanel; break;
         case VK_ESCAPE: g_geoSelectIdx = -1; break;
         default: return 0;
@@ -2442,6 +2658,53 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         /* Home Beacon position */
         homePt = GeoProject(g_geoHomeLon, g_geoHomeLat, mapRc);
 
+        /* Optional Geodesic Range Rings (1k, 2.5k, 5k, 10k km) + Tactical Radar Sweep */
+        if (g_geoShowRings)
+        {
+            static const int kRangesKm[4] = {1000, 2500, 5000, 10000};
+            static const char *kRangeLbl[4] = {"1k km", "2.5k km", "5k km", "10k km"};
+            double cosLat = cos(g_geoHomeLat * GEO_PI / 180.0);
+            HPEN ringPen = CreatePen(PS_DOT, 1, UiBlendColor(RGB(16, 185, 129), oceanCol, 95));
+            HBRUSH ob = (HBRUSH)SelectObject(dc, GetStockObject(NULL_BRUSH));
+            HPEN op = (HPEN)SelectObject(dc, ringPen);
+            int rk;
+            if (cosLat < 0.25) cosLat = 0.25;
+            SetTextColor(dc, UiBlendColor(RGB(16, 185, 129), oceanCol, 140));
+            for (rk = 0; rk < 4; rk++)
+            {
+                double dLat = (double)kRangesKm[rk] / 111.0;
+                double dLon = dLat / cosLat;
+                POINT pTop = GeoProject(g_geoHomeLon, g_geoHomeLat + dLat, mapRc);
+                POINT pRgt = GeoProject(g_geoHomeLon + dLon, g_geoHomeLat, mapRc);
+                int rx = abs(pRgt.x - homePt.x);
+                int ry = abs(homePt.y - pTop.y);
+                if (rx >= 12 && rx < 2400 && ry >= 10 && ry < 2400)
+                {
+                    RECT lr = {homePt.x - 24, homePt.y - ry - 8, homePt.x + 28, homePt.y - ry + 6};
+                    Ellipse(dc, homePt.x - rx, homePt.y - ry, homePt.x + rx, homePt.y + ry);
+                    if (PtInRect(&mapRc, (POINT){homePt.x, homePt.y - ry}))
+                        DrawTextA(dc, kRangeLbl[rk], -1, &lr, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                }
+            }
+            /* Rotating subtle radar sweep beam around Home Beacon */
+            {
+                double ang = (double)g_geoAnimPhase * 2.4;
+                int sweepR = 54 + (int)(g_geoZoom * 10.0);
+                int sx, sy;
+                HPEN swPen = CreatePen(PS_SOLID, 1, UiBlendColor(RGB(16, 185, 129), oceanCol, 150));
+                if (sweepR > 130) sweepR = 130;
+                sx = homePt.x + (int)(cos(ang) * sweepR);
+                sy = homePt.y + (int)(sin(ang) * sweepR);
+                SelectObject(dc, swPen);
+                MoveToEx(dc, homePt.x, homePt.y, NULL);
+                LineTo(dc, sx, sy);
+                DeleteObject(swPen);
+            }
+            SelectObject(dc, op);
+            SelectObject(dc, ob);
+            DeleteObject(ringPen);
+        }
+
         /* Draw Bezier Arcs (non-highlighted first, highlighted last so it stays on top) */
         if (g_geoShowArcs)
         {
@@ -2564,9 +2827,9 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             DeleteObject(hb);
         }
 
-        /* Graticule edge labels */
+        /* Graticule edge labels (Latitude + Longitude) */
         {
-            int step = (g_geoZoom >= 4.0) ? 10 : (g_geoZoom >= 1.8) ? 15 : 30;
+            int step = (g_geoZoom >= 10.0) ? 2 : (g_geoZoom >= 5.0) ? 5 : (g_geoZoom >= 1.8) ? 15 : 30;
             SetTextColor(dc, g_ui.isDark ? RGB(74, 96, 128) : RGB(118, 136, 158));
             for (i = -60; i <= 75; i += step)
             {
@@ -2580,6 +2843,105 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                     DrawTextA(dc, lb, -1, &r, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
                 }
             }
+            for (i = -180 + step; i < 180; i += step)
+            {
+                POINT p = GeoProject((double)i, 0.0, mapRc);
+                if (p.x > mapRc.left + 46 && p.x < mapRc.right - 36)
+                {
+                    char lb[16];
+                    RECT r = {p.x - 20, mapRc.bottom - 38, p.x + 20, mapRc.bottom - 24};
+                    if (i == 0) snprintf(lb, sizeof(lb), "0");
+                    else snprintf(lb, sizeof(lb), "%d%c", i < 0 ? -i : i, i < 0 ? 'W' : 'E');
+                    DrawTextA(dc, lb, -1, &r, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                }
+            }
+        }
+
+        /* Interactive Mini-Map Inset (shown when zoomed >= 1.75x) */
+        SetRectEmpty(&g_geoMiniMapRc);
+        if (g_geoZoom >= 1.75 && (mapRc.right - mapRc.left) >= 520 && (mapRc.bottom - mapRc.top) >= 240)
+        {
+            RECT mm = {mapRc.left + 12, mapRc.bottom - 104, mapRc.left + 156, mapRc.bottom - 28};
+            int mw = mm.right - mm.left, mh = mm.bottom - mm.top;
+            HBRUSH brMmLand = CreateSolidBrush(g_ui.isDark ? RGB(42, 60, 88) : RGB(178, 194, 214));
+            HPEN penVp = CreatePen(PS_SOLID, 1, g_ui.accent);
+            HBRUSH ob;
+            HPEN op;
+            int p;
+
+            g_geoMiniMapRc = mm;
+            UiDrawRoundedRect(dc, mm, 6, g_ui.isDark ? RGB(10, 16, 28) : RGB(236, 242, 250), g_ui.border, 1);
+
+            /* Fast coarse landmass preview */
+            ob = (HBRUSH)SelectObject(dc, brMmLand);
+            op = (HPEN)SelectObject(dc, GetStockObject(NULL_PEN));
+            for (p = 0; p < GEO_MAP_POLY_COUNT; p++)
+            {
+                const GeoMapPoly *pl = &kGeoMapPolys[p];
+                if ((pl->maxLon100 - pl->minLon100) < 300 && (pl->maxLat100 - pl->minLat100) < 300)
+                    continue;
+                {
+                    int step = (pl->vertCount > 40) ? (pl->vertCount / 22) : 1;
+                    int k, cnt = 0;
+                    const GeoVert100 *v = &kGeoMapVerts[pl->vertStart];
+                    for (k = 0; k < pl->vertCount && cnt < 64; k += step)
+                    {
+                        double nx = ((double)v[k].lon100 * 0.01 + 180.0) / 360.0;
+                        double ny = (GEO_MAX_LAT - (double)v[k].lat100 * 0.01) / (GEO_MAX_LAT - GEO_MIN_LAT);
+                        g_geoPolyPts[cnt].x = mm.left + 2 + (LONG)(nx * (mw - 4));
+                        g_geoPolyPts[cnt].y = mm.top + 2 + (LONG)(ny * (mh - 4));
+                        cnt++;
+                    }
+                    if (cnt >= 3)
+                        Polygon(dc, g_geoPolyPts, cnt);
+                }
+            }
+
+            /* Active nodes & Home dot on mini-map */
+            for (i = 0; i < g_geoNodeCount; i++)
+            {
+                if (!g_geoNodes[i].visible) continue;
+                {
+                    double nx = (g_geoNodes[i].lon + 180.0) / 360.0;
+                    double ny = (GEO_MAX_LAT - g_geoNodes[i].lat) / (GEO_MAX_LAT - GEO_MIN_LAT);
+                    int x = mm.left + 2 + (int)(nx * (mw - 4));
+                    int y = mm.top + 2 + (int)(ny * (mh - 4));
+                    COLORREF c = g_geoNodes[i].blocked ? RGB(249, 115, 22)
+                               : g_geoNodes[i].highRisk ? RGB(239, 68, 68)
+                                                        : RGB(56, 189, 248);
+                    HBRUSH nb = CreateSolidBrush(c);
+                    SelectObject(dc, nb);
+                    Ellipse(dc, x - 2, y - 2, x + 2, y + 2);
+                    DeleteObject(nb);
+                }
+            }
+            {
+                double nx = (g_geoHomeLon + 180.0) / 360.0;
+                double ny = (GEO_MAX_LAT - g_geoHomeLat) / (GEO_MAX_LAT - GEO_MIN_LAT);
+                int x = mm.left + 2 + (int)(nx * (mw - 4));
+                int y = mm.top + 2 + (int)(ny * (mh - 4));
+                HBRUSH hb = CreateSolidBrush(RGB(16, 185, 129));
+                SelectObject(dc, hb);
+                Ellipse(dc, x - 2, y - 2, x + 3, y + 3);
+                DeleteObject(hb);
+            }
+
+            /* Current viewport rectangle */
+            {
+                double hLon = 180.0 / g_geoZoom;
+                double hLat = (GEO_MAX_LAT - GEO_MIN_LAT) * 0.5 / g_geoZoom;
+                int vx0 = mm.left + 2 + (int)(((g_geoCenterLon - hLon + 180.0) / 360.0) * (mw - 4));
+                int vx1 = mm.left + 2 + (int)(((g_geoCenterLon + hLon + 180.0) / 360.0) * (mw - 4));
+                int vy0 = mm.top + 2 + (int)(((GEO_MAX_LAT - (g_geoCenterLat + hLat)) / (GEO_MAX_LAT - GEO_MIN_LAT)) * (mh - 4));
+                int vy1 = mm.top + 2 + (int)(((GEO_MAX_LAT - (g_geoCenterLat - hLat)) / (GEO_MAX_LAT - GEO_MIN_LAT)) * (mh - 4));
+                SelectObject(dc, GetStockObject(NULL_BRUSH));
+                SelectObject(dc, penVp);
+                Rectangle(dc, vx0, vy0, vx1, vy1);
+            }
+            SelectObject(dc, op);
+            SelectObject(dc, ob);
+            DeleteObject(brMmLand);
+            DeleteObject(penVp);
         }
 
         RestoreDC(dc, -1);
@@ -2635,8 +2997,9 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             x += 8; /* visual gap between filters and layers */
             SetRect(&g_geoTogArcs, x, y, x + 44, y + h); x += 48;
             SetRect(&g_geoTogLabels, x, y, x + 52, y + h); x += 56;
-            SetRect(&g_geoTogHeat, x, y, x + 46, y + h); x += 50;
-            SetRect(&g_geoTogNight, x, y, x + 48, y + h); x += 52;
+            SetRect(&g_geoTogHeat, x, y, x + 44, y + h); x += 48;
+            SetRect(&g_geoTogNight, x, y, x + 46, y + h); x += 50;
+            SetRect(&g_geoTogRings, x, y, x + 48, y + h); x += 52;
             SetRect(&g_geoTogPanel, x, y, x + 50, y + h);
 
             GeoDrawChip(dc, g_geoChipAll, "All", g_geoFilterMode == GEO_FILTER_ALL && !g_geoFilterCountry[0],
@@ -2656,6 +3019,7 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             GeoDrawChip(dc, g_geoTogLabels, "Labels", g_geoShowLabels, PtInRect(&g_geoTogLabels, g_geoMousePos), RGB(37, 99, 235));
             GeoDrawChip(dc, g_geoTogHeat, "Heat", g_geoShowHeat, PtInRect(&g_geoTogHeat, g_geoMousePos), RGB(147, 51, 234));
             GeoDrawChip(dc, g_geoTogNight, "Night", g_geoShowNight, PtInRect(&g_geoTogNight, g_geoMousePos), RGB(51, 65, 85));
+            GeoDrawChip(dc, g_geoTogRings, "Rings", g_geoShowRings, PtInRect(&g_geoTogRings, g_geoMousePos), RGB(16, 185, 129));
             GeoDrawChip(dc, g_geoTogPanel, "Panel", g_geoShowPanel, PtInRect(&g_geoTogPanel, g_geoMousePos), RGB(37, 99, 235));
         }
 
@@ -2901,9 +3265,10 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             else if (nd->rttMs == -2) snprintf(rttBuf, sizeof(rttBuf), " | ping...");
             else rttBuf[0] = '\0';
 
-            snprintf(l1, sizeof(l1), "%s (PID %lu)  [%s x%d]", nd->proc, (unsigned long)nd->pid, nd->proto, nd->connCount);
-            snprintf(l2, sizeof(l2), "%s, %s (%s)  |  %d km%s",
-                     nd->city[0] ? nd->city : "?", nd->country, nd->cc, nd->distKm, rttBuf);
+            snprintf(l1, sizeof(l1), "%s (PID %lu)  [%s x%d]%s", nd->proc, (unsigned long)nd->pid, nd->proto, nd->connCount,
+                     nd->kbps >= 0.5 ? "  LIVE" : "");
+            snprintf(l2, sizeof(l2), "%s, %s (%s)  |  %d km%s  |  %.1f KB/s",
+                     nd->city[0] ? nd->city : "?", nd->country, nd->cc, nd->distKm, rttBuf, nd->kbps);
             snprintf(l3, sizeof(l3), "%s %s  |  %s", nd->ip, nd->ports, CxDnsNome(nd->remoto));
             snprintf(l4, sizeof(l4), "%s%s", nd->isp[0] ? nd->isp : "Unknown ISP",
                      nd->blocked ? "  [BLOCKED]" : nd->highRisk ? "  [HIGH-RISK]" : "");
@@ -2957,8 +3322,8 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             snprintf(infoTop, sizeof(infoTop), "%s (PID %lu)  ->  %s, %s (%s)  |  %s%s",
                      nd->proc, (unsigned long)nd->pid,
                      nd->city[0] ? nd->city : "?", nd->country, nd->cc, nd->ip, nd->ports);
-            snprintf(infoSub, sizeof(infoSub), "ISP: %s  |  Distance: %d km  |  RTT: %s  |  Conns: %d",
-                     nd->isp[0] ? nd->isp : "Unknown", nd->distKm, rttTxt, nd->connCount);
+            snprintf(infoSub, sizeof(infoSub), "ISP: %s  |  Dist: %d km  |  RTT: %s  |  Traffic: %.1f KB/s  |  Conns: %d",
+                     nd->isp[0] ? nd->isp : "Unknown", nd->distKm, rttTxt, nd->kbps, nd->connCount);
             {
                 RECT tr1 = {bar.left + 12, bar.top + 4, g_geoBtnBlockRc.left - 10, bar.top + 23};
                 RECT tr2 = {bar.left + 12, bar.top + 23, g_geoBtnBlockRc.left - 10, bar.bottom - 4};
@@ -3080,6 +3445,12 @@ void GeoRadar_Cleanup(void)
         KillTimer(hGeoRadarPanel, TIMER_ID_GEO_ANIM);
     UiBackBufferFree(&g_geoBaseBB);
     g_geoBaseValid = 0;
+    if (g_geoMapJsonCache)
+    {
+        free(g_geoMapJsonCache);
+        g_geoMapJsonCache = NULL;
+        g_geoMapJsonLen = 0;
+    }
     if (g_geoLockReady)
     {
         int w = 0;

@@ -6,10 +6,13 @@
 #define REMOTE_ACT_OVERLAY   1
 #define REMOTE_ACT_VOICE     2
 #define REMOTE_ACT_KILL      3
+#define REMOTE_ACT_LANSCAN   4
+#define REMOTE_ACT_FWBLOCK   5
 
 #define REMOTE_DEFAULT_PORT  8765
 #define REMOTE_MAX_CLIENTS   12
 #define REMOTE_JSON_MAX      16384
+#define REMOTE_NET_JSON_MAX  32768
 
 #define IDC_REM_TOGGLE       8601
 #define IDC_REM_COPY         8602
@@ -441,6 +444,9 @@ static char g_remLanIp[64] = "127.0.0.1";
 static char g_remPin[16] = "";
 static char g_remUrl[160] = "";
 static char g_remJson[REMOTE_JSON_MAX] = "{}";
+static char g_remNetJson[REMOTE_NET_JSON_MAX] = "{}";
+static ULONGLONG g_remLastNetTick = 0;
+static char g_remFwProc[64] = "";
 static WmQrCode g_remQr;
 static int g_remQrValid = 0;
 static LONG g_remFailCount = 0;
@@ -727,6 +733,81 @@ void RemoteDash_UpdateSnapshot(void)
     EnterCriticalSection(&g_remLock);
     strncpy_s(g_remJson, sizeof(g_remJson), buf, _TRUNCATE);
     LeaveCriticalSection(&g_remLock);
+
+    /* Refresh extended network + Geo-Map + LAN snapshot every ~2 seconds */
+    {
+        ULONGLONG now = GetTickCount64();
+        if (now - g_remLastNetTick >= 1800ULL || (g_remNetJson[0] == '{' && g_remNetJson[1] == '}'))
+        {
+            static char nbuf[REMOTE_NET_JSON_MAX];
+            int noff = 0, estab = 0, riskN = 0, blkN = 0, emitted = 0;
+            PingEstado pe;
+            WifiEstado we;
+            char ssidEsc[96];
+
+            g_remLastNetTick = now;
+            if (abaAtual != 8)
+                ConexoesRecolher();
+            GeoRadar_SyncForRemote();
+            PingWifiObter(&pe, &we);
+            RemoteDash_JsonEscape(we.ligado ? we.ssid : "", ssidEsc, sizeof(ssidEsc));
+
+            for (i = 0; i < g_conexoesTotal; i++)
+            {
+                if (g_conexoes[i].estabelecida) estab++;
+                if (g_conexoes[i].portaIncomum) riskN++;
+                if (FwIsProcessBlocked(g_conexoes[i].proc)) blkN++;
+            }
+
+            noff += snprintf(nbuf + noff, sizeof(nbuf) - (size_t)noff,
+                             "{\"wifi\":{\"on\":%d,\"ssid\":\"%s\",\"sig\":%d,\"ping\":%.1f},"
+                             "\"stats\":{\"total\":%d,\"estab\":%d,\"risk\":%d,\"blocked\":%d,\"lan\":%d,\"netD\":%.2f,\"netU\":%.2f},",
+                             we.ligado ? 1 : 0, ssidEsc, we.ligado ? we.qualidade : 0, pingMs,
+                             g_conexoesTotal, estab, riskN, blkN, g_lanDeviceCount,
+                             ultimoNetDown / 1048576.0, ultimoNetUp / 1048576.0);
+
+            noff += GeoRadar_BuildNodesJson(nbuf + noff, sizeof(nbuf) - (size_t)noff);
+
+            /* Top 50 external / established connections */
+            noff += snprintf(nbuf + noff, sizeof(nbuf) - (size_t)noff, ",\"conns\":[");
+            for (i = 0; i < g_conexoesTotal && emitted < 50 && noff < REMOTE_NET_JSON_MAX - 2200; i++)
+            {
+                const ConexaoInfo *c = &g_conexoes[i];
+                char pEsc[80], rEsc[96];
+                if (c->udp || strcmp(c->remoto, "*") == 0)
+                    continue;
+                if (!c->estabelecida && !c->portaIncomum)
+                    continue;
+                RemoteDash_JsonEscape(c->proc, pEsc, sizeof(pEsc));
+                RemoteDash_JsonEscape(c->remoto, rEsc, sizeof(rEsc));
+                noff += snprintf(nbuf + noff, sizeof(nbuf) - (size_t)noff,
+                                 "%s{\"proc\":\"%s\",\"pid\":%lu,\"proto\":\"%s\",\"rem\":\"%s\",\"risk\":%d,\"blk\":%d}",
+                                 emitted > 0 ? "," : "",
+                                 pEsc, (unsigned long)c->pid, CxProtoTxt(c), rEsc,
+                                 c->portaIncomum ? 1 : 0, FwIsProcessBlocked(c->proc) ? 1 : 0);
+                emitted++;
+            }
+
+            /* Discovered LAN ARP devices (up to 40) */
+            noff += snprintf(nbuf + noff, sizeof(nbuf) - (size_t)noff, "],\"lan\":[");
+            for (i = 0; i < g_lanDeviceCount && i < 40 && noff < REMOTE_NET_JSON_MAX - 220; i++)
+            {
+                const LanDevice *d = &g_lanDevices[i];
+                char vEsc[64], hEsc[80], eEsc[24];
+                RemoteDash_JsonEscape(d->vendor, vEsc, sizeof(vEsc));
+                RemoteDash_JsonEscape(d->host, hEsc, sizeof(hEsc));
+                RemoteDash_JsonEscape(d->estado, eEsc, sizeof(eEsc));
+                noff += snprintf(nbuf + noff, sizeof(nbuf) - (size_t)noff,
+                                 "%s{\"ip\":\"%s\",\"mac\":\"%s\",\"vendor\":\"%s\",\"host\":\"%s\",\"st\":\"%s\"}",
+                                 i > 0 ? "," : "", d->ipText, d->macText, vEsc, hEsc, eEsc);
+            }
+            snprintf(nbuf + noff, sizeof(nbuf) - (size_t)noff, "]}");
+
+            EnterCriticalSection(&g_remLock);
+            strncpy_s(g_remNetJson, sizeof(g_remNetJson), nbuf, _TRUNCATE);
+            LeaveCriticalSection(&g_remLock);
+        }
+    }
 }
 
 /* ------------------------------------------------------------------------- */
@@ -738,16 +819,20 @@ static const char kRemoteHtmlPart1[] =
     "<title>WinMon Live</title><style>"
     ":root{--bg:#0b0f17;--card:#141a26;--bdr:#222c3e;--txt:#e8eef8;--mut:#8b9bb4;--acc:#3b82f6;--ok:#10b981;--warn:#f59e0b;--err:#ef4444;}"
     "*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}"
-    "body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:14px;padding-bottom:32px}"
-    ".hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:8px;flex-wrap:wrap}"
+    "body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:12px;padding-bottom:36px;max-width:1120px;margin:0 auto}"
+    ".hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px;flex-wrap:wrap}"
     ".brand{display:flex;align-items:center;gap:10px}"
     ".dot{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok);animation:p 1.8s infinite}"
     ".dot.off{background:var(--err);box-shadow:0 0 10px var(--err);animation:none}"
     "@keyframes p{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.85)}}"
     "h1{font-size:18px;font-weight:700;letter-spacing:-.2px}.sub{font-size:12px;color:var(--mut)}"
-    ".acts{display:flex;gap:8px}"
-    ".btn{background:var(--card);color:var(--txt);border:1px solid var(--bdr);border-radius:10px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer;transition:.15s}"
-    ".btn:active{transform:scale(.96);background:#1d2638}.btn.on{border-color:var(--acc);color:#93c5fd}"
+    ".acts{display:flex;gap:6px;flex-wrap:wrap}"
+    ".btn{background:var(--card);color:var(--txt);border:1px solid var(--bdr);border-radius:10px;padding:6px 11px;font-size:12px;font-weight:600;cursor:pointer;transition:.15s}"
+    ".btn:active{transform:scale(.96);background:#1d2638}.btn.on{border-color:var(--acc);color:#93c5fd;background:rgba(59,130,246,.14)}"
+    ".tabs{display:flex;gap:6px;margin-bottom:12px;background:#101521;padding:4px;border-radius:12px;border:1px solid var(--bdr)}"
+    ".tab{flex:1;text-align:center;padding:8px 10px;border-radius:9px;font-size:13px;font-weight:700;color:var(--mut);cursor:pointer;border:none;background:transparent;transition:.15s}"
+    ".tab.act{background:var(--acc);color:#fff}"
+    ".view{display:none}.view.act{display:block}"
     ".alert{display:none;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.5);color:#fca5a5;padding:10px 14px;border-radius:12px;margin-bottom:12px;font-size:13px;font-weight:600}"
     ".grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}"
     "@media(min-width:680px){.grid{grid-template-columns:repeat(3,1fr)}}"
@@ -758,25 +843,42 @@ static const char kRemoteHtmlPart1[] =
     ".bar{height:5px;background:#1f293b;border-radius:4px;overflow:hidden}"
     ".fill{height:100%;border-radius:4px;transition:width .4s ease}"
     "canvas.sp{width:100%;height:34px;display:block;margin-top:6px}"
-    ".sec{font-size:13px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.6px;margin:14px 0 8px}"
+    ".sec{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.6px;margin:14px 0 8px;display:flex;align-items:center;justify-content:space-between}"
     ".disks{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px}"
     ".dk{min-width:190px;background:var(--card);border:1px solid var(--bdr);border-radius:12px;padding:10px;font-size:12px}"
     ".dk b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px}"
     ".tbl{background:var(--card);border:1px solid var(--bdr);border-radius:14px;overflow:hidden}"
     ".row{display:grid;grid-template-columns:1fr 56px 64px 52px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--bdr);font-size:12px;gap:6px}"
+    ".row.cx{grid-template-columns:1.2fr 1.4fr 48px 92px}"
+    ".row.lan{grid-template-columns:1fr 1.1fr 64px}"
     ".row.hd{font-size:11px;color:var(--mut);font-weight:700;text-transform:uppercase;background:#101520}"
     ".row:last-child{border-bottom:none}"
     ".pn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}"
     ".pid{font-size:10px;color:var(--mut);display:block}"
-    ".kill{background:rgba(239,68,68,.14);color:#f87171;border:1px solid rgba(239,68,68,.35);border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer}"
-    ".kill:active{background:rgba(239,68,68,.35)}"
+    ".kill{background:rgba(239,68,68,.14);color:#f87171;border:1px solid rgba(239,68,68,.35);border-radius:8px;padding:4px 7px;font-size:11px;font-weight:700;cursor:pointer}"
+    ".fw{background:rgba(245,158,11,.15);color:#fbbf24;border:1px solid rgba(245,158,11,.35);border-radius:8px;padding:4px 7px;font-size:11px;font-weight:700;cursor:pointer;margin-right:4px}"
+    ".fw.blk{background:rgba(16,185,129,.15);color:#34d399;border-color:rgba(16,185,129,.4)}"
+    ".mapwrap{position:relative;background:#080e1a;border:1px solid var(--bdr);border-radius:14px;overflow:hidden;margin-bottom:10px;touch-action:none}"
+    "#gmap{width:100%;height:340px;display:block;cursor:grab}@media(min-width:700px){#gmap{height:440px}}"
+    ".mbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}"
+    ".pill{display:inline-flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--bdr);border-radius:20px;padding:4px 10px;font-size:11px;cursor:pointer}"
+    ".pill.act{border-color:var(--acc);background:rgba(59,130,246,.16);color:#93c5fd}"
+    ".inp{background:var(--card);color:var(--txt);border:1px solid var(--bdr);border-radius:10px;padding:7px 10px;font-size:12px;flex:1;min-width:140px;outline:none}"
+    ".inp:focus{border-color:var(--acc)}"
+    ".kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}@media(min-width:640px){.kpis{grid-template-columns:repeat(4,1fr)}}"
+    ".kpi{background:var(--card);border:1px solid var(--bdr);border-radius:12px;padding:10px}.kpi .kv{font-size:18px;font-weight:700;margin-top:2px}"
+    ".selcard{display:none;background:var(--card);border:1px solid var(--acc);border-radius:14px;padding:12px;margin-bottom:12px;font-size:12px}"
+    ".badge{display:inline-block;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:700}"
+    ".b-risk{background:rgba(239,68,68,.2);color:#f87171}.b-ok{background:rgba(16,185,129,.2);color:#34d399}.b-new{background:rgba(245,158,11,.2);color:#fbbf24}"
     ".toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#1e293b;color:#fff;border:1px solid #334155;padding:9px 16px;border-radius:10px;font-size:12px;display:none;z-index:99}"
     "</style></head><body>";
 
 static const char kRemoteHtmlPart2[] =
     "<div class='hdr'><div class='brand'><div id='dot' class='dot'></div><div><h1 id='host'>WinMon Live</h1><div class='sub' id='up'>Connecting...</div></div></div>"
     "<div class='acts'><button id='bOv' class='btn' onclick=\"act('overlay')\">Overlay</button><button class='btn' onclick=\"act('voice')\">Speak</button></div></div>"
+    "<div class='tabs'><button id='tOv' class='tab act' onclick=\"swTab('ov')\">Overview</button><button id='tMp' class='tab' onclick=\"swTab('mp')\">Geo-Map</button><button id='tNt' class='tab' onclick=\"swTab('nt')\">Network</button></div>"
     "<div id='alrt' class='alert'>SYSTEM ALERT ACTIVE — Threshold exceeded</div>"
+    "<div id='v-ov' class='view act'>"
     "<div class='grid'>"
     "<div class='card'><div class='lbl'><span>CPU</span><span id='cFreq'></span></div><div class='val' id='vCpu'>--%</div><div class='bar'><div id='bCpu' class='fill' style='background:#3b82f6;width:0'></div></div><canvas id='sCpu' class='sp' width='160' height='34'></canvas></div>"
     "<div class='card'><div class='lbl'><span>Memory</span><span>RAM</span></div><div class='val' id='vRam'>--%</div><div class='bar'><div id='bRam' class='fill' style='background:#a78bfa;width:0'></div></div><canvas id='sRam' class='sp' width='160' height='34'></canvas></div>"
@@ -788,11 +890,43 @@ static const char kRemoteHtmlPart2[] =
     "<div id='dkSec' style='display:none'><div class='sec'>Storage Health (NVMe / S.M.A.R.T.)</div><div id='disks' class='disks'></div></div>"
     "<div class='sec'>Top Processes (Remote Control)</div>"
     "<div class='tbl'><div class='row hd'><div>Process</div><div>CPU</div><div>RAM</div><div>Action</div></div><div id='procs'></div></div>"
-    "<div id='toast' class='toast'></div>"
+    "</div>"
+    "<div id='v-mp' class='view'>"
+    "<div class='mbar'>"
+    "<button class='btn' onclick='mZoom(1.35)'>+</button><button class='btn' onclick='mZoom(0.74)'>-</button>"
+    "<button class='btn' onclick='mFit()'>Fit</button><button class='btn' onclick='mReset()'>1:1</button>"
+    "<button id='mLb' class='btn' onclick='mTog(\"lbl\")'>Labels</button>"
+    "<button id='mHt' class='btn' onclick='mTog(\"heat\")'>Heat</button>"
+    "<button id='mRg' class='btn on' onclick='mTog(\"rings\")'>Rings</button>"
+    "<span id='mStat' class='sub' style='margin-left:auto'>Loading map...</span>"
+    "</div>"
+    "<div class='mapwrap'><canvas id='gmap'></canvas></div>"
+    "<div id='mSel' class='selcard'></div>"
+    "<div id='mCtrs' class='mbar'></div>"
+    "</div>"
+    "<div id='v-nt' class='view'>"
+    "<div class='kpis'>"
+    "<div class='kpi'><div class='lbl'>Wi-Fi / Link</div><div class='kv' id='nWifi'>--</div></div>"
+    "<div class='kpi'><div class='lbl'>Throughput</div><div class='kv' id='nThr'>0.0 MB/s</div></div>"
+    "<div class='kpi'><div class='lbl'>Connections</div><div class='kv' id='nCnt'>0</div></div>"
+    "<div class='kpi'><div class='lbl'>High-Risk / Blk</div><div class='kv' id='nRsk'>0 / 0</div></div>"
+    "</div>"
+    "<div class='mbar'><input id='cxQ' class='inp' placeholder='Filter process, IP or port...' oninput='renderNet()'><button id='bRsk' class='btn' onclick='rskOnly=!rskOnly;this.classList.toggle(\"on\",rskOnly);renderNet()'>High-Risk</button><button class='btn' onclick='fetchNet()'>Refresh</button></div>"
+    "<div class='tbl'><div class='row cx hd'><div>Process</div><div>Remote</div><div>Proto</div><div>Action</div></div><div id='cxRows'></div></div>"
+    "<div class='sec'><span>Local Network (LAN ARP Devices)</span><button class='btn' onclick=\"act('lanscan')\">Scan LAN</button></div>"
+    "<div class='tbl'><div class='row lan hd'><div>Device / IP</div><div>MAC / Vendor</div><div>Status</div></div><div id='lanRows'></div></div>"
+    "</div>"
+    "<div id='toast' class='toast'></div>";
+
+static const char kRemoteHtmlPart3[] =
     "<script>"
     "let PIN=new URLSearchParams(location.search).get('pin')||'';"
     "if(!PIN){PIN=prompt('Enter WinMon PIN:')||'';}"
     "const H={cpu:[],ram:[],gpu:[],tmp:[],dsk:[],net:[]};const MAX=40;"
+    "let curTab='ov',netData=null,mapPolys=null,rskOnly=false,fltCc='';"
+    "const M={z:1,cx:0,cy:12,lbl:false,heat:false,rings:true,sel:null,drag:false,dx:0,dy:0,scx:0,scy:12,ph:0};"
+    "function esc(s){return String(s||'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}"
+    "function swTab(t){curTab=t;['ov','mp','nt'].forEach(k=>{document.getElementById('v-'+k).classList.toggle('act',k===t);document.getElementById('t'+(k=='ov'?'Ov':k=='mp'?'Mp':'Nt')).classList.toggle('act',k===t);});if(t!=='ov'){fetchNet();if(t==='mp'){ensureMapGeo();resizeMap();}}}"
     "function push(k,v){H[k].push(v);if(H[k].length>MAX)H[k].shift();}"
     "function spark(id,arr,col,mx){const c=document.getElementById(id);if(!c||arr.length<2)return;const g=c.getContext('2d'),w=c.width,h=c.height;g.clearRect(0,0,w,h);let top=mx||Math.max(1,...arr);g.beginPath();arr.forEach((v,i)=>{const x=i*(w/(MAX-1)),y=h-Math.min(1,Math.max(0,v/top))*(h-4)-2;i?g.lineTo(x,y):g.moveTo(x,y)});g.strokeStyle=col;g.lineWidth=2;g.stroke();g.lineTo((arr.length-1)*(w/(MAX-1)),h);g.lineTo(0,h);g.closePath();g.fillStyle=col+'24';g.fill();}"
     "function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(()=>t.style.display='none',2400);}"
@@ -812,13 +946,66 @@ static const char kRemoteHtmlPart2[] =
     "document.getElementById('vPng').textContent=d.ping>=0?d.ping.toFixed(0)+' ms':'-- ms';"
     "push('cpu',d.cpu);push('ram',d.ram);push('gpu',d.gpu);push('tmp',d.temp>0?d.temp:0);push('dsk',dTot);push('net',nTot);"
     "spark('sCpu',H.cpu,'#3b82f6',100);spark('sRam',H.ram,'#a78bfa',100);spark('sGpu',H.gpu,'#c084fc',100);spark('sTmp',H.tmp,'#f59e0b',100);spark('cDsk',H.dsk,'#38bdf8',0);spark('cNet',H.net,'#34d399',0);"
-    "if(d.disks&&d.disks.length){document.getElementById('dkSec').style.display='block';document.getElementById('disks').innerHTML=d.disks.map(k=>`<div class='dk'><b>${k.model}</b><span style='color:${k.status==2?'#ef4444':k.status==1?'#f59e0b':'#10b981'}'>${k.bus} \u2022 ${k.health>=0?k.health+'%':'OK'}</span> \u2022 ${k.temp>=0?k.temp+'\u00b0C':'--'}</div>`).join('');}"
-    "if(d.procs){document.getElementById('procs').innerHTML=d.procs.map(p=>`<div class='row'><div class='pn'>${p.name}<span class='pid'>PID ${p.pid}</span></div><div>${p.cpu.toFixed(1)}%</div><div>${p.ram} MB</div><div><button class='kill' onclick='killP(${p.pid},\"${p.name.replace(/\"/g,\"\")}\")'>Kill</button></div></div>`).join('');}"
+    "if(d.disks&&d.disks.length){document.getElementById('dkSec').style.display='block';document.getElementById('disks').innerHTML=d.disks.map(k=>`<div class='dk'><b>${esc(k.model)}</b><span style='color:${k.status==2?'#ef4444':k.status==1?'#f59e0b':'#10b981'}'>${esc(k.bus)} \u2022 ${k.health>=0?k.health+'%':'OK'}</span> \u2022 ${k.temp>=0?k.temp+'\u00b0C':'--'}</div>`).join('');}"
+    "if(d.procs){document.getElementById('procs').innerHTML=d.procs.map(p=>`<div class='row'><div class='pn'>${esc(p.name)}<span class='pid'>PID ${p.pid}</span></div><div>${p.cpu.toFixed(1)}%</div><div>${p.ram} MB</div><div><button class='kill' onclick='killP(${p.pid},\"${esc(p.name)}\")'>Kill</button></div></div>`).join('');}"
     "}"
-    "async function act(cmd){const pin=PIN||prompt('Enter WinMon PIN:');if(!pin)return;PIN=pin;const r=await fetch('/api/action?cmd='+cmd,{method:'POST',headers:{'X-WinMon-Pin':pin}});const j=await r.json();toast(j.msg||'Done');}"
-    "async function killP(pid,nm){if(!confirm('Terminate '+nm+' (PID '+pid+')?'))return;const pin=PIN||prompt('Enter WinMon PIN:');if(!pin)return;PIN=pin;const r=await fetch('/api/kill?pid='+pid,{method:'POST',headers:{'X-WinMon-Pin':pin}});const j=await r.json();toast(j.msg||'Done');}"
+    "async function apiPost(url){const pin=PIN||prompt('Enter WinMon PIN:');if(!pin)return null;PIN=pin;const r=await fetch(url,{method:'POST',headers:{'X-WinMon-Pin':pin}});const j=await r.json();toast(j.msg||'Done');return j;}"
+    "async function act(cmd){await apiPost('/api/action?cmd='+encodeURIComponent(cmd));if(cmd==='lanscan')setTimeout(fetchNet,2500);}"
+    "async function killP(pid,nm){if(!confirm('Terminate '+nm+' (PID '+pid+')?'))return;await apiPost('/api/kill?pid='+pid);setTimeout(fetchNet,800);}"
+    "async function fwBlk(pid,nm){await apiPost('/api/firewall?pid='+pid+'&proc='+encodeURIComponent(nm));setTimeout(fetchNet,1500);}"
+    "async function pingIp(ip){await apiPost('/api/ping?ip='+encodeURIComponent(ip));setTimeout(fetchNet,1200);}"
+    "async function fetchNet(){try{const r=await fetch('/api/network',{headers:{'X-WinMon-Pin':PIN}});if(!r.ok)return;netData=await r.json();renderNet();renderMapMeta();}catch(_){}}"
+    "async function ensureMapGeo(){if(mapPolys)return;try{const r=await fetch('/api/mapgeo',{headers:{'X-WinMon-Pin':PIN}});if(r.ok)mapPolys=await r.json();}catch(_){}}"
+    "function renderNet(){if(!netData)return;const w=netData.wifi||{},st=netData.stats||{};"
+    "document.getElementById('nWifi').textContent=w.on?(w.ssid+' ('+w.sig+'%)'):(w.ping>=0?'Wired '+w.ping.toFixed(0)+'ms':'Wired');"
+    "document.getElementById('nThr').textContent=((st.netD||0)+(st.netU||0)).toFixed(2)+' MB/s';"
+    "document.getElementById('nCnt').textContent=(st.estab||0)+' / '+(st.total||0);"
+    "document.getElementById('nRsk').textContent=(st.risk||0)+' / '+(st.blocked||0);"
+    "const q=(document.getElementById('cxQ').value||'').toLowerCase();"
+    "const cs=(netData.conns||[]).filter(c=>(!rskOnly||c.risk)&&(!q||(c.proc+' '+c.rem+' '+c.proto).toLowerCase().includes(q)));"
+    "document.getElementById('cxRows').innerHTML=cs.length?cs.map(c=>`<div class='row cx'><div class='pn'>${esc(c.proc)}<span class='pid'>PID ${c.pid}${c.risk?' <span class=\"badge b-risk\">RISK</span>':''}</span></div><div class='pn'>${esc(c.rem)}</div><div>${esc(c.proto)}</div><div><button class='fw${c.blk?' blk':''}' onclick='fwBlk(${c.pid},\"${esc(c.proc)}\")'>${c.blk?'Unblk':'FW'}</button><button class='kill' onclick='killP(${c.pid},\"${esc(c.proc)}\")'>X</button></div></div>`).join(''):'<div class=\"row\"><div class=\"sub\">No matching connections</div></div>';"
+    "const ls=netData.lan||[];"
+    "document.getElementById('lanRows').innerHTML=ls.length?ls.map(d=>`<div class='row lan'><div class='pn'>${esc(d.host||d.ip)}<span class='pid'>${esc(d.ip)}</span></div><div class='pn'>${esc(d.vendor||'-')}<span class='pid'>${esc(d.mac)}</span></div><div><span class='badge ${d.st==='NOVO'?'b-new':'b-ok'}'>${esc(d.st)}</span></div></div>`).join(''):'<div class=\"row\"><div class=\"sub\">Click Scan LAN to discover devices</div></div>';"
+    "}"
+    "function mClamp(){M.z=Math.max(1,Math.min(12,M.z));const hl=180/M.z,ha=70/M.z;M.cx=Math.max(-180+hl,Math.min(180-hl,M.cx));M.cy=Math.max(-58+ha,Math.min(82-ha,M.cy));}"
+    "function mZoom(f){M.z*=f;mClamp();}"
+    "function mReset(){M.z=1;M.cx=0;M.cy=12;fltCc='';renderMapMeta();}"
+    "function mFit(){if(!netData||!netData.nodes||!netData.nodes.length){mReset();return;}let x0=netData.home.lon,x1=x0,y0=netData.home.lat,y1=y0;netData.nodes.forEach(n=>{x0=Math.min(x0,n.lon);x1=Math.max(x1,n.lon);y0=Math.min(y0,n.lat);y1=Math.max(y1,n.lat);});M.cx=(x0+x1)/2;M.cy=(y0+y1)/2;M.z=Math.min(5,Math.max(1,Math.min(360/Math.max(30,(x1-x0)*1.35),140/Math.max(20,(y1-y0)*1.45))));mClamp();}"
+    "function mTog(k){M[k]=!M[k];document.getElementById(k==='lbl'?'mLb':k==='heat'?'mHt':'mRg').classList.toggle('on',M[k]);}"
+    "function mProj(lon,lat,w,h){const hl=180/M.z,ha=70/M.z;return[((lon-(M.cx-hl))/(2*hl))*w,(((M.cy+ha)-lat)/(2*ha))*h];}"
+    "function renderMapMeta(){if(!netData)return;const ns=netData.nodes||[],cm={};ns.forEach(n=>{if(n.cc)cm[n.cc]=(cm[n.cc]||0)+n.conns;});const top=Object.entries(cm).sort((a,b)=>b[1]-a[1]).slice(0,8);"
+    "document.getElementById('mStat').textContent=ns.length+' endpoints \u2022 '+Object.keys(cm).length+' countries \u2022 '+M.z.toFixed(1)+'x';"
+    "document.getElementById('mCtrs').innerHTML=(fltCc?`<span class='pill act' onclick='fltCc=\"\";renderMapMeta()'>${esc(fltCc)} \u00d7</span>`:'')+top.map(([cc,cnt])=>`<span class='pill${fltCc===cc?' act':''}' onclick='fltCc=(fltCc===\"${cc}\"?\"\":\"${cc}\");renderMapMeta()'><b>${esc(cc)}</b> ${cnt}</span>`).join('');"
+    "const box=document.getElementById('mSel');if(M.sel){const cur=ns.find(n=>n.ip===M.sel.ip&&n.proc===M.sel.proc)||M.sel;M.sel=cur;box.style.display='block';"
+    "box.innerHTML=`<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap'><div><b>${esc(cur.proc)}</b> (PID ${cur.pid}) &rarr; <b>${esc(cur.city||'?')}, ${esc(cur.country)} (${esc(cur.cc)})</b><div class='sub'>${esc(cur.ip)}${esc(cur.ports)} \u2022 ${esc(cur.isp)} \u2022 ${cur.dist} km \u2022 ${cur.rtt>=0?cur.rtt+' ms':(cur.rtt==-2?'pinging...':'-')} \u2022 ${cur.kbps.toFixed(1)} KB/s</div></div><div><button class='btn' onclick='pingIp(\"${esc(cur.ip)}\")'>Ping</button> <button class='fw${cur.blocked?' blk':''}' onclick='fwBlk(${cur.pid},\"${esc(cur.proc)}\")'>${cur.blocked?'Unblock':'Block FW'}</button> <button class='kill' onclick='killP(${cur.pid},\"${esc(cur.proc)}\")'>Kill</button> <button class='btn' onclick='M.sel=null;renderMapMeta()'>\u00d7</button></div></div>`;}else box.style.display='none';}"
+    "function resizeMap(){const c=document.getElementById('gmap');if(!c)return;const r=c.getBoundingClientRect();if(r.width>10){c.width=r.width*(devicePixelRatio||1);c.height=r.height*(devicePixelRatio||1);}}"
+    "function drawMap(){requestAnimationFrame(drawMap);if(curTab!=='mp')return;const c=document.getElementById('gmap');if(!c||!c.width)return;const g=c.getContext('2d'),w=c.width,h=c.height,dpr=devicePixelRatio||1;M.ph=(M.ph+0.015)%1000;"
+    "const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#070d18');gr.addColorStop(.5,'#0c1626');gr.addColorStop(1,'#070d18');g.fillStyle=gr;g.fillRect(0,0,w,h);"
+    "g.strokeStyle='rgba(56,90,136,.18)';g.lineWidth=1;"
+    "for(let lo=-150;lo<=150;lo+=30){const[x]=mProj(lo,0,w,h);g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke();}"
+    "for(let la=-30;la<=60;la+=30){const[,y]=mProj(0,la,w,h);g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke();}"
+    "if(mapPolys){g.fillStyle='#19263a';g.strokeStyle='#344f72';g.lineWidth=1*dpr;mapPolys.forEach(pl=>{if(pl.length<6)return;g.beginPath();for(let i=0;i<pl.length;i+=2){const[x,y]=mProj(pl[i]/10,pl[i+1]/10,w,h);i?g.lineTo(x,y):g.moveTo(x,y);}g.closePath();g.fill();g.stroke();});}"
+    "if(!netData||!netData.home)return;const[hx,hy]=mProj(netData.home.lon,netData.home.lat,w,h);"
+    "if(M.rings){g.strokeStyle='rgba(16,185,129,.22)';g.setLineDash([4*dpr,4*dpr]);[1000,3000,6000].forEach(km=>{const dLat=km/111,dLon=dLat/Math.max(.3,Math.cos(netData.home.lat*Math.PI/180));const[rx]=mProj(netData.home.lon+dLon,netData.home.lat,w,h),[,ry]=mProj(netData.home.lon,netData.home.lat+dLat,w,h);g.beginPath();g.ellipse(hx,hy,Math.abs(rx-hx),Math.abs(hy-ry),0,0,Math.PI*2);g.stroke();});g.setLineDash([]);}"
+    "const ns=(netData.nodes||[]).filter(n=>!fltCc||n.cc===fltCc);"
+    "ns.forEach((n,idx)=>{const[nx,ny]=mProj(n.lon,n.lat,w,h);n._x=nx;n._y=ny;const col=n.blocked?'#f97316':n.risk?'#ef4444':'#38bdf8';"
+    "if(M.heat){const rad=(18+n.conns*4)*dpr,hg=g.createRadialGradient(nx,ny,1,nx,ny,rad);hg.addColorStop(0,col+'66');hg.addColorStop(1,col+'00');g.fillStyle=hg;g.beginPath();g.arc(nx,ny,rad,0,Math.PI*2);g.fill();}"
+    "const dist=Math.hypot(nx-hx,ny-hy),cx=(hx+nx)/2,cy=(hy+ny)/2-Math.min(140*dpr,Math.max(18*dpr,dist*.24));"
+    "const isSel=M.sel&&M.sel.ip===n.ip&&M.sel.proc===n.proc;g.strokeStyle=isSel?col:col+'88';g.lineWidth=(isSel?2.5:1.3)*dpr;g.beginPath();g.moveTo(hx,hy);g.quadraticCurveTo(cx,cy,nx,ny);g.stroke();"
+    "const t=(M.ph+idx*.17)%1,u=1-t,px=u*u*hx+2*u*t*cx+t*t*nx,py=u*u*hy+2*u*t*cy+t*t*ny;g.fillStyle='#fff';g.beginPath();g.arc(px,py,(isSel?3.5:2.5)*dpr,0,Math.PI*2);g.fill();"
+    "g.fillStyle=col;g.strokeStyle='#fff';g.lineWidth=1.2*dpr;g.beginPath();g.arc(nx,ny,(isSel?6:4)*dpr,0,Math.PI*2);g.fill();g.stroke();"
+    "if(M.lbl){g.font=(10*dpr)+'px sans-serif';g.fillStyle='#e8eef8';g.fillText(n.proc+' ('+n.cc+')',nx+7*dpr,ny+3*dpr);}"
+    "});"
+    "const pr=(6+(M.ph*2%1)*16)*dpr;g.strokeStyle='#10b981';g.lineWidth=1.4*dpr;g.beginPath();g.arc(hx,hy,pr,0,Math.PI*2);g.stroke();g.fillStyle='#10b981';g.beginPath();g.arc(hx,hy,5*dpr,0,Math.PI*2);g.fill();"
+    "}"
+    "(function(){const c=document.getElementById('gmap');let moved=false;"
+    "c.addEventListener('wheel',e=>{e.preventDefault();mZoom(e.deltaY<0?1.25:0.8);renderMapMeta();},{passive:false});"
+    "c.addEventListener('pointerdown',e=>{M.drag=true;moved=false;M.dx=e.clientX;M.dy=e.clientY;M.scx=M.cx;M.scy=M.cy;c.setPointerCapture(e.pointerId);});"
+    "c.addEventListener('pointermove',e=>{if(!M.drag)return;const r=c.getBoundingClientRect(),ox=e.clientX-M.dx,oy=e.clientY-M.dy;if(ox*ox+oy*oy>25)moved=true;M.cx=M.scx-(ox/r.width)*(360/M.z);M.cy=M.scy+(oy/r.height)*(140/M.z);mClamp();});"
+    "c.addEventListener('pointerup',e=>{M.drag=false;if(!moved&&netData&&netData.nodes){const r=c.getBoundingClientRect(),dpr=devicePixelRatio||1,mx=(e.clientX-r.left)*dpr,my=(e.clientY-r.top)*dpr;let best=null,bd=24*dpr*24*dpr;netData.nodes.forEach(n=>{const d=(mx-n._x)**2+(my-n._y)**2;if(d<bd){bd=d;best=n;}});M.sel=best;renderMapMeta();}});"
+    "window.addEventListener('resize',resizeMap);})();"
     "function connect(){const es=new EventSource('/api/stream?pin='+encodeURIComponent(PIN));es.onmessage=e=>{try{render(JSON.parse(e.data))}catch(_){}};es.onerror=()=>{document.getElementById('dot').className='dot off';document.getElementById('up').textContent='Reconnecting...';es.close();setTimeout(connect,2000);};}"
-    "fetch('/api/metrics',{headers:{'X-WinMon-Pin':PIN}}).then(r=>r.ok?r.json():Promise.reject()).then(render).catch(()=>{});connect();"
+    "fetch('/api/metrics',{headers:{'X-WinMon-Pin':PIN}}).then(r=>r.ok?r.json():Promise.reject()).then(render).catch(()=>{});connect();setInterval(()=>{if(curTab!=='ov')fetchNet();},2500);requestAnimationFrame(drawMap);"
     "</script></body></html>";
 
 /* ------------------------------------------------------------------------- */
@@ -978,15 +1165,127 @@ static DWORD WINAPI RemoteClientThread(LPVOID param)
         {
             size_t len1 = sizeof(kRemoteHtmlPart1) - 1;
             size_t len2 = sizeof(kRemoteHtmlPart2) - 1;
+            size_t len3 = sizeof(kRemoteHtmlPart3) - 1;
             char hdr[320];
             int hlen = snprintf(hdr, sizeof(hdr),
                                 "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
                                 "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n"
                                 "Cache-Control: no-store\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
-                                len1 + len2);
+                                len1 + len2 + len3);
             if (RemoteSendAll(cs, hdr, hlen) &&
-                RemoteSendAll(cs, kRemoteHtmlPart1, (int)len1))
-                RemoteSendAll(cs, kRemoteHtmlPart2, (int)len2);
+                RemoteSendAll(cs, kRemoteHtmlPart1, (int)len1) &&
+                RemoteSendAll(cs, kRemoteHtmlPart2, (int)len2))
+                RemoteSendAll(cs, kRemoteHtmlPart3, (int)len3);
+        }
+        else if (strcmp(method, "GET") == 0 && strncmp(path, "/api/network", 12) == 0)
+        {
+            int auth = RemoteCheckAuth(req, path);
+            if (auth != 1)
+                RemoteSendAuthError(cs, auth);
+            else
+            {
+                char *snap = (char *)malloc(REMOTE_NET_JSON_MAX);
+                if (snap)
+                {
+                    char hdr[280];
+                    int hlen;
+                    RemoteDash_EnsureLock();
+                    EnterCriticalSection(&g_remLock);
+                    strncpy_s(snap, REMOTE_NET_JSON_MAX, g_remNetJson, _TRUNCATE);
+                    LeaveCriticalSection(&g_remLock);
+                    hlen = snprintf(hdr, sizeof(hdr),
+                                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                    "X-Content-Type-Options: nosniff\r\n"
+                                    "Cache-Control: no-store\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
+                                    strlen(snap));
+                    if (RemoteSendAll(cs, hdr, hlen))
+                        RemoteSendAll(cs, snap, (int)strlen(snap));
+                    free(snap);
+                }
+            }
+        }
+        else if (strcmp(method, "GET") == 0 && strncmp(path, "/api/mapgeo", 11) == 0)
+        {
+            int auth = RemoteCheckAuth(req, path);
+            if (auth != 1)
+                RemoteSendAuthError(cs, auth);
+            else
+            {
+                size_t mlen = 0;
+                const char *mjson = GeoRadar_GetMapGeoJson(&mlen);
+                char hdr[280];
+                int hlen = snprintf(hdr, sizeof(hdr),
+                                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                    "X-Content-Type-Options: nosniff\r\n"
+                                    "Cache-Control: private, max-age=3600\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
+                                    mlen);
+                if (RemoteSendAll(cs, hdr, hlen) && mlen > 0)
+                    RemoteSendAll(cs, mjson, (int)mlen);
+            }
+        }
+        else if (strcmp(method, "POST") == 0 && strncmp(path, "/api/ping", 9) == 0)
+        {
+            int auth = RemoteCheckAuth(req, path);
+            if (auth != 1)
+                RemoteSendAuthError(cs, auth);
+            else
+            {
+                char ip[64] = "", body[160], hdr[280];
+                RemoteQueryParam(path, "ip", ip, sizeof(ip));
+                if (ip[0])
+                {
+                    GeoRadar_PingIp(ip);
+                    snprintf(body, sizeof(body), "{\"ok\":true,\"msg\":\"Pinging %s...\"}", ip);
+                }
+                else
+                    snprintf(body, sizeof(body), "{\"ok\":false,\"msg\":\"Missing IP\"}");
+                {
+                    int hlen = snprintf(hdr, sizeof(hdr),
+                                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                        "X-Content-Type-Options: nosniff\r\n"
+                                        "Content-Length: %zu\r\nConnection: close\r\n\r\n",
+                                        strlen(body));
+                    if (RemoteSendAll(cs, hdr, hlen))
+                        RemoteSendAll(cs, body, (int)strlen(body));
+                }
+            }
+        }
+        else if (strcmp(method, "POST") == 0 && strncmp(path, "/api/firewall", 13) == 0)
+        {
+            int auth = RemoteCheckAuth(req, path);
+            if (auth != 1)
+                RemoteSendAuthError(cs, auth);
+            else
+            {
+                char pidStr[32] = "", proc[64] = "", body[160], hdr[280];
+                DWORD pid;
+                RemoteQueryParam(path, "pid", pidStr, sizeof(pidStr));
+                RemoteQueryParam(path, "proc", proc, sizeof(proc));
+                pid = (DWORD)strtoul(pidStr, NULL, 10);
+                if (pid <= 4 || !proc[0])
+                {
+                    snprintf(body, sizeof(body), "{\"ok\":false,\"msg\":\"Protected system process\"}");
+                }
+                else
+                {
+                    RemoteDash_EnsureLock();
+                    EnterCriticalSection(&g_remLock);
+                    strncpy_s(g_remFwProc, sizeof(g_remFwProc), proc, _TRUNCATE);
+                    LeaveCriticalSection(&g_remLock);
+                    if (hMainWindow)
+                        PostMessageA(hMainWindow, WM_REMOTE_ACTION, REMOTE_ACT_FWBLOCK, (LPARAM)pid);
+                    snprintf(body, sizeof(body), "{\"ok\":true,\"msg\":\"Firewall prompt sent to PC for %s\"}", proc);
+                }
+                {
+                    int hlen = snprintf(hdr, sizeof(hdr),
+                                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                        "X-Content-Type-Options: nosniff\r\n"
+                                        "Content-Length: %zu\r\nConnection: close\r\n\r\n",
+                                        strlen(body));
+                    if (RemoteSendAll(cs, hdr, hlen))
+                        RemoteSendAll(cs, body, (int)strlen(body));
+                }
+            }
         }
         else if (strcmp(method, "GET") == 0 && strncmp(path, "/api/metrics", 12) == 0)
         {
@@ -1117,6 +1416,11 @@ static DWORD WINAPI RemoteClientThread(LPVOID param)
                 {
                     if (hMainWindow) PostMessageA(hMainWindow, WM_REMOTE_ACTION, REMOTE_ACT_VOICE, 0);
                     snprintf(body, sizeof(body), "{\"ok\":true,\"msg\":\"Speaking status on PC\"}");
+                }
+                else if (strcmp(cmd, "lanscan") == 0)
+                {
+                    if (hMainWindow) PostMessageA(hMainWindow, WM_REMOTE_ACTION, REMOTE_ACT_LANSCAN, 0);
+                    snprintf(body, sizeof(body), "{\"ok\":true,\"msg\":\"LAN ARP scan started\"}");
                 }
                 else
                 {
@@ -1292,6 +1596,20 @@ void RemoteDash_HandleAction(WPARAM wParam, LPARAM lParam)
         char msg[96];
         snprintf(msg, sizeof(msg), "Remote device terminated process %lu.", (unsigned long)lParam);
         TtsAnunciarAcao(msg);
+    }
+    else if (wParam == REMOTE_ACT_LANSCAN)
+    {
+        LanIniciarPesquisa(hMainWindow);
+    }
+    else if (wParam == REMOTE_ACT_FWBLOCK)
+    {
+        char proc[64] = "";
+        RemoteDash_EnsureLock();
+        EnterCriticalSection(&g_remLock);
+        strncpy_s(proc, sizeof(proc), g_remFwProc, _TRUNCATE);
+        LeaveCriticalSection(&g_remLock);
+        if (proc[0])
+            FwToggleProcessBlock(hMainWindow, (DWORD)lParam, proc);
     }
 }
 
