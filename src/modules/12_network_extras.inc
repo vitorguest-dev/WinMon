@@ -273,18 +273,10 @@ static void nx_log_ping(const char *host, const char *ip, int sent, int recv,
                         double minMs, double avgMs, double maxMs, double jitterMs)
 {
     char path[MAX_PATH];
-    DWORD n = GetModuleFileNameA(NULL, path, MAX_PATH);
-    char *slash;
     FILE *f = NULL;
     SYSTEMTIME st;
     int exists;
-    if (!n || n >= MAX_PATH) return;
-    slash = strrchr(path, '\\');
-    if (!slash) slash = strrchr(path, '/');
-    if (!slash) return;
-    slash[1] = 0;
-    if (strlen(path) + sizeof("winmon_rede.csv") >= sizeof path) return;
-    strcat_s(path, sizeof path, "winmon_rede.csv");
+    CaminhoDados("winmon_rede.csv", path, sizeof(path));
     exists = GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
     if (fopen_s(&f, path, "a") != 0 || !f) return;
     if (!exists)

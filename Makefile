@@ -10,7 +10,7 @@ RESOBJ = build/winmon_res.o
 .PHONY: all clean
 all: $(TARGET)
 
-$(RESOBJ): winmon.rc winmon.manifest
+$(RESOBJ): winmon.rc winmon.manifest winmon.ico
 	mkdir -p build
 	$(WINDRES) winmon.rc -O coff -o $@
 

@@ -165,7 +165,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         nid.uID = ID_TRAY_ICON;
         nid.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
         nid.uCallbackMessage = WM_TRAYICON;
-        nid.hIcon = LoadIcon(NULL, IDI_APPLICATION);
+        nid.hIcon = LoadIconA(GetModuleHandleA(NULL), MAKEINTRESOURCEA(101));
+        if (!nid.hIcon)
+            nid.hIcon = LoadIcon(NULL, IDI_APPLICATION);
         strncpy_s(nid.szTip, sizeof(nid.szTip),
                   "Hardware Monitor", _TRUNCATE);
 
@@ -1561,6 +1563,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     wc.lpfnWndProc = WindowProc;
     wc.hInstance = hInstance;
     wc.lpszClassName = CLASS_NAME;
+    wc.hIcon = LoadIconA(hInstance, MAKEINTRESOURCEA(101));
     wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
 

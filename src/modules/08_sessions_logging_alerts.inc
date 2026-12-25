@@ -216,7 +216,7 @@ static void EscreverLinhaLog(void)
 /* Alertas e Configuração INI                                                */
 /* ------------------------------------------------------------------------- */
 
-#define INI_FICHEIRO "winmon.ini"
+#define INI_FICHEIRO WinMonIniPath()
 #define INI_SECAO "Alertas"
 #define INI_SECAO_GERAL "Geral"
 

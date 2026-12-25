@@ -236,10 +236,14 @@ void ExportarSnapshot()
 
     GetLocalTime(&st);
 
-    snprintf(nomeFicheiro, sizeof(nomeFicheiro),
-             "snapshot_%04d%02d%02d_%02d%02d%02d.txt",
-             st.wYear, st.wMonth, st.wDay,
-             st.wHour, st.wMinute, st.wSecond);
+    {
+        char nomeBase[64];
+        snprintf(nomeBase, sizeof(nomeBase),
+                 "snapshot_%04d%02d%02d_%02d%02d%02d.txt",
+                 st.wYear, st.wMonth, st.wDay,
+                 st.wHour, st.wMinute, st.wSecond);
+        CaminhoDados(nomeBase, nomeFicheiro, sizeof(nomeFicheiro));
+    }
 
     err = fopen_s(&f, nomeFicheiro, "wb");
 

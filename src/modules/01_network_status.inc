@@ -839,22 +839,57 @@ static double ObterTemperaturaMaxima(void)
 #define ALERTAS_FICHEIRO "winmon_alertas.csv"
 static unsigned g_alertHistoryRev = 0; /* incrementa a cada alteracao (refresco do dialogo) */
 
-/* Caminho absoluto na pasta do executavel (evita depender do diretorio de trabalho) */
+/* Caminho absoluto para dados/config/logs:
+ *   - Modo portatil: se existir "portable.txt" junto ao executavel, guarda na pasta do .exe
+ *   - Modo instalado (padrao): guarda em %APPDATA%\WinMon\ (cria a pasta automaticamente)
+ *     com fallback para a pasta do executavel se %APPDATA% nao estiver disponivel. */
 static void CaminhoDados(const char *nome, char *out, size_t n)
 {
-    char *p;
-    DWORD len = GetModuleFileNameA(NULL, out, (DWORD)n);
-    if (len == 0 || len >= n)
+    static char s_dataDir[MAX_PATH] = {0};
+    static int s_dirInit = 0;
+
+    if (!s_dirInit)
     {
-        snprintf(out, n, "%s", nome);
-        return;
+        char exeDir[MAX_PATH] = {0};
+        char portableFlag[MAX_PATH] = {0};
+        DWORD len = GetModuleFileNameA(NULL, exeDir, (DWORD)sizeof(exeDir));
+        char *p = (len > 0 && len < sizeof(exeDir)) ? strrchr(exeDir, '\\') : NULL;
+        if (p)
+            *(p + 1) = '\0';
+        else
+            exeDir[0] = '\0';
+
+        snprintf(portableFlag, sizeof(portableFlag), "%sportable.txt", exeDir);
+        if (GetFileAttributesA(portableFlag) != INVALID_FILE_ATTRIBUTES)
+        {
+            strncpy_s(s_dataDir, sizeof(s_dataDir), exeDir, _TRUNCATE);
+        }
+        else
+        {
+            char appData[MAX_PATH] = {0};
+            DWORD adLen = GetEnvironmentVariableA("APPDATA", appData, (DWORD)sizeof(appData));
+            if (adLen > 0 && adLen + 10 < sizeof(s_dataDir))
+            {
+                snprintf(s_dataDir, sizeof(s_dataDir), "%s\\WinMon\\", appData);
+                CreateDirectoryA(s_dataDir, NULL);
+            }
+            else
+            {
+                strncpy_s(s_dataDir, sizeof(s_dataDir), exeDir, _TRUNCATE);
+            }
+        }
+        s_dirInit = 1;
     }
-    p = strrchr(out, '\\');
-    if (p)
-        *(p + 1) = '\0';
-    else
-        out[0] = '\0';
-    strncat_s(out, n, nome, _TRUNCATE);
+
+    snprintf(out, n, "%s%s", s_dataDir, nome);
+}
+
+static const char *WinMonIniPath(void)
+{
+    static char s_ini[MAX_PATH] = {0};
+    if (!s_ini[0])
+        CaminhoDados("winmon.ini", s_ini, sizeof(s_ini));
+    return s_ini;
 }
 
 static void AlertaAdicionarMemoria(const AlertaHistoricoItem *novo)

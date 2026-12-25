@@ -6,9 +6,10 @@
 **Hardware and network monitor for Windows, written in C (Win32)**
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6)
+![Version](https://img.shields.io/badge/version-7.0.0-10b981)
 ![Language](https://img.shields.io/badge/language-C11-555555)
 ![API](https://img.shields.io/badge/API-Win32-blue)
-![Status](https://img.shields.io/badge/status-modularização%20fase%201%20%7C%20modularization%20phase%201-orange)
+![Size](https://img.shields.io/badge/binary-~735%20KB-3b82f6)
 
 [🇵🇹 Português](#-português) · [🇬🇧 English](#-english)
 
@@ -60,8 +61,13 @@ Esta versão corresponde ao ficheiro original `main(4).c`, separado em ficheiros
 | **Ventoinhas** | Consulta de ventoinhas e velocidade desejada via WMI, quando o fabricante/driver expõe `Win32_Fan` |
 | **Sistema** | Sistema operativo, equipamento, placa-mãe, BIOS/UEFI, processador, módulos de RAM e placa gráfica (WMI, lido em segundo plano) |
 | **Sessões, logging e alertas** | Registo de sessões, exportação CSV e alertas configuráveis |
-| **Personalização** | Diálogos de estilo, com seleção de cores e fontes |
-| **Overlay** | Sobreposição de métricas no ecrã, com perfis |
+| **Personalização** | Temas Dark, Light, OLED e Sistema + diálogos de estilo com cores e fontes |
+| **Overlay** | Sobreposição de métricas no ecrã, com perfis, transparência e *click-through* |
+| **Saúde de Disco (NVMe / S.M.A.R.T.)** | Telemetria nativa via `DeviceIoControl` (temperatura, saúde %, TBW, horas de uso) |
+| **Assistente de Voz (SAPI 5)** | Alertas inteligentes por voz, saudação, eventos de rede/dispositivos e modo silencioso em jogos |
+| **📱 Dashboard Remoto + QR Code** | Servidor HTTP/SSE embutido em Winsock2 + QR Code ISO 18004 em GDI — usa o telemóvel como 2.º ecrã em tempo real com controlo protegido por PIN |
+| **🌍 Mapa-Múndi de Ligações + Firewall 1-Clique** | Radar geográfico vetorial em GDI com arcos animados, geolocalização assíncrona em lote e bloqueio/desbloqueio de qualquer app na Firewall do Windows num clique |
+| **🛡️ Inspetor de Segurança & Privacidade** | Deteção em tempo real de apps a usar a câmara ou microfone, verificador de assinatura Authenticode (`WinVerifyTrust`), SHA-256 (CNG) + VirusTotal e *"Quem está a bloquear este ficheiro?"* (`Restart Manager`) |
 
 > A disponibilidade de algumas métricas depende do hardware, dos drivers e dos serviços do Windows.
 
@@ -119,6 +125,11 @@ WinMon-modular/
 | `14_hardware_extras.inc` | Monitorização da bateria e consulta WMI de ventoinhas |
 | `15_system_info.inc` | Aba Sistema: consultas WMI (SO, BIOS, placa-mãe, CPU, RAM, GPU) numa thread própria |
 | `16_process_tools.inc` | Menu de contexto de processos: prioridade, afinidade de CPU, detalhes e linha de comandos |
+| `17_voice_tts.inc` | Assistente de voz nativo SAPI 5 / OneCore com fila de prioridades e modo silencioso em ecrã inteiro |
+| `18_disk_health.inc` | Telemetria nativa de saúde NVMe & S.M.A.R.T. via `DeviceIoControl` |
+| `19_remote_dashboard.inc` | Servidor HTTP/SSE embutido + gerador QR Code ISO 18004 em C puro + dashboard mobile responsivo |
+| `20_geo_radar_firewall.inc` | Mapa-múndi vetorial animado de ligações (GeoIP em lote) + bloqueio/desbloqueio 1-clique na Firewall do Windows |
+| `21_security_inspector.inc` | Radar de privacidade câmara/microfone, verificador Authenticode + SHA-256/VirusTotal e detetor de ficheiros bloqueados |
 | `11_window_and_entrypoint.inc` | `WindowProc` e `WinMain` |
 
 ## Requisitos
@@ -176,7 +187,8 @@ Se o linker indicar uma biblioteca em falta, confirme que o Windows SDK está in
 
 **Notas:**
 
-- O logging e o histórico podem criar ficheiros de dados junto ao executável, conforme a implementação. Garanta permissões de escrita na pasta.
+- Por predefinição, as configurações (`winmon.ini`), logs CSV e snapshots são guardados em `%APPDATA%\WinMon\`. Para ativar o **modo portátil** (guardar junto ao executável), basta criar um ficheiro vazio chamado `portable.txt` na mesma pasta que `WinMon.exe`.
+- Para gerar um instalador Windows (`WinMon-v7.0.0-Setup.exe`), compile `installer\WinMon.iss` com o **Inno Setup 6**.
 - Algumas métricas dependem do hardware, dos drivers e dos serviços do Windows.
 - A recolha de informação de processos e rede pode ter limitações de permissões. Execute primeiro como utilizador normal; não use privilégios elevados sem necessidade.
 
