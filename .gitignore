@@ -1,0 +1,16 @@
+# Build & release outputs
+build/
+release/
+installer/output/
+installer
+*.o
+*.obj
+*.exe
+*.zip
+*.pdb
+
+# Local runtime configs, logs & snapshots
+*.ini
+*.csv
+snapshot_*.txt
+portable.txt
