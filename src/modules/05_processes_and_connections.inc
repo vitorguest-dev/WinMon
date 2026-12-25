@@ -1281,6 +1281,7 @@ static void MenuContextoLigacao(HWND hwnd, int visIdx)
     AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
     snprintf(txt, sizeof(txt), FwIsProcessBlocked(proc) ? "Unblock %s in Windows Firewall" : "Block %s in Windows Firewall", proc);
     AppendMenuA(hMenu, MF_STRING | (pid <= 4 ? MF_GRAYED : 0), 7, txt);
+    AppendMenuA(hMenu, MF_STRING | (pid <= 4 ? MF_GRAYED : 0), 8, "Security Inspect (Signature & SHA-256)...");
     AppendMenuA(hMenu, MF_STRING | (pid <= 4 ? MF_GRAYED : 0), 4, "Open process history");
     AppendMenuA(hMenu, MF_STRING | (pid <= 4 ? MF_GRAYED : 0), 5, "Terminate process");
 
@@ -1306,6 +1307,9 @@ static void MenuContextoLigacao(HWND hwnd, int visIdx)
         break;
     case 7:
         FwToggleProcessBlock(hwnd, pid, proc);
+        break;
+    case 8:
+        SecurityInspector_Open(hwnd, 1, pid, proc);
         break;
     case 4:
         AbrirDetalheProcesso(pid, proc);

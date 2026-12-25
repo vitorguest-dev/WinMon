@@ -691,6 +691,8 @@ static void MenuContextoProcesso(HWND hwnd, const ProcessoInfo *src)
     AppendMenuA(m, MF_SEPARATOR, 0, NULL);
     AppendMenuA(m, MF_STRING | (p.pid <= 4 ? MF_GRAYED : 0), 6,
                 FwIsProcessBlocked(p.exeFile) ? "Unblock in Windows Firewall" : "Block in Windows Firewall");
+    AppendMenuA(m, MF_STRING | (p.pid <= 4 ? MF_GRAYED : 0), 7,
+                "Security Inspect (Signature & SHA-256)...");
 
     GetCursorPos(&pt);
     cmd = (UINT)TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, NULL);
@@ -752,6 +754,9 @@ static void MenuContextoProcesso(HWND hwnd, const ProcessoInfo *src)
         break;
     case 6:
         FwToggleProcessBlock(hwnd, p.pid, p.exeFile);
+        break;
+    case 7:
+        SecurityInspector_Open(hwnd, 1, p.pid, p.exeFile);
         break;
     }
 }

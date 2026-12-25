@@ -722,6 +722,16 @@ static void GeoRadar_Cleanup(void);
 static int FwIsProcessBlocked(const char *exeName);
 static void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName);
 
+/* Security & Privacy Inspector (21_security_inspector.inc) */
+#define ID_SECURITY_INSP     1023
+static HWND hBtnSecurity;
+static HWND hSecDlg;
+static int g_secCamActiveCount;
+static int g_secMicActiveCount;
+static void SecurityInspector_Open(HWND hwndPai, int initialMode, DWORD inspectPid, const char *inspectExe);
+static void SecurityInspector_Tick(void);
+static void SecurityInspector_Cleanup(void);
+
 /* Implementacao organizada por areas; compilada como uma unica unidade (ver README). */
 static void MostrarAlertaAbaixoOverlay(const char *titulo, const char *mensagem);
 static void AplicarAtributosOverlay(void);
@@ -747,3 +757,4 @@ static HWND hOverlayToast = NULL;
 #include "modules/17_voice_tts.inc"
 #include "modules/19_remote_dashboard.inc"
 #include "modules/20_geo_radar_firewall.inc"
+#include "modules/21_security_inspector.inc"

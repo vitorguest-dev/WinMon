@@ -786,6 +786,13 @@ static void CriarAbas(HWND hwnd)
         hwnd, (HMENU)(UINT_PTR)ID_REMOTE_DASH,
         GetModuleHandle(NULL), NULL);
 
+    hBtnSecurity = CreateWindowExA(
+        0, "BUTTON", "Security",
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+        0, 0, 84, 28,
+        hwnd, (HMENU)(UINT_PTR)ID_SECURITY_INSP,
+        GetModuleHandle(NULL), NULL);
+
     hBtnGraphPNG = CreateWindowExA(
         0, "BUTTON", "Export PNG",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
@@ -805,6 +812,7 @@ static void CriarAbas(HWND hwnd)
     UiEnableHoverButton(hBtnTheme);
     UiEnableHoverButton(hBtnVoice);
     UiEnableHoverButton(hBtnRemote);
+    UiEnableHoverButton(hBtnSecurity);
     UiEnableHoverButton(hBtnGraphPNG);
     UiEnableHoverButton(hBtnCfgOverlay);
 

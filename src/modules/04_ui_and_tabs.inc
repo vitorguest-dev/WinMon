@@ -45,6 +45,11 @@ static void AplicarEstiloJanelaPrincipal(void)
         UiApplyWindowFrame(hRemoteDlg);
         InvalidateRect(hRemoteDlg, NULL, FALSE);
     }
+    if (hSecDlg && IsWindow(hSecDlg))
+    {
+        UiApplyWindowFrame(hSecDlg);
+        InvalidateRect(hSecDlg, NULL, FALSE);
+    }
 
     UiUpdateThemeButtonLabel();
 
@@ -98,6 +103,7 @@ static void AplicarEstiloJanelaPrincipal(void)
     if (hBtnTheme)      InvalidateRect(hBtnTheme, NULL, FALSE);
     if (hBtnVoice)      InvalidateRect(hBtnVoice, NULL, FALSE);
     if (hBtnRemote)     InvalidateRect(hBtnRemote, NULL, FALSE);
+    if (hBtnSecurity)   InvalidateRect(hBtnSecurity, NULL, FALSE);
     if (hBtnGeoToggle)  InvalidateRect(hBtnGeoToggle, NULL, FALSE);
     if (hGeoRadarPanel) InvalidateRect(hGeoRadarPanel, NULL, FALSE);
     if (hBtnGraphPNG)   InvalidateRect(hBtnGraphPNG, NULL, FALSE);
@@ -564,6 +570,12 @@ static void RedimensionarConteudo(HWND hwnd)
     {
         rx -= 88;
         MoveWindow(hBtnRemote, rx, btnY, 88, 28, TRUE);
+        rx -= 8;
+    }
+    if (hBtnSecurity)
+    {
+        rx -= 84;
+        MoveWindow(hBtnSecurity, rx, btnY, 84, 28, TRUE);
         rx -= 8;
     }
     if (hBtnGraphPNG)
