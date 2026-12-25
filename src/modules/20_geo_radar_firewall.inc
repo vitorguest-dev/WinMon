@@ -1,18 +1,32 @@
-/* 20 geo radar & firewall: Live Geo-Network World Map Radar + 1-Click Windows Firewall
+/* 20 geo radar & firewall: Interactive Geo-Network World Map Radar + 1-Click Windows Firewall
  *
  * Features:
- *   - Crisp vector world map rendered natively in GDI (double-buffered, theme-aware)
- *   - Async batch IP geolocation via WinHTTP (ip-api.com) with thread-safe 512-entry cache
- *   - Animated quadratic Bezier arcs with traveling data-packet pulses from Home Beacon
- *   - Interactive hover tooltips & click-to-select bottom action bar
- *   - 1-Click Windows Firewall Block / Unblock per process (inbound + outbound rules)
+ *   - High-detail vector world map (24 landmasses, adaptive graticule, Equator/Tropics,
+ *     live solar Day/Night terminator, and major global IXP/internet hubs on zoom)
+ *   - Smooth Zoom (1x..8x toward cursor), Click-and-Drag Pan, Double-Click focus,
+ *     Fit-All, Reset, and Keyboard Navigation (+/-/arrows/R/F/L/H/N/P/Esc)
+ *   - Async batch IP geolocation via WinHTTP (ip-api.com) + thread-safe 512-entry cache
+ *   - On-demand async ICMP RTT Ping per endpoint + Haversine great-circle distance (km)
+ *   - Animated Bezier arcs with glow halos, packet pulses scaled by connection count,
+ *     optional traffic density Heatmap, and non-overlapping on-map Labels
+ *   - Collapsible live Side Drawer with clickable Top Countries bars & scrollable Endpoints list
+ *   - Interactive Filter Chips (All / High-Risk / Blocked / Country) + Layer Toggles
+ *   - Syncs live with the Connections search filter & Established-only checkbox
+ *   - Rich hover tooltips, right-click context menu, bottom action bar, and
+ *     1-Click Windows Firewall Block / Unblock per process (inbound + outbound rules)
  */
 
+#ifndef IDC_CX_GEO_TOGGLE
 #define IDC_CX_GEO_TOGGLE   6055
+#endif
 #define TIMER_ID_GEO_ANIM   41
 #define GEO_CACHE_MAX       512
 #define GEO_NODES_MAX       128
+#define GEO_RTT_CACHE_MAX   128
 #define FW_BLOCKED_MAX      64
+#define GEO_PI              3.14159265358979323846
+#define GEO_MIN_LAT         (-58.0)
+#define GEO_MAX_LAT         (82.0)
 
 /* ------------------------------------------------------------------------- */
 /* 1-Click Windows Firewall Block / Unblock                                  */
@@ -120,7 +134,6 @@ static int FwGetExePath(DWORD pid, const char *exeName, char *outPath, size_t ou
         }
     }
 
-    /* Fallback: search running processes by exeName */
     if (exeName && exeName[0])
     {
         for (i = 0; i < totalListaProcessos; i++)
@@ -149,7 +162,7 @@ static void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName)
     char safeName[64];
     char exePath[MAX_PATH];
     char cmd[1400];
-    char msg[256];
+    char msg[512];
     int currentlyBlocked;
 
     if (!exeName || !exeName[0] || pid <= 4)
@@ -159,7 +172,6 @@ static void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName)
     }
 
     strncpy_s(safeName, sizeof(safeName), exeName, _TRUNCATE);
-    /* Strip any quotes for shell safety */
     {
         char *p;
         for (p = safeName; *p; p++)
@@ -179,7 +191,7 @@ static void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName)
         snprintf(msg, sizeof(msg),
                  "Block all inbound & outbound internet traffic for:\n\n%s\n(%s)\n\nProceed?",
                  safeName, exePath);
-        if (MessageBoxA(hwnd, msg, "WinMon — 1-Click Firewall", MB_YESNO | MB_ICONQUESTION) != IDYES)
+        if (MessageBoxA(hwnd, msg, "WinMon - 1-Click Firewall", MB_YESNO | MB_ICONQUESTION) != IDYES)
             return;
 
         snprintf(cmd, sizeof(cmd),
@@ -220,7 +232,7 @@ static void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName)
 }
 
 /* ------------------------------------------------------------------------- */
-/* GeoIP Cache & Async Batch Resolver (WinHTTP -> ip-api.com)                */
+/* GeoIP Cache, Async Batch Resolver & Async ICMP Ping RTT                   */
 /* ------------------------------------------------------------------------- */
 typedef struct
 {
@@ -237,10 +249,17 @@ typedef struct
 typedef struct
 {
     char ip[64];
+    int rttMs; /* -2 = pinging, -1 = timeout/error, >=0 = ms */
+} GeoRttEntry;
+
+typedef struct
+{
+    char ip[64];
     char proc[64];
     DWORD pid;
     char remoto[72];
     char proto[8];
+    char ports[48];
     int highRisk;
     int blocked;
     double lat;
@@ -250,9 +269,31 @@ typedef struct
     char city[40];
     char isp[56];
     int connCount;
+    int distKm;
+    int rttMs; /* -3 = unmeasured, -2 = pinging, -1 = timeout, >=0 = ms */
     int screenX;
     int screenY;
+    int visible;
 } GeoMapNode;
+
+typedef struct
+{
+    char cc[8];
+    char country[40];
+    int nodeCount;
+    int connTotal;
+    int riskCount;
+    double sumLat;
+    double sumLon;
+    RECT barRc;
+} GeoCountryStat;
+
+enum
+{
+    GEO_FILTER_ALL = 0,
+    GEO_FILTER_RISK = 1,
+    GEO_FILTER_BLOCKED = 2
+};
 
 static HWND hBtnGeoToggle = NULL;
 static HWND hGeoRadarPanel = NULL;
@@ -264,6 +305,10 @@ static GeoCacheEntry g_geoCache[GEO_CACHE_MAX];
 static int g_geoCacheCount = 0;
 static volatile LONG g_geoWorkerRunning = 0;
 
+static GeoRttEntry g_geoRttCache[GEO_RTT_CACHE_MAX];
+static int g_geoRttCount = 0;
+static volatile LONG g_geoPingThreads = 0;
+
 static int g_geoHomeReady = 0;
 static double g_geoHomeLat = 38.72;
 static double g_geoHomeLon = -9.14;
@@ -274,9 +319,80 @@ static int g_geoNodeCount = 0;
 static int g_geoHoverIdx = -1;
 static int g_geoSelectIdx = -1;
 static float g_geoAnimPhase = 0.0f;
+
+/* Interactive camera, filters, layers & side drawer state */
+static double g_geoZoom = 1.0;
+static double g_geoCenterLon = 0.0;
+static double g_geoCenterLat = 12.0;
+static int g_geoDragging = 0;
+static int g_geoDraggedMoved = 0;
+static POINT g_geoDragStart = {0, 0};
+static double g_geoDragStartLon = 0.0;
+static double g_geoDragStartLat = 16.0;
+static int g_geoMouseInside = 0;
+static POINT g_geoMousePos = {0, 0};
+static double g_geoCursorLat = 0.0;
+static double g_geoCursorLon = 0.0;
+static int g_geoCursorInMap = 0;
+static int g_geoHoverCountryIdx = -1;
+
+/* Cached static base-map bitmap so 25 FPS animation stays ultra-fast */
+static UiBackBuffer g_geoBaseBB = {0};
+static int g_geoBaseValid = 0;
+static int g_geoBaseW = 0;
+static int g_geoBaseH = 0;
+static double g_geoBaseZoom = 0.0;
+static double g_geoBaseCLon = 0.0;
+static double g_geoBaseCLat = 0.0;
+static int g_geoBaseDark = -1;
+static int g_geoBaseNight = -1;
+static int g_geoBaseHoverC = -2;
+static char g_geoBaseFilterC[8] = "";
+static unsigned int g_geoBaseActiveHash = 0;
+static int g_geoBaseUtcMin = -1;
+static POINT g_geoPolyPts[2048];
+
+static int g_geoFilterMode = GEO_FILTER_ALL;
+static char g_geoFilterCountry[8] = "";
+static int g_geoShowArcs = 1;
+static int g_geoShowLabels = 0;
+static int g_geoShowHeat = 0;
+static int g_geoShowNight = 1;
+static int g_geoShowPanel = 1;
+static int g_geoPanelScroll = 0;
+static int g_geoHoverHitHand = 0;
+
+/* Cached UI hit-test rectangles (updated on paint) */
+static RECT g_geoMapRc = {0, 0, 0, 0};
+static RECT g_geoPanelRc = {0, 0, 0, 0};
+static RECT g_geoBtnZoomIn = {0, 0, 0, 0};
+static RECT g_geoBtnZoomOut = {0, 0, 0, 0};
+static RECT g_geoBtnFit = {0, 0, 0, 0};
+static RECT g_geoBtnReset = {0, 0, 0, 0};
+
+static RECT g_geoChipAll = {0, 0, 0, 0};
+static RECT g_geoChipRisk = {0, 0, 0, 0};
+static RECT g_geoChipBlocked = {0, 0, 0, 0};
+static RECT g_geoChipCountry = {0, 0, 0, 0};
+
+static RECT g_geoTogArcs = {0, 0, 0, 0};
+static RECT g_geoTogLabels = {0, 0, 0, 0};
+static RECT g_geoTogHeat = {0, 0, 0, 0};
+static RECT g_geoTogNight = {0, 0, 0, 0};
+static RECT g_geoTogPanel = {0, 0, 0, 0};
+
 static RECT g_geoBtnBlockRc = {0, 0, 0, 0};
+static RECT g_geoBtnInspectRc = {0, 0, 0, 0};
+static RECT g_geoBtnPingRc = {0, 0, 0, 0};
+static RECT g_geoBtnFilterRc = {0, 0, 0, 0};
 static RECT g_geoBtnKillRc = {0, 0, 0, 0};
 static RECT g_geoBtnClearRc = {0, 0, 0, 0};
+
+static GeoCountryStat g_geoCountries[16];
+static int g_geoCountryCount = 0;
+static RECT g_geoListRowRc[GEO_NODES_MAX];
+static int g_geoListRowNodeIdx[GEO_NODES_MAX];
+static int g_geoListRowCount = 0;
 
 static void GeoEnsureLock(void)
 {
@@ -303,6 +419,156 @@ static int GeoIsPrivateIp(const char *ip)
             return 1;
     }
     return 0;
+}
+
+static int GeoHaversineKm(double lat1, double lon1, double lat2, double lon2)
+{
+    double r1 = lat1 * GEO_PI / 180.0;
+    double r2 = lat2 * GEO_PI / 180.0;
+    double dlat = (lat2 - lat1) * GEO_PI / 180.0;
+    double dlon = (lon2 - lon1) * GEO_PI / 180.0;
+    double s1 = sin(dlat * 0.5);
+    double s2 = sin(dlon * 0.5);
+    double a = s1 * s1 + cos(r1) * cos(r2) * s2 * s2;
+    double c;
+    if (a < 0.0) a = 0.0;
+    if (a > 1.0) a = 1.0;
+    c = 2.0 * atan2(sqrt(a), sqrt(1.0 - a));
+    return (int)(6371.0 * c + 0.5);
+}
+
+static int GeoRttLookup(const char *ip)
+{
+    int i, res = -3;
+    GeoEnsureLock();
+    EnterCriticalSection(&g_geoLock);
+    for (i = 0; i < g_geoRttCount; i++)
+    {
+        if (strcmp(g_geoRttCache[i].ip, ip) == 0)
+        {
+            res = g_geoRttCache[i].rttMs;
+            break;
+        }
+    }
+    LeaveCriticalSection(&g_geoLock);
+    return res;
+}
+
+static DWORD WINAPI GeoPingThread(LPVOID param)
+{
+    char *ipCopy = (char *)param;
+    struct in_addr addr;
+    int rtt = -1;
+    int i;
+
+    if (ipCopy && InetPtonA(AF_INET, ipCopy, &addr) == 1)
+    {
+        HANDLE hIcmp = IcmpCreateFile();
+        if (hIcmp != INVALID_HANDLE_VALUE)
+        {
+            char sendData[16] = "WinMonGeoPing!";
+            BYTE replyBuf[sizeof(ICMP_ECHO_REPLY) + 64];
+            DWORD ret = IcmpSendEcho(hIcmp, addr.S_un.S_addr, sendData, sizeof(sendData),
+                                     NULL, replyBuf, sizeof(replyBuf), 1200);
+            if (ret > 0)
+            {
+                const ICMP_ECHO_REPLY *rep = (const ICMP_ECHO_REPLY *)replyBuf;
+                if (rep->Status == IP_SUCCESS)
+                    rtt = (int)rep->RoundTripTime;
+            }
+            IcmpCloseHandle(hIcmp);
+        }
+    }
+
+    if (ipCopy)
+    {
+        GeoEnsureLock();
+        EnterCriticalSection(&g_geoLock);
+        for (i = 0; i < g_geoRttCount; i++)
+        {
+            if (strcmp(g_geoRttCache[i].ip, ipCopy) == 0)
+            {
+                g_geoRttCache[i].rttMs = rtt;
+                break;
+            }
+        }
+        LeaveCriticalSection(&g_geoLock);
+
+        for (i = 0; i < g_geoNodeCount; i++)
+        {
+            if (strcmp(g_geoNodes[i].ip, ipCopy) == 0)
+                g_geoNodes[i].rttMs = rtt;
+        }
+        free(ipCopy);
+    }
+
+    InterlockedDecrement(&g_geoPingThreads);
+    if (hGeoRadarPanel && IsWindow(hGeoRadarPanel) && g_geoMapMode)
+        InvalidateRect(hGeoRadarPanel, NULL, FALSE);
+    return 0;
+}
+
+static void GeoTriggerPing(const char *ip, int forceRefresh)
+{
+    int i, slot = -1;
+    char *ipCopy;
+    HANDLE th;
+
+    if (!ip || !ip[0] || strchr(ip, ':') != NULL)
+        return; /* ICMPv4 ping only */
+
+    GeoEnsureLock();
+    EnterCriticalSection(&g_geoLock);
+    for (i = 0; i < g_geoRttCount; i++)
+    {
+        if (strcmp(g_geoRttCache[i].ip, ip) == 0)
+        {
+            slot = i;
+            break;
+        }
+    }
+    if (slot >= 0)
+    {
+        if (!forceRefresh && g_geoRttCache[slot].rttMs != -3)
+        {
+            LeaveCriticalSection(&g_geoLock);
+            return;
+        }
+        if (g_geoRttCache[slot].rttMs == -2)
+        {
+            LeaveCriticalSection(&g_geoLock);
+            return;
+        }
+        g_geoRttCache[slot].rttMs = -2;
+    }
+    else
+    {
+        if (g_geoRttCount < GEO_RTT_CACHE_MAX)
+            slot = g_geoRttCount++;
+        else
+            slot = 0;
+        strncpy_s(g_geoRttCache[slot].ip, sizeof(g_geoRttCache[slot].ip), ip, _TRUNCATE);
+        g_geoRttCache[slot].rttMs = -2;
+    }
+    LeaveCriticalSection(&g_geoLock);
+
+    for (i = 0; i < g_geoNodeCount; i++)
+        if (strcmp(g_geoNodes[i].ip, ip) == 0)
+            g_geoNodes[i].rttMs = -2;
+
+    ipCopy = (char *)malloc(64);
+    if (!ipCopy)
+        return;
+    strncpy_s(ipCopy, 64, ip, _TRUNCATE);
+    InterlockedIncrement(&g_geoPingThreads);
+    th = CreateThread(NULL, 0, GeoPingThread, ipCopy, 0, NULL);
+    if (th)
+        CloseHandle(th);
+    else
+    {
+        InterlockedDecrement(&g_geoPingThreads);
+        free(ipCopy);
+    }
 }
 
 static int GeoJsonExtractStr(const char *obj, const char *key, char *out, size_t outSz)
@@ -355,7 +621,7 @@ static int GeoHttpRequest(const wchar_t *method, const wchar_t *path,
     int ok = 0;
 
     respOut[0] = '\0';
-    hSess = WinHttpOpen(L"WinMon-GeoRadar/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+    hSess = WinHttpOpen(L"WinMon-GeoRadar/2.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                         WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSess)
         return 0;
@@ -411,7 +677,6 @@ static DWORD WINAPI GeoResolveThread(LPVOID param)
     int i;
     (void)param;
 
-    /* 1. Resolve home location once */
     if (!g_geoHomeReady)
     {
         if (GeoHttpRequest(L"GET", L"/json/?fields=status,country,countryCode,city,lat,lon", NULL, resp, sizeof(resp)))
@@ -435,7 +700,6 @@ static DWORD WINAPI GeoResolveThread(LPVOID param)
         }
     }
 
-    /* 2. Collect up to 48 pending IPs */
     GeoEnsureLock();
     EnterCriticalSection(&g_geoLock);
     for (i = 0; i < g_geoCacheCount && pendingN < 48; i++)
@@ -512,7 +776,6 @@ static DWORD WINAPI GeoResolveThread(LPVOID param)
         }
         else
         {
-            /* Network failed: mark pending as failed so we don't spin */
             EnterCriticalSection(&g_geoLock);
             for (i = 0; i < pendingN; i++)
             {
@@ -531,15 +794,64 @@ static DWORD WINAPI GeoResolveThread(LPVOID param)
     return 0;
 }
 
-/* Rebuilds the active GeoMapNode list from g_conexoes and triggers async GeoIP if needed */
+static void GeoAppendPort(char *portsBuf, size_t bufSz, const char *remoto)
+{
+    const char *colon = strrchr(remoto, ':');
+    char tok[16];
+    if (!colon || !colon[1])
+        return;
+    snprintf(tok, sizeof(tok), ":%s", colon + 1);
+    if (strstr(portsBuf, tok) != NULL)
+        return;
+    if (portsBuf[0] == '\0')
+        strncpy_s(portsBuf, bufSz, tok, _TRUNCATE);
+    else if (strlen(portsBuf) + strlen(tok) + 2 < bufSz)
+    {
+        strcat_s(portsBuf, bufSz, ",");
+        strcat_s(portsBuf, bufSz, tok);
+    }
+}
+
+static int GeoNodeMatchesActiveFilter(const GeoMapNode *nd)
+{
+    if (g_geoFilterMode == GEO_FILTER_RISK && !nd->highRisk)
+        return 0;
+    if (g_geoFilterMode == GEO_FILTER_BLOCKED && !nd->blocked)
+        return 0;
+    if (g_geoFilterCountry[0] && _stricmp(nd->cc, g_geoFilterCountry) != 0)
+        return 0;
+    return 1;
+}
+
+/* Rebuilds the active GeoMapNode list from g_conexoes (respecting top search filter) */
 static void GeoRadar_SyncConnections(void)
 {
     int i, needResolve = 0;
     GeoMapNode nextNodes[GEO_NODES_MAX];
     int nextN = 0;
+    char filtro[128] = "", filtroLow[128] = "";
+    int soEstab = 0;
+    char prevSelIp[64] = "", prevSelProc[64] = "";
+    char prevHovIp[64] = "", prevHovProc[64] = "";
 
     if (!g_geoMapMode)
         return;
+
+    if (g_geoSelectIdx >= 0 && g_geoSelectIdx < g_geoNodeCount)
+    {
+        strncpy_s(prevSelIp, sizeof(prevSelIp), g_geoNodes[g_geoSelectIdx].ip, _TRUNCATE);
+        strncpy_s(prevSelProc, sizeof(prevSelProc), g_geoNodes[g_geoSelectIdx].proc, _TRUNCATE);
+    }
+    if (g_geoHoverIdx >= 0 && g_geoHoverIdx < g_geoNodeCount)
+    {
+        strncpy_s(prevHovIp, sizeof(prevHovIp), g_geoNodes[g_geoHoverIdx].ip, _TRUNCATE);
+        strncpy_s(prevHovProc, sizeof(prevHovProc), g_geoNodes[g_geoHoverIdx].proc, _TRUNCATE);
+    }
+
+    if (hEditLig)
+        GetWindowTextA(hEditLig, filtro, sizeof(filtro));
+    ParaMinusculas(filtroLow, sizeof(filtroLow), filtro);
+    soEstab = (hChkLigAtivas && Button_GetCheck(hChkLigAtivas) == BST_CHECKED);
 
     GeoEnsureLock();
     EnterCriticalSection(&g_geoLock);
@@ -551,6 +863,8 @@ static void GeoRadar_SyncConnections(void)
         int k, cacheIdx = -1, nodeIdx = -1;
 
         if (c->udp || strcmp(c->remoto, "*") == 0)
+            continue;
+        if (!CxPassaFiltro(c, filtroLow, soEstab))
             continue;
         if (!CxExtrairIP(c->remoto, ip, sizeof(ip)))
             continue;
@@ -581,7 +895,6 @@ static void GeoRadar_SyncConnections(void)
         if (cacheIdx < 0 || g_geoCache[cacheIdx].state != 1)
             continue;
 
-        /* Deduplicate by IP + Process */
         for (k = 0; k < nextN; k++)
         {
             if (strcmp(nextNodes[k].ip, ip) == 0 && _stricmp(nextNodes[k].proc, c->proc) == 0)
@@ -593,6 +906,7 @@ static void GeoRadar_SyncConnections(void)
         if (nodeIdx >= 0)
         {
             nextNodes[nodeIdx].connCount++;
+            GeoAppendPort(nextNodes[nodeIdx].ports, sizeof(nextNodes[nodeIdx].ports), c->remoto);
             if (c->portaIncomum)
                 nextNodes[nodeIdx].highRisk = 1;
         }
@@ -605,6 +919,7 @@ static void GeoRadar_SyncConnections(void)
             nd->pid = c->pid;
             strncpy_s(nd->remoto, sizeof(nd->remoto), c->remoto, _TRUNCATE);
             strncpy_s(nd->proto, sizeof(nd->proto), CxProtoTxt(c), _TRUNCATE);
+            GeoAppendPort(nd->ports, sizeof(nd->ports), c->remoto);
             nd->highRisk = c->portaIncomum ? 1 : 0;
             nd->blocked = FwIsProcessBlocked(c->proc);
             nd->lat = g_geoCache[cacheIdx].lat;
@@ -614,15 +929,45 @@ static void GeoRadar_SyncConnections(void)
             strncpy_s(nd->city, sizeof(nd->city), g_geoCache[cacheIdx].city, _TRUNCATE);
             strncpy_s(nd->isp, sizeof(nd->isp), g_geoCache[cacheIdx].isp, _TRUNCATE);
             nd->connCount = 1;
+            nd->distKm = GeoHaversineKm(g_geoHomeLat, g_geoHomeLon, nd->lat, nd->lon);
+            nd->rttMs = -3;
         }
     }
 
     LeaveCriticalSection(&g_geoLock);
 
+    /* Attach cached RTT values */
+    for (i = 0; i < nextN; i++)
+        nextNodes[i].rttMs = GeoRttLookup(nextNodes[i].ip);
+
     memcpy(g_geoNodes, nextNodes, (size_t)nextN * sizeof(GeoMapNode));
     g_geoNodeCount = nextN;
-    if (g_geoHoverIdx >= g_geoNodeCount) g_geoHoverIdx = -1;
-    if (g_geoSelectIdx >= g_geoNodeCount) g_geoSelectIdx = -1;
+
+    /* Preserve selection and hover across refreshes */
+    g_geoSelectIdx = -1;
+    g_geoHoverIdx = -1;
+    if (prevSelIp[0])
+    {
+        for (i = 0; i < g_geoNodeCount; i++)
+        {
+            if (strcmp(g_geoNodes[i].ip, prevSelIp) == 0 && _stricmp(g_geoNodes[i].proc, prevSelProc) == 0)
+            {
+                g_geoSelectIdx = i;
+                break;
+            }
+        }
+    }
+    if (prevHovIp[0])
+    {
+        for (i = 0; i < g_geoNodeCount; i++)
+        {
+            if (strcmp(g_geoNodes[i].ip, prevHovIp) == 0 && _stricmp(g_geoNodes[i].proc, prevHovProc) == 0)
+            {
+                g_geoHoverIdx = i;
+                break;
+            }
+        }
+    }
 
     if ((needResolve || !g_geoHomeReady) && InterlockedCompareExchange(&g_geoWorkerRunning, 1, 0) == 0)
     {
@@ -635,132 +980,851 @@ static void GeoRadar_SyncConnections(void)
 }
 
 /* ------------------------------------------------------------------------- */
-/* Vector World Map Polygons (Lon, Lat pairs)                                */
+/* Natural Earth 50m Cartographic World Map Data (228 countries, 112 lakes)  */
 /* ------------------------------------------------------------------------- */
-typedef struct { short lon; short lat; } GeoPt;
+#include "20_world_map_data.inc"
 
-static const GeoPt kPolyNAmerica[] = {
-    {-168,66},{-162,70},{-140,70},{-125,70},{-95,69},{-82,63},{-78,52},{-64,60},
-    {-55,52},{-60,46},{-67,45},{-70,42},{-75,35},{-80,25},{-82,25},{-84,30},
-    {-90,29},{-97,26},{-96,19},{-88,21},{-83,10},{-78,8},{-84,9},{-92,15},
-    {-105,20},{-110,24},{-117,32},{-124,40},{-125,49},{-136,58},{-152,60},{-164,55},{-168,66}
+typedef struct { const char *name; float lon; float lat; } GeoHubCity;
+static const GeoHubCity kWorldHubs[] = {
+    {"New York",     -74.0f,  40.7f},
+    {"Ashburn",      -77.5f,  39.0f},
+    {"San Fran",    -122.4f,  37.8f},
+    {"Dallas",       -96.8f,  32.8f},
+    {"Sao Paulo",    -46.6f, -23.5f},
+    {"London",        -0.1f,  51.5f},
+    {"Dublin",        -6.3f,  53.3f},
+    {"Frankfurt",      8.7f,  50.1f},
+    {"Amsterdam",      4.9f,  52.4f},
+    {"Paris",          2.3f,  48.9f},
+    {"Lisbon",        -9.1f,  38.7f},
+    {"Stockholm",     18.1f,  59.3f},
+    {"Warsaw",        21.0f,  52.2f},
+    {"Dubai",         55.3f,  25.2f},
+    {"Mumbai",        72.9f,  19.1f},
+    {"Singapore",    103.8f,   1.3f},
+    {"Tokyo",        139.7f,  35.7f},
+    {"Seoul",        127.0f,  37.6f},
+    {"Hong Kong",    114.2f,  22.3f},
+    {"Sydney",       151.2f, -33.9f},
+    {"Johannesburg",  28.0f, -26.2f}
 };
-static const GeoPt kPolyGreenland[] = {
-    {-52,60},{-42,60},{-32,68},{-18,76},{-24,82},{-45,82},{-60,76},{-54,68},{-52,60}
-};
-static const GeoPt kPolySAmerica[] = {
-    {-78,9},{-70,12},{-60,8},{-50,1},{-35,-6},{-38,-14},{-41,-22},{-48,-26},
-    {-54,-34},{-64,-42},{-68,-54},{-74,-52},{-73,-40},{-71,-18},{-81,-5},{-78,9}
-};
-static const GeoPt kPolyEurope[] = {
-    {-9,37},{-9,43},{-2,43},{-5,48},{2,51},{8,54},{10,58},{5,61},{14,68},
-    {28,71},{40,67},{58,68},{58,52},{45,45},{38,45},{29,41},{24,37},{18,40},
-    {13,45},{9,44},{3,42},{-5,36},{-9,37}
-};
-static const GeoPt kPolyUK[] = {
-    {-6,50},{1,51},{-1,55},{-5,58},{-6,54},{-6,50}
-};
-static const GeoPt kPolyAfrica[] = {
-    {-17,15},{-13,28},{-6,36},{10,37},{15,32},{25,31},{32,31},{40,15},{51,12},
-    {42,-2},{40,-15},{33,-26},{20,-35},{14,-22},{12,-6},{9,4},{-5,5},{-16,11},{-17,15}
-};
-static const GeoPt kPolyMadagascar[] = {
-    {44,-25},{47,-25},{50,-15},{47,-13},{44,-20},{44,-25}
-};
-static const GeoPt kPolyAsia[] = {
-    {28,41},{40,42},{52,40},{58,52},{58,68},{75,72},{105,76},{138,72},{170,66},
-    {162,56},{142,54},{135,44},{129,35},{121,39},{122,31},{114,22},{108,16},
-    {104,2},{99,8},{94,18},{88,22},{80,10},{76,8},{68,24},{56,26},{50,29},
-    {59,22},{44,13},{35,28},{35,36},{28,41}
-};
-static const GeoPt kPolyJapan[] = {
-    {130,31},{135,34},{141,38},{145,44},{140,42},{137,37},{131,34},{130,31}
-};
-static const GeoPt kPolyIndonesia[] = {
-    {96,5},{105,-6},{115,-8},{125,-8},{120,-3},{108,0},{96,5}
-};
-static const GeoPt kPolyAustralia[] = {
-    {114,-22},{122,-18},{131,-12},{136,-12},{142,-11},{146,-18},{153,-26},
-    {150,-37},{140,-38},{131,-32},{115,-34},{113,-26},{114,-22}
-};
-static const GeoPt kPolyNZ[] = {
-    {167,-46},{172,-42},{178,-37},{174,-35},{170,-43},{167,-46}
-};
+
+static int GeoHitTestCountry(double lon, double lat)
+{
+    int x100 = (int)(lon * 100.0);
+    int y100 = (int)(lat * 100.0);
+    int p;
+
+    for (p = 0; p < GEO_MAP_POLY_COUNT; p++)
+    {
+        const GeoMapPoly *pl = &kGeoMapPolys[p];
+        int i, j, inside = 0;
+        const GeoVert100 *v;
+
+        if (x100 < pl->minLon100 || x100 > pl->maxLon100 ||
+            y100 < pl->minLat100 || y100 > pl->maxLat100)
+            continue;
+
+        v = &kGeoMapVerts[pl->vertStart];
+        for (i = 0, j = pl->vertCount - 1; i < pl->vertCount; j = i++)
+        {
+            int yi = v[i].lat100, yj = v[j].lat100;
+            if (((yi > y100) != (yj > y100)) &&
+                (x100 < (int)((double)(v[j].lon100 - v[i].lon100) * (double)(y100 - yi) / (double)(yj - yi) + (double)v[i].lon100)))
+                inside = !inside;
+        }
+        if (inside)
+            return (int)pl->countryIdx;
+    }
+    return -1;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Camera / Projection Helpers                                               */
+/* ------------------------------------------------------------------------- */
+static void GeoClampCamera(void)
+{
+    double halfSpanLon, halfSpanLat;
+    if (g_geoZoom < 1.0) g_geoZoom = 1.0;
+    if (g_geoZoom > 8.0) g_geoZoom = 8.0;
+
+    halfSpanLon = 180.0 / g_geoZoom;
+    halfSpanLat = (GEO_MAX_LAT - GEO_MIN_LAT) * 0.5 / g_geoZoom;
+
+    if (g_geoCenterLon - halfSpanLon < -180.0) g_geoCenterLon = -180.0 + halfSpanLon;
+    if (g_geoCenterLon + halfSpanLon >  180.0) g_geoCenterLon =  180.0 - halfSpanLon;
+    if (g_geoCenterLat - halfSpanLat < GEO_MIN_LAT) g_geoCenterLat = GEO_MIN_LAT + halfSpanLat;
+    if (g_geoCenterLat + halfSpanLat > GEO_MAX_LAT) g_geoCenterLat = GEO_MAX_LAT - halfSpanLat;
+}
 
 static POINT GeoProject(double lon, double lat, RECT mapRc)
 {
     POINT pt;
     double w = (double)(mapRc.right - mapRc.left);
     double h = (double)(mapRc.bottom - mapRc.top);
-    /* Crop Antarctica below -58 deg for better visual balance */
-    double minLat = -58.0, maxLat = 82.0;
-    double x = (lon + 180.0) / 360.0;
-    double y = (maxLat - lat) / (maxLat - minLat);
-    if (x < 0.0) x = 0.0;
-    if (x > 1.0) x = 1.0;
-    if (y < 0.0) y = 0.0;
-    if (y > 1.0) y = 1.0;
-    pt.x = mapRc.left + (int)(x * w);
-    pt.y = mapRc.top + (int)(y * h);
+    double halfSpanLon = 180.0 / g_geoZoom;
+    double halfSpanLat = (GEO_MAX_LAT - GEO_MIN_LAT) * 0.5 / g_geoZoom;
+    double minLon = g_geoCenterLon - halfSpanLon;
+    double maxLat = g_geoCenterLat + halfSpanLat;
+    double nx = (lon - minLon) / (2.0 * halfSpanLon);
+    double ny = (maxLat - lat) / (2.0 * halfSpanLat);
+
+    pt.x = mapRc.left + (int)(nx * w);
+    pt.y = mapRc.top + (int)(ny * h);
     return pt;
 }
 
-static void GeoDrawPoly(HDC dc, const GeoPt *pts, int count, RECT mapRc)
+static void GeoUnproject(int sx, int sy, RECT mapRc, double *outLon, double *outLat)
 {
-    POINT screenPts[48];
-    int i;
-    if (count > 48) count = 48;
-    for (i = 0; i < count; i++)
-        screenPts[i] = GeoProject((double)pts[i].lon, (double)pts[i].lat, mapRc);
-    Polygon(dc, screenPts, count);
+    double w = (double)(mapRc.right - mapRc.left);
+    double h = (double)(mapRc.bottom - mapRc.top);
+    double halfSpanLon = 180.0 / g_geoZoom;
+    double halfSpanLat = (GEO_MAX_LAT - GEO_MIN_LAT) * 0.5 / g_geoZoom;
+    double nx = (w > 1.0) ? ((double)(sx - mapRc.left) / w) : 0.5;
+    double ny = (h > 1.0) ? ((double)(sy - mapRc.top) / h) : 0.5;
+
+    *outLon = (g_geoCenterLon - halfSpanLon) + nx * (2.0 * halfSpanLon);
+    *outLat = (g_geoCenterLat + halfSpanLat) - ny * (2.0 * halfSpanLat);
 }
 
-static void GeoDrawBezierArc(HDC dc, POINT a, POINT b, COLORREF col, int width, float phase, int highlight)
+static void GeoResetView(void)
+{
+    g_geoZoom = 1.0;
+    g_geoCenterLon = 0.0;
+    g_geoCenterLat = (GEO_MIN_LAT + GEO_MAX_LAT) * 0.5;
+    GeoClampCamera();
+}
+
+static void GeoFitAllNodes(void)
+{
+    double minLon = g_geoHomeLon, maxLon = g_geoHomeLon;
+    double minLat = g_geoHomeLat, maxLat = g_geoHomeLat;
+    int i, count = 0;
+    double spanLon, spanLat, zLon, zLat, targetZ;
+
+    for (i = 0; i < g_geoNodeCount; i++)
+    {
+        if (!GeoNodeMatchesActiveFilter(&g_geoNodes[i]))
+            continue;
+        if (g_geoNodes[i].lon < minLon) minLon = g_geoNodes[i].lon;
+        if (g_geoNodes[i].lon > maxLon) maxLon = g_geoNodes[i].lon;
+        if (g_geoNodes[i].lat < minLat) minLat = g_geoNodes[i].lat;
+        if (g_geoNodes[i].lat > maxLat) maxLat = g_geoNodes[i].lat;
+        count++;
+    }
+    if (count == 0)
+    {
+        GeoResetView();
+        return;
+    }
+
+    spanLon = (maxLon - minLon) * 1.35;
+    spanLat = (maxLat - minLat) * 1.45;
+    if (spanLon < 28.0) spanLon = 28.0;
+    if (spanLat < 18.0) spanLat = 18.0;
+
+    zLon = 360.0 / spanLon;
+    zLat = (GEO_MAX_LAT - GEO_MIN_LAT) / spanLat;
+    targetZ = (zLon < zLat) ? zLon : zLat;
+    if (targetZ < 1.0) targetZ = 1.0;
+    if (targetZ > 5.5) targetZ = 5.5;
+
+    g_geoZoom = targetZ;
+    g_geoCenterLon = (minLon + maxLon) * 0.5;
+    g_geoCenterLat = (minLat + maxLat) * 0.5;
+    GeoClampCamera();
+}
+
+static void GeoFocusLonLat(double lon, double lat, double minZoom)
+{
+    if (g_geoZoom < minZoom)
+        g_geoZoom = minZoom;
+    g_geoCenterLon = lon;
+    g_geoCenterLat = lat;
+    GeoClampCamera();
+}
+
+static void GeoZoomAt(double factor, int anchorX, int anchorY)
+{
+    double beforeLon, beforeLat;
+    double newZoom = g_geoZoom * factor;
+    if (newZoom < 1.0) newZoom = 1.0;
+    if (newZoom > 8.0) newZoom = 8.0;
+
+    if (g_geoMapRc.right > g_geoMapRc.left + 10)
+    {
+        double w = (double)(g_geoMapRc.right - g_geoMapRc.left);
+        double h = (double)(g_geoMapRc.bottom - g_geoMapRc.top);
+        double nx = (double)(anchorX - g_geoMapRc.left) / w;
+        double ny = (double)(anchorY - g_geoMapRc.top) / h;
+        double newHalfLon, newHalfLat;
+
+        GeoUnproject(anchorX, anchorY, g_geoMapRc, &beforeLon, &beforeLat);
+        g_geoZoom = newZoom;
+        newHalfLon = 180.0 / g_geoZoom;
+        newHalfLat = (GEO_MAX_LAT - GEO_MIN_LAT) * 0.5 / g_geoZoom;
+        g_geoCenterLon = beforeLon - (nx - 0.5) * (2.0 * newHalfLon);
+        g_geoCenterLat = beforeLat + (ny - 0.5) * (2.0 * newHalfLat);
+    }
+    else
+    {
+        g_geoZoom = newZoom;
+    }
+    GeoClampCamera();
+}
+
+/* ------------------------------------------------------------------------- */
+/* Drawing Helpers                                                           */
+/* ------------------------------------------------------------------------- */
+static void GeoDrawMapPoly100(HDC dc, const GeoMapPoly *pl, RECT mapRc,
+                              double minLon, double invSpanLon, double maxLat, double invSpanLat)
+{
+    int i, n = pl->vertCount;
+    double w = (double)(mapRc.right - mapRc.left);
+    double h = (double)(mapRc.bottom - mapRc.top);
+    const GeoVert100 *v = &kGeoMapVerts[pl->vertStart];
+
+    if (n < 3) return;
+    if (n > 2048) n = 2048;
+
+    for (i = 0; i < n; i++)
+    {
+        double nx = ((double)v[i].lon100 * 0.01 - minLon) * invSpanLon;
+        double ny = (maxLat - (double)v[i].lat100 * 0.01) * invSpanLat;
+        g_geoPolyPts[i].x = mapRc.left + (LONG)(nx * w);
+        g_geoPolyPts[i].y = mapRc.top + (LONG)(ny * h);
+    }
+    Polygon(dc, g_geoPolyPts, n);
+}
+
+static void GeoDrawSolarTerminator(HDC dc, RECT mapRc)
+{
+    SYSTEMTIME st;
+    int dayOfYear;
+    static const int mdays[12] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
+    double utcHours, declDeg, declRad, subSolarLon;
+    POINT termPts[75];
+    POINT nightPoly[78];
+    int i, n = 0;
+    COLORREF termCol = g_ui.isDark ? RGB(72, 98, 140) : RGB(120, 142, 172);
+    COLORREF nightFill = g_ui.isDark ? RGB(6, 10, 18) : RGB(210, 220, 234);
+    HPEN pen, oldPen;
+    HBRUSH br, oldBr;
+    POINT sunPt;
+
+    GetSystemTime(&st);
+    dayOfYear = mdays[(st.wMonth - 1) % 12] + st.wDay;
+    utcHours = (double)st.wHour + (double)st.wMinute / 60.0 + (double)st.wSecond / 3600.0;
+    declDeg = -23.44 * cos((2.0 * GEO_PI / 365.0) * (dayOfYear + 10.0));
+    if (fabs(declDeg) < 0.35)
+        declDeg = (declDeg >= 0.0) ? 0.35 : -0.35;
+    declRad = declDeg * GEO_PI / 180.0;
+    subSolarLon = 180.0 - utcHours * 15.0;
+    while (subSolarLon > 180.0) subSolarLon -= 360.0;
+    while (subSolarLon < -180.0) subSolarLon += 360.0;
+
+    for (i = 0; i <= 72; i++)
+    {
+        double lon = -180.0 + (double)i * 5.0;
+        double haRad = (lon - subSolarLon) * GEO_PI / 180.0;
+        double lat = atan(-cos(haRad) / tan(declRad)) * 180.0 / GEO_PI;
+        if (lat < GEO_MIN_LAT) lat = GEO_MIN_LAT;
+        if (lat > GEO_MAX_LAT) lat = GEO_MAX_LAT;
+        termPts[n] = GeoProject(lon, lat, mapRc);
+        nightPoly[n] = termPts[n];
+        n++;
+    }
+
+    /* Close night polygon toward the dark pole */
+    {
+        double darkPoleLat = (declDeg > 0.0) ? GEO_MIN_LAT : GEO_MAX_LAT;
+        nightPoly[n++] = GeoProject(180.0, darkPoleLat, mapRc);
+        nightPoly[n++] = GeoProject(-180.0, darkPoleLat, mapRc);
+    }
+
+    br = CreateSolidBrush(nightFill);
+    oldBr = (HBRUSH)SelectObject(dc, br);
+    oldPen = (HPEN)SelectObject(dc, GetStockObject(NULL_PEN));
+    Polygon(dc, nightPoly, n);
+    SelectObject(dc, oldPen);
+    SelectObject(dc, oldBr);
+    DeleteObject(br);
+
+    pen = CreatePen(PS_DASH, 1, termCol);
+    oldPen = (HPEN)SelectObject(dc, pen);
+    Polyline(dc, termPts, 73);
+    SelectObject(dc, oldPen);
+    DeleteObject(pen);
+
+    /* Subtle Sun marker at subsolar point */
+    sunPt = GeoProject(subSolarLon, declDeg, mapRc);
+    if (PtInRect(&mapRc, sunPt))
+    {
+        HBRUSH sb = CreateSolidBrush(RGB(251, 191, 36));
+        HPEN sp = CreatePen(PS_SOLID, 1, UiBlendColor(RGB(251, 191, 36), g_ui.isDark ? RGB(10, 15, 25) : RGB(228, 236, 246), 120));
+        oldBr = (HBRUSH)SelectObject(dc, GetStockObject(NULL_BRUSH));
+        oldPen = (HPEN)SelectObject(dc, sp);
+        Ellipse(dc, sunPt.x - 8, sunPt.y - 8, sunPt.x + 9, sunPt.y + 9);
+        SelectObject(dc, sb);
+        SelectObject(dc, GetStockObject(NULL_PEN));
+        Ellipse(dc, sunPt.x - 4, sunPt.y - 4, sunPt.x + 5, sunPt.y + 5);
+        SelectObject(dc, oldPen);
+        SelectObject(dc, oldBr);
+        DeleteObject(sb);
+        DeleteObject(sp);
+    }
+}
+
+static void GeoDrawBezierArc(HDC dc, POINT a, POINT b, COLORREF col, COLORREF oceanBg,
+                             int connCount, float phase, int highlight)
 {
     POINT ctrl;
     int dx = b.x - a.x;
     int dy = b.y - a.y;
     double dist = sqrt((double)(dx * dx + dy * dy));
     int lift = (int)(dist * 0.24);
-    HPEN pen, oldPen;
-    POINT pts[25];
-    int i;
+    HPEN glowPen, pen, oldPen;
+    POINT pts[29];
+    int i, pulseCount;
+    COLORREF glowCol = UiBlendColor(col, oceanBg, highlight ? 130 : 72);
 
-    if (lift < 18) lift = 18;
-    if (lift > 130) lift = 130;
+    if (lift < 16) lift = 16;
+    if (lift > 150) lift = 150;
     ctrl.x = (a.x + b.x) / 2;
     ctrl.y = ((a.y + b.y) / 2) - lift;
 
-    for (i = 0; i <= 24; i++)
+    for (i = 0; i <= 28; i++)
     {
-        float t = (float)i / 24.0f;
+        float t = (float)i / 28.0f;
         float u = 1.0f - t;
         pts[i].x = (LONG)(u * u * a.x + 2.0f * u * t * ctrl.x + t * t * b.x);
         pts[i].y = (LONG)(u * u * a.y + 2.0f * u * t * ctrl.y + t * t * b.y);
     }
 
-    pen = CreatePen(PS_SOLID, highlight ? width + 1 : width, col);
+    /* Soft outer halo */
+    glowPen = CreatePen(PS_SOLID, highlight ? 5 : (connCount >= 4 ? 4 : 3), glowCol);
+    oldPen = (HPEN)SelectObject(dc, glowPen);
+    Polyline(dc, pts, 29);
+    SelectObject(dc, oldPen);
+    DeleteObject(glowPen);
+
+    /* Crisp core arc */
+    pen = CreatePen(PS_SOLID, highlight ? 2 : 1, col);
     oldPen = (HPEN)SelectObject(dc, pen);
-    Polyline(dc, pts, 25);
+    Polyline(dc, pts, 29);
     SelectObject(dc, oldPen);
     DeleteObject(pen);
 
-    /* Animated traveling data packet dot along the arc */
+    /* Animated traveling data packet dots along the arc (1..3 based on connCount) */
+    pulseCount = (connCount >= 6) ? 3 : (connCount >= 2 ? 2 : 1);
     {
-        float t = fmodf(phase, 1.0f);
-        float u = 1.0f - t;
-        int px = (int)(u * u * a.x + 2.0f * u * t * ctrl.x + t * t * b.x);
-        int py = (int)(u * u * a.y + 2.0f * u * t * ctrl.y + t * t * b.y);
-        HBRUSH br = CreateSolidBrush(RGB(255, 255, 255));
+        HBRUSH br = CreateSolidBrush(highlight ? RGB(255, 255, 255) : UiBlendColor(RGB(255, 255, 255), col, 210));
         HPEN np = (HPEN)GetStockObject(NULL_PEN);
         HBRUSH oldB = (HBRUSH)SelectObject(dc, br);
         HPEN oldP = (HPEN)SelectObject(dc, np);
         int r = highlight ? 4 : 3;
-        Ellipse(dc, px - r, py - r, px + r + 1, py + r + 1);
+        int p;
+        for (p = 0; p < pulseCount; p++)
+        {
+            float t = fmodf(phase + (float)p / (float)pulseCount, 1.0f);
+            float u = 1.0f - t;
+            int px = (int)(u * u * a.x + 2.0f * u * t * ctrl.x + t * t * b.x);
+            int py = (int)(u * u * a.y + 2.0f * u * t * ctrl.y + t * t * b.y);
+            Ellipse(dc, px - r, py - r, px + r + 1, py + r + 1);
+        }
         SelectObject(dc, oldP);
         SelectObject(dc, oldB);
         DeleteObject(br);
     }
+}
+
+static void GeoDrawChip(HDC dc, RECT rc, const char *label, int active, int hovered, COLORREF activeCol)
+{
+    COLORREF bg = active ? activeCol
+                : hovered ? g_ui.bgBtnHover
+                : (g_ui.isDark ? RGB(17, 24, 39) : RGB(255, 255, 255));
+    COLORREF bd = active ? activeCol : (hovered ? g_ui.accent : g_ui.border);
+    COLORREF fg = active ? RGB(255, 255, 255) : g_ui.textPrimary;
+
+    UiDrawRoundedRect(dc, rc, 6, bg, bd, 1);
+    SetTextColor(dc, fg);
+    DrawTextA(dc, label, -1, &rc, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+}
+
+static void GeoCopySummaryToClipboard(HWND hwnd)
+{
+    char buf[4096];
+    int off = 0, i;
+    off += snprintf(buf + off, sizeof(buf) - (size_t)off,
+                    "WinMon Geo-Radar Summary (%d active endpoints)\r\n"
+                    "Home: %s (%.2f, %.2f)\r\n\r\n",
+                    g_geoNodeCount, g_geoHomeLabel, g_geoHomeLat, g_geoHomeLon);
+    for (i = 0; i < g_geoNodeCount && off < (int)sizeof(buf) - 180; i++)
+    {
+        const GeoMapNode *nd = &g_geoNodes[i];
+        if (!GeoNodeMatchesActiveFilter(nd))
+            continue;
+        off += snprintf(buf + off, sizeof(buf) - (size_t)off,
+                        "%s (PID %lu) -> %s [%s] %s, %s (%s) | %d km | %s%s\r\n",
+                        nd->proc, (unsigned long)nd->pid, nd->ip, nd->ports,
+                        nd->city[0] ? nd->city : "?", nd->country, nd->cc,
+                        nd->distKm, nd->isp,
+                        nd->blocked ? " [BLOCKED]" : nd->highRisk ? " [HIGH-RISK]" : "");
+    }
+    CopiarTextoClipboard(hwnd, buf);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Right-Click Context Menu                                                  */
+/* ------------------------------------------------------------------------- */
+static void GeoShowContextMenu(HWND hwnd, POINT clientPt)
+{
+    int i, found = -1, bestD2 = 18 * 18;
+    HMENU hMenu;
+    POINT scrPt = clientPt;
+    UINT cmd;
+
+    if (PtInRect(&g_geoMapRc, clientPt))
+    {
+        for (i = 0; i < g_geoNodeCount; i++)
+        {
+            if (!g_geoNodes[i].visible) continue;
+            {
+                int dx = clientPt.x - g_geoNodes[i].screenX;
+                int dy = clientPt.y - g_geoNodes[i].screenY;
+                int d2 = dx * dx + dy * dy;
+                if (d2 < bestD2)
+                {
+                    bestD2 = d2;
+                    found = i;
+                }
+            }
+        }
+    }
+    else if (g_geoShowPanel && PtInRect(&g_geoPanelRc, clientPt))
+    {
+        for (i = 0; i < g_geoListRowCount; i++)
+        {
+            if (PtInRect(&g_geoListRowRc[i], clientPt))
+            {
+                found = g_geoListRowNodeIdx[i];
+                break;
+            }
+        }
+    }
+
+    hMenu = CreatePopupMenu();
+    if (!hMenu)
+        return;
+
+    ClientToScreen(hwnd, &scrPt);
+
+    if (found >= 0 && found < g_geoNodeCount)
+    {
+        GeoMapNode snap = g_geoNodes[found];
+        char txt[160];
+        g_geoSelectIdx = found;
+        InvalidateRect(hwnd, NULL, FALSE);
+
+        snprintf(txt, sizeof(txt), "%s (PID %lu) - %s", snap.proc, (unsigned long)snap.pid, snap.ip);
+        AppendMenuA(hMenu, MF_STRING | MF_GRAYED, 0, txt);
+        AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
+        snprintf(txt, sizeof(txt), snap.blocked ? "Unblock %s in Windows Firewall" : "Block %s in Windows Firewall", snap.proc);
+        AppendMenuA(hMenu, MF_STRING | (snap.pid <= 4 ? MF_GRAYED : 0), 101, txt);
+        AppendMenuA(hMenu, MF_STRING | (snap.pid <= 4 ? MF_GRAYED : 0), 102, "Security Inspect (Signature & SHA-256)...");
+        AppendMenuA(hMenu, MF_STRING | (snap.pid <= 4 ? MF_GRAYED : 0), 103, "Open Process History");
+        AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
+        AppendMenuA(hMenu, MF_STRING, 104, "Ping Endpoint Now (RTT)");
+        snprintf(txt, sizeof(txt), "Filter Connections by %s", snap.proc);
+        AppendMenuA(hMenu, MF_STRING, 105, txt);
+        AppendMenuA(hMenu, MF_STRING, 106, "Focus / Zoom to Endpoint");
+        AppendMenuA(hMenu, MF_STRING, 107, "Copy IP Address");
+        AppendMenuA(hMenu, MF_STRING, 108, "Lookup IP in Browser (ipinfo.io)");
+        AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
+        AppendMenuA(hMenu, MF_STRING | (snap.pid <= 4 ? MF_GRAYED : 0), 109, "Terminate Process");
+
+        cmd = (UINT)TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON, scrPt.x, scrPt.y, 0, hwnd, NULL);
+        DestroyMenu(hMenu);
+
+        switch (cmd)
+        {
+        case 101:
+            FwToggleProcessBlock(hMainWindow, snap.pid, snap.proc);
+            GeoRadar_SyncConnections();
+            InvalidateRect(hwnd, NULL, FALSE);
+            break;
+        case 102:
+            SecurityInspector_Open(hMainWindow, 1, snap.pid, snap.proc);
+            break;
+        case 103:
+            if (snap.pid > 4)
+                AbrirDetalheProcesso(snap.pid, snap.proc);
+            break;
+        case 104:
+            GeoTriggerPing(snap.ip, 1);
+            InvalidateRect(hwnd, NULL, FALSE);
+            break;
+        case 105:
+            if (hEditLig)
+                SetWindowTextA(hEditLig, snap.proc);
+            break;
+        case 106:
+            GeoFocusLonLat(snap.lon, snap.lat, 3.0);
+            InvalidateRect(hwnd, NULL, FALSE);
+            break;
+        case 107:
+            CopiarTextoClipboard(hwnd, snap.ip);
+            break;
+        case 108:
+        {
+            char url[160];
+            snprintf(url, sizeof(url), "https://ipinfo.io/%s", snap.ip);
+            ShellExecuteA(NULL, "open", url, NULL, NULL, SW_SHOWNORMAL);
+            break;
+        }
+        case 109:
+        {
+            char msg[160];
+            snprintf(msg, sizeof(msg), "Terminate %s (PID %lu)?", snap.proc, (unsigned long)snap.pid);
+            if (snap.pid > 4 && MessageBoxA(hMainWindow, msg, "WinMon", MB_YESNO | MB_ICONWARNING) == IDYES)
+            {
+                HANDLE hp = OpenProcess(PROCESS_TERMINATE, FALSE, snap.pid);
+                if (hp) { TerminateProcess(hp, 0); CloseHandle(hp); }
+            }
+            break;
+        }
+        }
+    }
+    else
+    {
+        int hovC = g_geoHoverCountryIdx;
+        if (hovC >= 0 && hovC < GEO_MAP_COUNTRY_COUNT)
+        {
+            char cTitle[80];
+            snprintf(cTitle, sizeof(cTitle), "%s (%s)", kGeoMapCountries[hovC].name, kGeoMapCountries[hovC].cc);
+            AppendMenuA(hMenu, MF_STRING | MF_GRAYED, 0, cTitle);
+            snprintf(cTitle, sizeof(cTitle), "Filter by %s (%s)", kGeoMapCountries[hovC].name, kGeoMapCountries[hovC].cc);
+            AppendMenuA(hMenu, MF_STRING, 209, cTitle);
+            snprintf(cTitle, sizeof(cTitle), "Zoom to %s", kGeoMapCountries[hovC].name);
+            AppendMenuA(hMenu, MF_STRING, 210, cTitle);
+            AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
+        }
+        AppendMenuA(hMenu, MF_STRING, 201, "Fit All Active Nodes (F)");
+        AppendMenuA(hMenu, MF_STRING, 202, "Reset World View 1:1 (R)");
+        AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
+        AppendMenuA(hMenu, MF_STRING | (g_geoShowArcs ? MF_CHECKED : 0), 203, "Show Connection Arcs");
+        AppendMenuA(hMenu, MF_STRING | (g_geoShowLabels ? MF_CHECKED : 0), 204, "Show City & Process Labels (L)");
+        AppendMenuA(hMenu, MF_STRING | (g_geoShowHeat ? MF_CHECKED : 0), 205, "Show Traffic Heatmap (H)");
+        AppendMenuA(hMenu, MF_STRING | (g_geoShowNight ? MF_CHECKED : 0), 206, "Show Live Day/Night Terminator (N)");
+        AppendMenuA(hMenu, MF_STRING | (g_geoShowPanel ? MF_CHECKED : 0), 207, "Show Live Side Panel (P)");
+        AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
+        AppendMenuA(hMenu, MF_STRING, 208, "Copy Geo-Radar Summary to Clipboard");
+
+        cmd = (UINT)TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON, scrPt.x, scrPt.y, 0, hwnd, NULL);
+        DestroyMenu(hMenu);
+
+        switch (cmd)
+        {
+        case 201: GeoFitAllNodes(); break;
+        case 202: GeoResetView(); break;
+        case 203: g_geoShowArcs = !g_geoShowArcs; break;
+        case 204: g_geoShowLabels = !g_geoShowLabels; break;
+        case 205: g_geoShowHeat = !g_geoShowHeat; break;
+        case 206: g_geoShowNight = !g_geoShowNight; break;
+        case 207: g_geoShowPanel = !g_geoShowPanel; break;
+        case 208: GeoCopySummaryToClipboard(hwnd); break;
+        case 209:
+            if (hovC >= 0 && hovC < GEO_MAP_COUNTRY_COUNT)
+            {
+                if (_stricmp(g_geoFilterCountry, kGeoMapCountries[hovC].cc) == 0)
+                    g_geoFilterCountry[0] = '\0';
+                else
+                    strncpy_s(g_geoFilterCountry, sizeof(g_geoFilterCountry), kGeoMapCountries[hovC].cc, _TRUNCATE);
+                g_geoPanelScroll = 0;
+            }
+            break;
+        case 210:
+            if (hovC >= 0 && hovC < GEO_MAP_COUNTRY_COUNT)
+                GeoFocusLonLat((double)kGeoMapCountries[hovC].labelLon100 * 0.01,
+                               (double)kGeoMapCountries[hovC].labelLat100 * 0.01, 3.0);
+            break;
+        }
+        InvalidateRect(hwnd, NULL, FALSE);
+    }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Window Procedure                                                          */
+/* ------------------------------------------------------------------------- */
+static int GeoPointOverInteractive(POINT pt)
+{
+    int i;
+    if (PtInRect(&g_geoBtnZoomIn, pt) || PtInRect(&g_geoBtnZoomOut, pt) ||
+        PtInRect(&g_geoBtnFit, pt) || PtInRect(&g_geoBtnReset, pt) ||
+        PtInRect(&g_geoChipAll, pt) || PtInRect(&g_geoChipRisk, pt) ||
+        PtInRect(&g_geoChipBlocked, pt) || PtInRect(&g_geoChipCountry, pt) ||
+        PtInRect(&g_geoTogArcs, pt) || PtInRect(&g_geoTogLabels, pt) ||
+        PtInRect(&g_geoTogHeat, pt) || PtInRect(&g_geoTogNight, pt) ||
+        PtInRect(&g_geoTogPanel, pt) || PtInRect(&g_geoBtnBlockRc, pt) ||
+        PtInRect(&g_geoBtnInspectRc, pt) || PtInRect(&g_geoBtnPingRc, pt) ||
+        PtInRect(&g_geoBtnFilterRc, pt) || PtInRect(&g_geoBtnKillRc, pt) ||
+        PtInRect(&g_geoBtnClearRc, pt))
+        return 1;
+
+    for (i = 0; i < g_geoCountryCount; i++)
+        if (PtInRect(&g_geoCountries[i].barRc, pt))
+            return 1;
+    for (i = 0; i < g_geoListRowCount; i++)
+        if (PtInRect(&g_geoListRowRc[i], pt))
+            return 1;
+    return (g_geoHoverIdx >= 0);
+}
+
+static void GeoRenderBaseMap(HDC dc, int w, int h, const unsigned char countryFlags[GEO_MAP_COUNTRY_COUNT])
+{
+    RECT localRc = {0, 0, w, h};
+    COLORREF oceanTop = g_ui.isDark ? RGB(7, 12, 22) : RGB(210, 224, 240);
+    COLORREF oceanMid = g_ui.isDark ? RGB(12, 20, 34) : RGB(226, 236, 247);
+    COLORREF oceanCol = g_ui.isDark ? RGB(10, 16, 28) : RGB(220, 232, 245);
+    COLORREF landCol  = g_ui.isDark ? RGB(26, 38, 56) : RGB(204, 216, 230);
+    COLORREF landHover = g_ui.isDark ? RGB(42, 62, 92) : RGB(182, 200, 222);
+    COLORREF landActive = g_ui.isDark ? RGB(26, 54, 78) : RGB(182, 212, 236);
+    COLORREF landRisk   = g_ui.isDark ? RGB(66, 32, 42) : RGB(236, 194, 198);
+    COLORREF landBlock  = g_ui.isDark ? RGB(68, 44, 26) : RGB(238, 208, 182);
+    COLORREF landFilt   = g_ui.isDark ? RGB(24, 68, 62) : RGB(172, 224, 208);
+    COLORREF coastGlow  = UiBlendColor(g_ui.isDark ? RGB(56, 98, 148) : RGB(130, 158, 190), oceanCol, 95);
+    COLORREF borderCol  = g_ui.isDark ? RGB(48, 70, 102) : RGB(148, 166, 188);
+    COLORREF lakeCol    = g_ui.isDark ? RGB(12, 22, 38) : RGB(214, 228, 244);
+    double halfSpanLon = 180.0 / g_geoZoom;
+    double halfSpanLat = (GEO_MAX_LAT - GEO_MIN_LAT) * 0.5 / g_geoZoom;
+    double minLon = g_geoCenterLon - halfSpanLon;
+    double maxLon = g_geoCenterLon + halfSpanLon;
+    double minLat = g_geoCenterLat - halfSpanLat;
+    double maxLat = g_geoCenterLat + halfSpanLat;
+    double invSpanLon = 1.0 / (2.0 * halfSpanLon);
+    double invSpanLat = 1.0 / (2.0 * halfSpanLat);
+    int vMinLon100 = (int)(minLon * 100.0) - 50;
+    int vMaxLon100 = (int)(maxLon * 100.0) + 50;
+    int vMinLat100 = (int)(minLat * 100.0) - 50;
+    int vMaxLat100 = (int)(maxLat * 100.0) + 50;
+    int i, p;
+    HBRUSH brLand, brHover, brActive, brRisk, brBlock, brFilt, brLake, oldBr;
+    HPEN penGlow, penBorder, penAccent, penLake, oldPen;
+    HFONT oldFont;
+
+    /* 1. Subtle Ocean Bathymetry Gradient (32 horizontal bands) */
+    for (i = 0; i < 32; i++)
+    {
+        int y0 = (i * h) / 32;
+        int y1 = ((i + 1) * h) / 32;
+        double t = 1.0 - fabs(((double)i + 0.5) / 16.0 - 1.0);
+        COLORREF c = UiBlendColor(oceanMid, oceanTop, (int)(t * 255.0));
+        HBRUSH br = CreateSolidBrush(c);
+        RECT band = {0, y0, w, y1};
+        FillRect(dc, &band, br);
+        DeleteObject(br);
+    }
+
+    /* 2. Live Solar Day/Night Terminator */
+    if (g_geoShowNight)
+        GeoDrawSolarTerminator(dc, localRc);
+
+    /* 3. Adaptive Lat / Lon Graticule */
+    {
+        int step = (g_geoZoom >= 4.0) ? 5 : (g_geoZoom >= 1.8) ? 15 : 30;
+        HPEN penGrid = CreatePen(PS_DOT, 1, g_ui.isDark ? RGB(24, 38, 60) : RGB(196, 210, 228));
+        HPEN eqPen = CreatePen(PS_DASH, 1, g_ui.isDark ? RGB(42, 66, 98) : RGB(166, 186, 210));
+        HPEN trPen = CreatePen(PS_DOT, 1, g_ui.isDark ? RGB(34, 52, 78) : RGB(184, 200, 218));
+        POINT eq = GeoProject(0.0, 0.0, localRc);
+        POINT tn = GeoProject(0.0, 23.44, localRc);
+        POINT ts = GeoProject(0.0, -23.44, localRc);
+
+        oldPen = (HPEN)SelectObject(dc, penGrid);
+        for (i = -180 + step; i < 180; i += step)
+        {
+            POINT t = GeoProject((double)i, GEO_MAX_LAT, localRc);
+            if (t.x >= 0 && t.x <= w)
+            {
+                MoveToEx(dc, t.x, 0, NULL);
+                LineTo(dc, t.x, h);
+            }
+        }
+        for (i = -60; i <= 75; i += step)
+        {
+            POINT l = GeoProject(-180.0, (double)i, localRc);
+            if (l.y >= 0 && l.y <= h)
+            {
+                MoveToEx(dc, 0, l.y, NULL);
+                LineTo(dc, w, l.y);
+            }
+        }
+        SelectObject(dc, eqPen);
+        if (eq.y >= 0 && eq.y <= h) { MoveToEx(dc, 0, eq.y, NULL); LineTo(dc, w, eq.y); }
+        SelectObject(dc, trPen);
+        if (tn.y >= 0 && tn.y <= h) { MoveToEx(dc, 0, tn.y, NULL); LineTo(dc, w, tn.y); }
+        if (ts.y >= 0 && ts.y <= h) { MoveToEx(dc, 0, ts.y, NULL); LineTo(dc, w, ts.y); }
+        SelectObject(dc, oldPen);
+        DeleteObject(penGrid);
+        DeleteObject(eqPen);
+        DeleteObject(trPen);
+    }
+
+    /* 4. Coastal Shelf Glow Pass (subtle outer halo around landmasses) */
+    penGlow = CreatePen(PS_SOLID, 3, coastGlow);
+    oldPen = (HPEN)SelectObject(dc, penGlow);
+    oldBr = (HBRUSH)SelectObject(dc, GetStockObject(NULL_BRUSH));
+    for (p = 0; p < GEO_MAP_POLY_COUNT; p++)
+    {
+        const GeoMapPoly *pl = &kGeoMapPolys[p];
+        if (pl->maxLon100 < vMinLon100 || pl->minLon100 > vMaxLon100 ||
+            pl->maxLat100 < vMinLat100 || pl->minLat100 > vMaxLat100)
+            continue;
+        GeoDrawMapPoly100(dc, pl, localRc, minLon, invSpanLon, maxLat, invSpanLat);
+    }
+    SelectObject(dc, oldPen);
+    SelectObject(dc, oldBr);
+    DeleteObject(penGlow);
+
+    /* 5. All 228 Natural Earth 50m Countries with Borders & Active/Hover Tinting */
+    brLand   = CreateSolidBrush(landCol);
+    brHover  = CreateSolidBrush(landHover);
+    brActive = CreateSolidBrush(landActive);
+    brRisk   = CreateSolidBrush(landRisk);
+    brBlock  = CreateSolidBrush(landBlock);
+    brFilt   = CreateSolidBrush(landFilt);
+    penBorder = CreatePen(PS_SOLID, 1, borderCol);
+    penAccent = CreatePen(PS_SOLID, 1, g_ui.accent);
+
+    oldBr = (HBRUSH)SelectObject(dc, brLand);
+    oldPen = (HPEN)SelectObject(dc, penBorder);
+
+    for (p = 0; p < GEO_MAP_POLY_COUNT; p++)
+    {
+        const GeoMapPoly *pl = &kGeoMapPolys[p];
+        int ci = (int)pl->countryIdx;
+        unsigned char fl;
+        int isHov, isFilt;
+        HBRUSH useBr = brLand;
+        HPEN usePen = penBorder;
+
+        if (pl->maxLon100 < vMinLon100 || pl->minLon100 > vMaxLon100 ||
+            pl->maxLat100 < vMinLat100 || pl->minLat100 > vMaxLat100)
+            continue;
+
+        fl = (ci >= 0 && ci < GEO_MAP_COUNTRY_COUNT) ? countryFlags[ci] : 0;
+        isHov = (ci == g_geoHoverCountryIdx);
+        isFilt = (ci >= 0 && ci < GEO_MAP_COUNTRY_COUNT &&
+                  g_geoFilterCountry[0] && _stricmp(kGeoMapCountries[ci].cc, g_geoFilterCountry) == 0);
+
+        if (isFilt)        { useBr = brFilt;   usePen = penAccent; }
+        else if (isHov)    { useBr = brHover;  usePen = penAccent; }
+        else if (fl & 4)   { useBr = brBlock; }
+        else if (fl & 2)   { useBr = brRisk; }
+        else if (fl & 1)   { useBr = brActive; }
+
+        SelectObject(dc, useBr);
+        SelectObject(dc, usePen);
+        GeoDrawMapPoly100(dc, pl, localRc, minLon, invSpanLon, maxLat, invSpanLat);
+    }
+
+    SelectObject(dc, oldPen);
+    SelectObject(dc, oldBr);
+    DeleteObject(brLand);
+    DeleteObject(brHover);
+    DeleteObject(brActive);
+    DeleteObject(brRisk);
+    DeleteObject(brBlock);
+    DeleteObject(brFilt);
+    DeleteObject(penBorder);
+    DeleteObject(penAccent);
+
+    /* 6. 112 Major Lakes & Inland Seas (Caspian Sea, Great Lakes, Baikal, Victoria, etc.) */
+    brLake = CreateSolidBrush(lakeCol);
+    penLake = CreatePen(PS_SOLID, 1, borderCol);
+    oldBr = (HBRUSH)SelectObject(dc, brLake);
+    oldPen = (HPEN)SelectObject(dc, penLake);
+    for (p = 0; p < GEO_MAP_LAKE_COUNT; p++)
+    {
+        const GeoMapPoly *pl = &kGeoMapLakes[p];
+        if (pl->maxLon100 < vMinLon100 || pl->minLon100 > vMaxLon100 ||
+            pl->maxLat100 < vMinLat100 || pl->minLat100 > vMaxLat100)
+            continue;
+        GeoDrawMapPoly100(dc, pl, localRc, minLon, invSpanLon, maxLat, invSpanLat);
+    }
+    SelectObject(dc, oldPen);
+    SelectObject(dc, oldBr);
+    DeleteObject(brLake);
+    DeleteObject(penLake);
+
+    /* 7. Zoom-Adaptive Country Name Labels (clean overlap avoidance) */
+    SetBkMode(dc, TRANSPARENT);
+    oldFont = (HFONT)SelectObject(dc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+    {
+        RECT usedLbl[96];
+        int usedN = 0;
+        int zoom10 = (int)(g_geoZoom * 10.0 + 0.5);
+        COLORREF lblCol = g_ui.isDark ? RGB(92, 118, 152) : RGB(104, 124, 148);
+        COLORREF lblActCol = g_ui.isDark ? RGB(154, 186, 224) : RGB(56, 84, 118);
+
+        for (i = 0; i < GEO_MAP_COUNTRY_COUNT && usedN < 96; i++)
+        {
+            const GeoMapCountry *ct = &kGeoMapCountries[i];
+            int isHov = (i == g_geoHoverCountryIdx);
+            int isAct = (countryFlags[i] != 0);
+            POINT pt;
+            SIZE sz = {0, 0};
+            RECT lr, tmp;
+            int k, ov = 0;
+
+            if (!isHov && zoom10 < ct->minZoom10)
+                continue;
+            if (ct->labelLon100 < vMinLon100 || ct->labelLon100 > vMaxLon100 ||
+                ct->labelLat100 < vMinLat100 || ct->labelLat100 > vMaxLat100)
+                continue;
+
+            pt = GeoProject((double)ct->labelLon100 * 0.01, (double)ct->labelLat100 * 0.01, localRc);
+            if (pt.x < 30 || pt.x > w - 30 || pt.y < 68 || pt.y > h - 30)
+                continue;
+
+            GetTextExtentPoint32A(dc, ct->name, (int)strlen(ct->name), &sz);
+            SetRect(&lr, pt.x - sz.cx / 2 - 2, pt.y - sz.cy / 2, pt.x + sz.cx / 2 + 2, pt.y + sz.cy / 2);
+            for (k = 0; k < usedN; k++)
+            {
+                if (IntersectRect(&tmp, &lr, &usedLbl[k])) { ov = 1; break; }
+            }
+            if (!ov)
+            {
+                usedLbl[usedN++] = lr;
+                SetTextColor(dc, (isHov || isAct) ? lblActCol : lblCol);
+                DrawTextA(dc, ct->name, -1, &lr, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+            }
+        }
+    }
+
+    /* 8. Subtle Major Internet Hub Reference Markers when zoomed in */
+    if (g_geoZoom >= 1.8)
+    {
+        int hc = (int)(sizeof(kWorldHubs) / sizeof(kWorldHubs[0]));
+        HBRUSH hb = CreateSolidBrush(g_ui.isDark ? RGB(88, 122, 166) : RGB(96, 120, 148));
+        oldBr = (HBRUSH)SelectObject(dc, hb);
+        oldPen = (HPEN)SelectObject(dc, GetStockObject(NULL_PEN));
+        SetTextColor(dc, g_ui.isDark ? RGB(108, 138, 178) : RGB(88, 110, 138));
+        for (i = 0; i < hc; i++)
+        {
+            POINT hp = GeoProject(kWorldHubs[i].lon, kWorldHubs[i].lat, localRc);
+            if (hp.x > 16 && hp.x < w - 60 && hp.y > 68 && hp.y < h - 28)
+            {
+                RECT lr = {hp.x + 5, hp.y - 7, hp.x + 92, hp.y + 8};
+                Ellipse(dc, hp.x - 2, hp.y - 2, hp.x + 3, hp.y + 3);
+                DrawTextA(dc, kWorldHubs[i].name, -1, &lr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            }
+        }
+        SelectObject(dc, oldPen);
+        SelectObject(dc, oldBr);
+        DeleteObject(hb);
+    }
+
+    SelectObject(dc, oldFont);
 }
 
 static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
@@ -780,25 +1844,156 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         }
         return 0;
 
+    case WM_SETCURSOR:
+        if (LOWORD(lParam) == HTCLIENT)
+        {
+            if (g_geoDragging)
+                SetCursor(LoadCursor(NULL, IDC_SIZEALL));
+            else if (g_geoHoverHitHand)
+                SetCursor(LoadCursor(NULL, IDC_HAND));
+            else
+                SetCursor(LoadCursor(NULL, IDC_ARROW));
+            return TRUE;
+        }
+        break;
+
+    case WM_MOUSELEAVE:
+        g_geoMouseInside = 0;
+        g_geoCursorInMap = 0;
+        g_geoHoverIdx = -1;
+        g_geoHoverCountryIdx = -1;
+        g_geoHoverHitHand = 0;
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+
     case WM_MOUSEMOVE:
     {
         int mx = GET_X_LPARAM(lParam);
         int my = GET_Y_LPARAM(lParam);
+        POINT pt = {mx, my};
         int i, found = -1, bestD2 = 16 * 16;
-        for (i = 0; i < g_geoNodeCount; i++)
+
+        if (!g_geoMouseInside)
         {
-            int dx = mx - g_geoNodes[i].screenX;
-            int dy = my - g_geoNodes[i].screenY;
-            int d2 = dx * dx + dy * dy;
-            if (d2 < bestD2)
+            TRACKMOUSEEVENT tme;
+            tme.cbSize = sizeof(tme);
+            tme.dwFlags = TME_LEAVE;
+            tme.hwndTrack = hwnd;
+            tme.dwHoverTime = 0;
+            TrackMouseEvent(&tme);
+            g_geoMouseInside = 1;
+        }
+        g_geoMousePos = pt;
+
+        if (g_geoDragging)
+        {
+            int dx = mx - g_geoDragStart.x;
+            int dy = my - g_geoDragStart.y;
+            double mw = (double)(g_geoMapRc.right - g_geoMapRc.left);
+            double mh = (double)(g_geoMapRc.bottom - g_geoMapRc.top);
+            if (dx * dx + dy * dy > 25)
+                g_geoDraggedMoved = 1;
+            if (mw > 10.0 && mh > 10.0)
             {
-                bestD2 = d2;
-                found = i;
+                double spanLon = 360.0 / g_geoZoom;
+                double spanLat = (GEO_MAX_LAT - GEO_MIN_LAT) / g_geoZoom;
+                g_geoCenterLon = g_geoDragStartLon - ((double)dx / mw) * spanLon;
+                g_geoCenterLat = g_geoDragStartLat + ((double)dy / mh) * spanLat;
+                GeoClampCamera();
+            }
+            InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
+        }
+
+        g_geoCursorInMap = PtInRect(&g_geoMapRc, pt);
+        if (g_geoCursorInMap)
+        {
+            GeoUnproject(mx, my, g_geoMapRc, &g_geoCursorLon, &g_geoCursorLat);
+            g_geoHoverCountryIdx = GeoHitTestCountry(g_geoCursorLon, g_geoCursorLat);
+            for (i = 0; i < g_geoNodeCount; i++)
+            {
+                if (!g_geoNodes[i].visible) continue;
+                {
+                    int dx = mx - g_geoNodes[i].screenX;
+                    int dy = my - g_geoNodes[i].screenY;
+                    int d2 = dx * dx + dy * dy;
+                    if (d2 < bestD2)
+                    {
+                        bestD2 = d2;
+                        found = i;
+                    }
+                }
             }
         }
-        if (found != g_geoHoverIdx)
+        else if (g_geoShowPanel && PtInRect(&g_geoPanelRc, pt))
         {
-            g_geoHoverIdx = found;
+            g_geoHoverCountryIdx = -1;
+            for (i = 0; i < g_geoListRowCount; i++)
+            {
+                if (PtInRect(&g_geoListRowRc[i], pt))
+                {
+                    found = g_geoListRowNodeIdx[i];
+                    break;
+                }
+            }
+        }
+        else
+        {
+            g_geoHoverCountryIdx = -1;
+        }
+
+        g_geoHoverIdx = found;
+        g_geoHoverHitHand = GeoPointOverInteractive(pt);
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+    }
+
+    case WM_MOUSEWHEEL:
+    {
+        int delta = GET_WHEEL_DELTA_WPARAM(wParam);
+        POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        ScreenToClient(hwnd, &pt);
+
+        if (g_geoShowPanel && PtInRect(&g_geoPanelRc, pt))
+        {
+            g_geoPanelScroll += (delta > 0) ? -2 : 2;
+            if (g_geoPanelScroll < 0) g_geoPanelScroll = 0;
+            InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
+        }
+
+        GeoZoomAt((delta > 0) ? 1.25 : 0.8, pt.x, pt.y);
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+    }
+
+    case WM_LBUTTONDBLCLK:
+    {
+        POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        int i, found = -1, bestD2 = 18 * 18;
+
+        if (PtInRect(&g_geoMapRc, pt))
+        {
+            for (i = 0; i < g_geoNodeCount; i++)
+            {
+                if (!g_geoNodes[i].visible) continue;
+                {
+                    int dx = pt.x - g_geoNodes[i].screenX;
+                    int dy = pt.y - g_geoNodes[i].screenY;
+                    int d2 = dx * dx + dy * dy;
+                    if (d2 < bestD2)
+                    {
+                        bestD2 = d2;
+                        found = i;
+                    }
+                }
+            }
+            if (found >= 0 && g_geoNodes[found].pid > 4)
+            {
+                AbrirDetalheProcesso(g_geoNodes[found].pid, g_geoNodes[found].proc);
+                return 0;
+            }
+            GeoZoomAt(1.8, pt.x, pt.y);
             InvalidateRect(hwnd, NULL, FALSE);
         }
         return 0;
@@ -807,30 +2002,84 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
     case WM_LBUTTONDOWN:
     {
         POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
-        int i, found = -1, bestD2 = 18 * 18;
+        int i;
 
-        /* Check bottom action bar buttons if a node is selected */
+        SetFocus(hwnd);
+
+        /* Top-right zoom/nav controls */
+        if (PtInRect(&g_geoBtnZoomIn, pt))
+        {
+            GeoZoomAt(1.35, (g_geoMapRc.left + g_geoMapRc.right) / 2, (g_geoMapRc.top + g_geoMapRc.bottom) / 2);
+            InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
+        }
+        if (PtInRect(&g_geoBtnZoomOut, pt))
+        {
+            GeoZoomAt(0.74, (g_geoMapRc.left + g_geoMapRc.right) / 2, (g_geoMapRc.top + g_geoMapRc.bottom) / 2);
+            InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
+        }
+        if (PtInRect(&g_geoBtnFit, pt))
+        {
+            GeoFitAllNodes();
+            InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
+        }
+        if (PtInRect(&g_geoBtnReset, pt))
+        {
+            GeoResetView();
+            InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
+        }
+
+        /* Filter & layer chips */
+        if (PtInRect(&g_geoChipAll, pt)) { g_geoFilterMode = GEO_FILTER_ALL; g_geoFilterCountry[0] = '\0'; g_geoPanelScroll = 0; InvalidateRect(hwnd, NULL, FALSE); return 0; }
+        if (PtInRect(&g_geoChipRisk, pt)) { g_geoFilterMode = (g_geoFilterMode == GEO_FILTER_RISK) ? GEO_FILTER_ALL : GEO_FILTER_RISK; g_geoPanelScroll = 0; InvalidateRect(hwnd, NULL, FALSE); return 0; }
+        if (PtInRect(&g_geoChipBlocked, pt)) { g_geoFilterMode = (g_geoFilterMode == GEO_FILTER_BLOCKED) ? GEO_FILTER_ALL : GEO_FILTER_BLOCKED; g_geoPanelScroll = 0; InvalidateRect(hwnd, NULL, FALSE); return 0; }
+        if (g_geoFilterCountry[0] && PtInRect(&g_geoChipCountry, pt)) { g_geoFilterCountry[0] = '\0'; g_geoPanelScroll = 0; InvalidateRect(hwnd, NULL, FALSE); return 0; }
+
+        if (PtInRect(&g_geoTogArcs, pt)) { g_geoShowArcs = !g_geoShowArcs; InvalidateRect(hwnd, NULL, FALSE); return 0; }
+        if (PtInRect(&g_geoTogLabels, pt)) { g_geoShowLabels = !g_geoShowLabels; InvalidateRect(hwnd, NULL, FALSE); return 0; }
+        if (PtInRect(&g_geoTogHeat, pt)) { g_geoShowHeat = !g_geoShowHeat; InvalidateRect(hwnd, NULL, FALSE); return 0; }
+        if (PtInRect(&g_geoTogNight, pt)) { g_geoShowNight = !g_geoShowNight; InvalidateRect(hwnd, NULL, FALSE); return 0; }
+        if (PtInRect(&g_geoTogPanel, pt)) { g_geoShowPanel = !g_geoShowPanel; InvalidateRect(hwnd, NULL, FALSE); return 0; }
+
+        /* Bottom action bar buttons */
         if (g_geoSelectIdx >= 0 && g_geoSelectIdx < g_geoNodeCount)
         {
+            GeoMapNode snap = g_geoNodes[g_geoSelectIdx];
             if (PtInRect(&g_geoBtnBlockRc, pt))
             {
-                DWORD pid = g_geoNodes[g_geoSelectIdx].pid;
-                char proc[64];
-                strncpy_s(proc, sizeof(proc), g_geoNodes[g_geoSelectIdx].proc, _TRUNCATE);
-                FwToggleProcessBlock(hMainWindow, pid, proc);
+                FwToggleProcessBlock(hMainWindow, snap.pid, snap.proc);
                 GeoRadar_SyncConnections();
                 InvalidateRect(hwnd, NULL, FALSE);
                 return 0;
             }
+            if (PtInRect(&g_geoBtnInspectRc, pt))
+            {
+                if (snap.pid > 4)
+                    SecurityInspector_Open(hMainWindow, 1, snap.pid, snap.proc);
+                return 0;
+            }
+            if (PtInRect(&g_geoBtnPingRc, pt))
+            {
+                GeoTriggerPing(snap.ip, 1);
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
+            if (PtInRect(&g_geoBtnFilterRc, pt))
+            {
+                if (hEditLig)
+                    SetWindowTextA(hEditLig, snap.proc);
+                return 0;
+            }
             if (PtInRect(&g_geoBtnKillRc, pt))
             {
-                DWORD pid = g_geoNodes[g_geoSelectIdx].pid;
-                char proc[64], txt[160];
-                strncpy_s(proc, sizeof(proc), g_geoNodes[g_geoSelectIdx].proc, _TRUNCATE);
-                snprintf(txt, sizeof(txt), "Terminate %s (PID %lu)?", proc, (unsigned long)pid);
-                if (pid > 4 && MessageBoxA(hMainWindow, txt, "WinMon", MB_YESNO | MB_ICONWARNING) == IDYES)
+                char txt[160];
+                snprintf(txt, sizeof(txt), "Terminate %s (PID %lu)?", snap.proc, (unsigned long)snap.pid);
+                if (snap.pid > 4 && MessageBoxA(hMainWindow, txt, "WinMon", MB_YESNO | MB_ICONWARNING) == IDYES)
                 {
-                    HANDLE hp = OpenProcess(PROCESS_TERMINATE, FALSE, pid);
+                    HANDLE hp = OpenProcess(PROCESS_TERMINATE, FALSE, snap.pid);
                     if (hp) { TerminateProcess(hp, 0); CloseHandle(hp); }
                 }
                 return 0;
@@ -843,18 +2092,126 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             }
         }
 
-        for (i = 0; i < g_geoNodeCount; i++)
+        /* Side panel interactions */
+        if (g_geoShowPanel && PtInRect(&g_geoPanelRc, pt))
         {
-            int dx = pt.x - g_geoNodes[i].screenX;
-            int dy = pt.y - g_geoNodes[i].screenY;
-            int d2 = dx * dx + dy * dy;
-            if (d2 < bestD2)
+            for (i = 0; i < g_geoCountryCount; i++)
             {
-                bestD2 = d2;
-                found = i;
+                if (PtInRect(&g_geoCountries[i].barRc, pt))
+                {
+                    if (_stricmp(g_geoFilterCountry, g_geoCountries[i].cc) == 0)
+                        g_geoFilterCountry[0] = '\0';
+                    else
+                    {
+                        strncpy_s(g_geoFilterCountry, sizeof(g_geoFilterCountry), g_geoCountries[i].cc, _TRUNCATE);
+                        if (g_geoCountries[i].nodeCount > 0)
+                            GeoFocusLonLat(g_geoCountries[i].sumLon / g_geoCountries[i].nodeCount,
+                                           g_geoCountries[i].sumLat / g_geoCountries[i].nodeCount, 2.2);
+                    }
+                    g_geoPanelScroll = 0;
+                    InvalidateRect(hwnd, NULL, FALSE);
+                    return 0;
+                }
             }
+            for (i = 0; i < g_geoListRowCount; i++)
+            {
+                if (PtInRect(&g_geoListRowRc[i], pt))
+                {
+                    int idx = g_geoListRowNodeIdx[i];
+                    if (idx >= 0 && idx < g_geoNodeCount)
+                    {
+                        g_geoSelectIdx = idx;
+                        GeoFocusLonLat(g_geoNodes[idx].lon, g_geoNodes[idx].lat, 2.0);
+                        GeoTriggerPing(g_geoNodes[idx].ip, 0);
+                        InvalidateRect(hwnd, NULL, FALSE);
+                    }
+                    return 0;
+                }
+            }
+            return 0;
         }
-        g_geoSelectIdx = found;
+
+        /* Start potential drag on map */
+        if (PtInRect(&g_geoMapRc, pt))
+        {
+            g_geoDragging = 1;
+            g_geoDraggedMoved = 0;
+            g_geoDragStart = pt;
+            g_geoDragStartLon = g_geoCenterLon;
+            g_geoDragStartLat = g_geoCenterLat;
+            SetCapture(hwnd);
+        }
+        return 0;
+    }
+
+    case WM_LBUTTONUP:
+    {
+        POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        int wasDragged = g_geoDraggedMoved;
+        if (g_geoDragging)
+        {
+            g_geoDragging = 0;
+            g_geoDraggedMoved = 0;
+            ReleaseCapture();
+        }
+        if (!wasDragged && PtInRect(&g_geoMapRc, pt))
+        {
+            int i, found = -1, bestD2 = 18 * 18;
+            for (i = 0; i < g_geoNodeCount; i++)
+            {
+                if (!g_geoNodes[i].visible) continue;
+                {
+                    int dx = pt.x - g_geoNodes[i].screenX;
+                    int dy = pt.y - g_geoNodes[i].screenY;
+                    int d2 = dx * dx + dy * dy;
+                    if (d2 < bestD2)
+                    {
+                        bestD2 = d2;
+                        found = i;
+                    }
+                }
+            }
+            g_geoSelectIdx = found;
+            if (found >= 0 && found < g_geoNodeCount)
+                GeoTriggerPing(g_geoNodes[found].ip, 0);
+            InvalidateRect(hwnd, NULL, FALSE);
+        }
+        return 0;
+    }
+
+    case WM_RBUTTONUP:
+    {
+        POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        GeoShowContextMenu(hwnd, pt);
+        return 0;
+    }
+
+    case WM_KEYDOWN:
+    {
+        double panStep = 20.0 / g_geoZoom;
+        switch (wParam)
+        {
+        case VK_OEM_PLUS:
+        case VK_ADD:
+            GeoZoomAt(1.3, (g_geoMapRc.left + g_geoMapRc.right) / 2, (g_geoMapRc.top + g_geoMapRc.bottom) / 2);
+            break;
+        case VK_OEM_MINUS:
+        case VK_SUBTRACT:
+            GeoZoomAt(0.77, (g_geoMapRc.left + g_geoMapRc.right) / 2, (g_geoMapRc.top + g_geoMapRc.bottom) / 2);
+            break;
+        case VK_LEFT:  g_geoCenterLon -= panStep; GeoClampCamera(); break;
+        case VK_RIGHT: g_geoCenterLon += panStep; GeoClampCamera(); break;
+        case VK_UP:    g_geoCenterLat += panStep * 0.7; GeoClampCamera(); break;
+        case VK_DOWN:  g_geoCenterLat -= panStep * 0.7; GeoClampCamera(); break;
+        case 'R':      GeoResetView(); break;
+        case 'F':      GeoFitAllNodes(); break;
+        case 'L':      g_geoShowLabels = !g_geoShowLabels; break;
+        case 'H':      g_geoShowHeat = !g_geoShowHeat; break;
+        case 'N':      g_geoShowNight = !g_geoShowNight; break;
+        case 'P':      g_geoShowPanel = !g_geoShowPanel; break;
+        case VK_ESCAPE: g_geoSelectIdx = -1; break;
+        default: return 0;
+        }
         InvalidateRect(hwnd, NULL, FALSE);
         return 0;
     }
@@ -866,12 +2223,20 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         RECT rc, mapRc;
         HDC dc;
         HBITMAP bmp, oldBmp;
-        HBRUSH brOcean, brLand, oldBr;
-        HPEN penGrid, penCoast, oldPen;
+        HBRUSH brOcean;
+        HPEN oldPen;
         HFONT oldFont;
         POINT homePt;
-        int i, uniqueCountries = 0;
-        char countries[64][8];
+        COLORREF oceanCol = g_ui.isDark ? RGB(10, 15, 25) : RGB(224, 234, 246);
+        COLORREF landCol  = g_ui.isDark ? RGB(26, 38, 56) : RGB(204, 216, 230);
+        int i, visibleNodes = 0, uniqueCountries = 0, totalConns = 0;
+        int showDrawer;
+        int drawerW = 248;
+        RECT labelUsed[48];
+        int labelUsedN = 0;
+        unsigned char countryFlags[GEO_MAP_COUNTRY_COUNT];
+        unsigned int activeHash = 2166136261u;
+        int mapW, mapH, utcMin = 0;
 
         GetClientRect(hwnd, &rc);
         dc = CreateCompatibleDC(paint);
@@ -885,213 +2250,718 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         }
         oldBmp = (HBITMAP)SelectObject(dc, bmp);
 
-        /* Ocean background */
-        brOcean = CreateSolidBrush(g_ui.isDark ? RGB(10, 15, 25) : RGB(228, 236, 246));
+        /* Base background */
+        brOcean = CreateSolidBrush(oceanCol);
         FillRect(dc, &rc, brOcean);
         DeleteObject(brOcean);
 
+        showDrawer = (g_geoShowPanel && rc.right >= 660);
+
         mapRc = rc;
-        InflateRect(&mapRc, -12, -12);
+        InflateRect(&mapRc, -10, -10);
+        if (showDrawer)
+            mapRc.right -= (drawerW + 10);
         if (g_geoSelectIdx >= 0 && g_geoSelectIdx < g_geoNodeCount)
-            mapRc.bottom -= 54;
+            mapRc.bottom -= 56;
+        g_geoMapRc = mapRc;
 
-        /* Lat / Lon Radar Grid */
-        penGrid = CreatePen(PS_DOT, 1, g_ui.isDark ? RGB(24, 36, 56) : RGB(202, 214, 228));
-        oldPen = (HPEN)SelectObject(dc, penGrid);
-        for (i = -150; i <= 150; i += 30)
-        {
-            POINT t = GeoProject((double)i, 82.0, mapRc);
-            POINT b = GeoProject((double)i, -58.0, mapRc);
-            MoveToEx(dc, t.x, t.y, NULL);
-            LineTo(dc, b.x, b.y);
-        }
-        for (i = -30; i <= 60; i += 30)
-        {
-            POINT l = GeoProject(-180.0, (double)i, mapRc);
-            POINT r = GeoProject(180.0, (double)i, mapRc);
-            MoveToEx(dc, l.x, l.y, NULL);
-            LineTo(dc, r.x, r.y);
-        }
-        SelectObject(dc, oldPen);
-        DeleteObject(penGrid);
+        if (showDrawer)
+            SetRect(&g_geoPanelRc, mapRc.right + 10, rc.top + 10, rc.right - 10, mapRc.bottom);
+        else
+            SetRectEmpty(&g_geoPanelRc);
 
-        /* Continents */
-        brLand = CreateSolidBrush(g_ui.isDark ? RGB(24, 35, 52) : RGB(200, 212, 226));
-        penCoast = CreatePen(PS_SOLID, 1, g_ui.isDark ? RGB(48, 72, 104) : RGB(150, 168, 190));
-        oldBr = (HBRUSH)SelectObject(dc, brLand);
-        oldPen = (HPEN)SelectObject(dc, penCoast);
-
-        GeoDrawPoly(dc, kPolyNAmerica, (int)(sizeof(kPolyNAmerica) / sizeof(GeoPt)), mapRc);
-        GeoDrawPoly(dc, kPolyGreenland, (int)(sizeof(kPolyGreenland) / sizeof(GeoPt)), mapRc);
-        GeoDrawPoly(dc, kPolySAmerica, (int)(sizeof(kPolySAmerica) / sizeof(GeoPt)), mapRc);
-        GeoDrawPoly(dc, kPolyEurope, (int)(sizeof(kPolyEurope) / sizeof(GeoPt)), mapRc);
-        GeoDrawPoly(dc, kPolyUK, (int)(sizeof(kPolyUK) / sizeof(GeoPt)), mapRc);
-        GeoDrawPoly(dc, kPolyAfrica, (int)(sizeof(kPolyAfrica) / sizeof(GeoPt)), mapRc);
-        GeoDrawPoly(dc, kPolyMadagascar, (int)(sizeof(kPolyMadagascar) / sizeof(GeoPt)), mapRc);
-        GeoDrawPoly(dc, kPolyAsia, (int)(sizeof(kPolyAsia) / sizeof(GeoPt)), mapRc);
-        GeoDrawPoly(dc, kPolyJapan, (int)(sizeof(kPolyJapan) / sizeof(GeoPt)), mapRc);
-        GeoDrawPoly(dc, kPolyIndonesia, (int)(sizeof(kPolyIndonesia) / sizeof(GeoPt)), mapRc);
-        GeoDrawPoly(dc, kPolyAustralia, (int)(sizeof(kPolyAustralia) / sizeof(GeoPt)), mapRc);
-        GeoDrawPoly(dc, kPolyNZ, (int)(sizeof(kPolyNZ) / sizeof(GeoPt)), mapRc);
-
-        SelectObject(dc, oldPen);
-        SelectObject(dc, oldBr);
-        DeleteObject(penCoast);
-        DeleteObject(brLand);
-
-        /* Home Beacon */
-        homePt = GeoProject(g_geoHomeLon, g_geoHomeLat, mapRc);
-
-        /* Draw Bezier Arcs & Destination Nodes */
+        /* Compute country stats, node screen positions & active country flags */
+        ZeroMemory(countryFlags, sizeof(countryFlags));
+        g_geoCountryCount = 0;
         for (i = 0; i < g_geoNodeCount; i++)
         {
             GeoMapNode *nd = &g_geoNodes[i];
             POINT dst = GeoProject(nd->lon, nd->lat, mapRc);
-            int hl = (i == g_geoHoverIdx || i == g_geoSelectIdx);
-            COLORREF col = nd->blocked ? RGB(249, 115, 22)
-                         : nd->highRisk ? RGB(239, 68, 68)
-                                        : RGB(56, 189, 248);
-            int k, seen = 0;
+            int k, foundC = -1;
 
             nd->screenX = dst.x;
             nd->screenY = dst.y;
+            nd->visible = GeoNodeMatchesActiveFilter(nd);
 
-            for (k = 0; k < uniqueCountries; k++)
-                if (strcmp(countries[k], nd->cc) == 0) { seen = 1; break; }
-            if (!seen && nd->cc[0] && uniqueCountries < 64)
-                strncpy_s(countries[uniqueCountries++], sizeof(countries[0]), nd->cc, _TRUNCATE);
-
-            GeoDrawBezierArc(dc, homePt, dst, col, 1, g_geoAnimPhase + (float)i * 0.17f, hl);
-
-            /* Node Pin */
+            if (nd->cc[0])
             {
-                int r = hl ? 6 : 4;
+                for (k = 0; k < GEO_MAP_COUNTRY_COUNT; k++)
+                {
+                    if (_stricmp(kGeoMapCountries[k].cc, nd->cc) == 0)
+                    {
+                        countryFlags[k] |= 1;
+                        if (nd->highRisk) countryFlags[k] |= 2;
+                        if (nd->blocked)  countryFlags[k] |= 4;
+                        break;
+                    }
+                }
+                for (k = 0; k < g_geoCountryCount; k++)
+                    if (strcmp(g_geoCountries[k].cc, nd->cc) == 0) { foundC = k; break; }
+                if (foundC < 0 && g_geoCountryCount < 16)
+                {
+                    foundC = g_geoCountryCount++;
+                    ZeroMemory(&g_geoCountries[foundC], sizeof(GeoCountryStat));
+                    strncpy_s(g_geoCountries[foundC].cc, sizeof(g_geoCountries[foundC].cc), nd->cc, _TRUNCATE);
+                    strncpy_s(g_geoCountries[foundC].country, sizeof(g_geoCountries[foundC].country), nd->country, _TRUNCATE);
+                }
+                if (foundC >= 0)
+                {
+                    g_geoCountries[foundC].nodeCount++;
+                    g_geoCountries[foundC].connTotal += nd->connCount;
+                    if (nd->highRisk) g_geoCountries[foundC].riskCount++;
+                    g_geoCountries[foundC].sumLat += nd->lat;
+                    g_geoCountries[foundC].sumLon += nd->lon;
+                }
+            }
+            if (nd->visible)
+            {
+                visibleNodes++;
+                totalConns += nd->connCount;
+            }
+        }
+        uniqueCountries = g_geoCountryCount;
+        for (i = 0; i < GEO_MAP_COUNTRY_COUNT; i++)
+            activeHash = (activeHash ^ (unsigned int)countryFlags[i]) * 16777619u;
+
+        /* Sort countries descending by connection count */
+        for (i = 0; i < g_geoCountryCount; i++)
+        {
+            int j;
+            for (j = i + 1; j < g_geoCountryCount; j++)
+            {
+                if (g_geoCountries[j].connTotal > g_geoCountries[i].connTotal)
+                {
+                    GeoCountryStat tmp = g_geoCountries[i];
+                    g_geoCountries[i] = g_geoCountries[j];
+                    g_geoCountries[j] = tmp;
+                }
+            }
+        }
+
+        /* Blit cached high-detail Natural Earth base map (rebuild only on camera/state change) */
+        mapW = mapRc.right - mapRc.left;
+        mapH = mapRc.bottom - mapRc.top;
+        if (g_geoShowNight)
+        {
+            SYSTEMTIME st;
+            GetSystemTime(&st);
+            utcMin = st.wHour * 60 + st.wMinute;
+        }
+        if (mapW > 0 && mapH > 0)
+        {
+            int needRebuild = !g_geoBaseValid ||
+                g_geoBaseW != mapW || g_geoBaseH != mapH ||
+                g_geoBaseZoom != g_geoZoom || g_geoBaseCLon != g_geoCenterLon || g_geoBaseCLat != g_geoCenterLat ||
+                g_geoBaseDark != g_ui.isDark || g_geoBaseNight != g_geoShowNight ||
+                g_geoBaseHoverC != g_geoHoverCountryIdx ||
+                strcmp(g_geoBaseFilterC, g_geoFilterCountry) != 0 ||
+                g_geoBaseActiveHash != activeHash ||
+                (g_geoShowNight && g_geoBaseUtcMin != utcMin);
+
+            if (needRebuild)
+            {
+                HDC bdc = UiBackBufferBegin(&g_geoBaseBB, paint, mapW, mapH);
+                if (bdc)
+                {
+                    GeoRenderBaseMap(bdc, mapW, mapH, countryFlags);
+                    g_geoBaseValid = 1;
+                    g_geoBaseW = mapW;
+                    g_geoBaseH = mapH;
+                    g_geoBaseZoom = g_geoZoom;
+                    g_geoBaseCLon = g_geoCenterLon;
+                    g_geoBaseCLat = g_geoCenterLat;
+                    g_geoBaseDark = g_ui.isDark;
+                    g_geoBaseNight = g_geoShowNight;
+                    g_geoBaseHoverC = g_geoHoverCountryIdx;
+                    strncpy_s(g_geoBaseFilterC, sizeof(g_geoBaseFilterC), g_geoFilterCountry, _TRUNCATE);
+                    g_geoBaseActiveHash = activeHash;
+                    g_geoBaseUtcMin = utcMin;
+                }
+            }
+            if (g_geoBaseBB.dc)
+                BitBlt(dc, mapRc.left, mapRc.top, mapW, mapH, g_geoBaseBB.dc, 0, 0, SRCCOPY);
+        }
+
+        /* Clip dynamic overlays (heatmap, arcs, nodes, beacon) to map viewport */
+        SaveDC(dc);
+        IntersectClipRect(dc, mapRc.left, mapRc.top, mapRc.right, mapRc.bottom);
+        SetBkMode(dc, TRANSPARENT);
+        oldFont = (HFONT)SelectObject(dc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+
+        /* Optional Heatmap Layer (concentric density halos) */
+        if (g_geoShowHeat)
+        {
+            oldPen = (HPEN)SelectObject(dc, GetStockObject(NULL_PEN));
+            for (i = 0; i < g_geoNodeCount; i++)
+            {
+                const GeoMapNode *nd = &g_geoNodes[i];
+                COLORREF baseCol;
+                int baseR;
+                if (!nd->visible) continue;
+                baseCol = nd->blocked ? RGB(249, 115, 22)
+                        : nd->highRisk ? RGB(239, 68, 68)
+                                       : RGB(56, 189, 248);
+                baseR = 16 + nd->connCount * 4;
+                if (baseR > 42) baseR = 42;
+                {
+                    HBRUSH b1 = CreateSolidBrush(UiBlendColor(baseCol, landCol, 42));
+                    HBRUSH b2 = CreateSolidBrush(UiBlendColor(baseCol, landCol, 85));
+                    HBRUSH ob = (HBRUSH)SelectObject(dc, b1);
+                    Ellipse(dc, nd->screenX - baseR, nd->screenY - baseR, nd->screenX + baseR, nd->screenY + baseR);
+                    SelectObject(dc, b2);
+                    Ellipse(dc, nd->screenX - baseR / 2, nd->screenY - baseR / 2, nd->screenX + baseR / 2, nd->screenY + baseR / 2);
+                    SelectObject(dc, ob);
+                    DeleteObject(b1);
+                    DeleteObject(b2);
+                }
+            }
+            SelectObject(dc, oldPen);
+        }
+
+        /* Home Beacon position */
+        homePt = GeoProject(g_geoHomeLon, g_geoHomeLat, mapRc);
+
+        /* Draw Bezier Arcs (non-highlighted first, highlighted last so it stays on top) */
+        if (g_geoShowArcs)
+        {
+            for (i = 0; i < g_geoNodeCount; i++)
+            {
+                const GeoMapNode *nd = &g_geoNodes[i];
+                COLORREF col;
+                if (!nd->visible || i == g_geoHoverIdx || i == g_geoSelectIdx) continue;
+                col = nd->blocked ? RGB(249, 115, 22)
+                    : nd->highRisk ? RGB(239, 68, 68)
+                                   : RGB(56, 189, 248);
+                {
+                    POINT dst = {nd->screenX, nd->screenY};
+                    GeoDrawBezierArc(dc, homePt, dst, col, oceanCol, nd->connCount,
+                                     g_geoAnimPhase + (float)i * 0.17f, 0);
+                }
+            }
+            for (i = 0; i < g_geoNodeCount; i++)
+            {
+                const GeoMapNode *nd = &g_geoNodes[i];
+                COLORREF col;
+                if (!nd->visible || (i != g_geoHoverIdx && i != g_geoSelectIdx)) continue;
+                col = nd->blocked ? RGB(249, 115, 22)
+                    : nd->highRisk ? RGB(239, 68, 68)
+                                   : RGB(56, 189, 248);
+                {
+                    POINT dst = {nd->screenX, nd->screenY};
+                    GeoDrawBezierArc(dc, homePt, dst, col, oceanCol, nd->connCount,
+                                     g_geoAnimPhase + (float)i * 0.17f, 1);
+                }
+            }
+        }
+
+        /* Draw Destination Nodes + Optional On-Map Labels */
+        for (i = 0; i < g_geoNodeCount; i++)
+        {
+            const GeoMapNode *nd = &g_geoNodes[i];
+            int hl = (i == g_geoHoverIdx || i == g_geoSelectIdx);
+            COLORREF col;
+            int r;
+
+            if (!nd->visible) continue;
+            col = nd->blocked ? RGB(249, 115, 22)
+                : nd->highRisk ? RGB(239, 68, 68)
+                               : RGB(56, 189, 248);
+            r = 4 + (nd->connCount >= 5 ? 2 : (nd->connCount >= 2 ? 1 : 0));
+            if (hl) r += 2;
+
+            /* Subtle outer ring for selected/hovered or high-risk nodes */
+            if (hl || nd->highRisk)
+            {
+                int rr = r + (hl ? 5 : 3);
+                HPEN rp = CreatePen(PS_SOLID, 1, UiBlendColor(col, oceanCol, hl ? 210 : 120));
+                HBRUSH ob = (HBRUSH)SelectObject(dc, GetStockObject(NULL_BRUSH));
+                HPEN op = (HPEN)SelectObject(dc, rp);
+                Ellipse(dc, nd->screenX - rr, nd->screenY - rr, nd->screenX + rr + 1, nd->screenY + rr + 1);
+                SelectObject(dc, op);
+                SelectObject(dc, ob);
+                DeleteObject(rp);
+            }
+
+            /* Core pin */
+            {
                 HBRUSH nb = CreateSolidBrush(col);
                 HPEN np = CreatePen(PS_SOLID, hl ? 2 : 1, RGB(255, 255, 255));
                 HBRUSH ob = (HBRUSH)SelectObject(dc, nb);
                 HPEN op = (HPEN)SelectObject(dc, np);
-                Ellipse(dc, dst.x - r, dst.y - r, dst.x + r + 1, dst.y + r + 1);
+                Ellipse(dc, nd->screenX - r, nd->screenY - r, nd->screenX + r + 1, nd->screenY + r + 1);
                 SelectObject(dc, op);
                 SelectObject(dc, ob);
                 DeleteObject(np);
                 DeleteObject(nb);
             }
+
+            /* On-map mini label pills when Labels layer is active (with simple overlap check) */
+            if (g_geoShowLabels && labelUsedN < 48 && PtInRect(&mapRc, (POINT){nd->screenX, nd->screenY}))
+            {
+                char tag[64];
+                SIZE sz = {0, 0};
+                RECT lr, tmp;
+                int k, overlap = 0;
+
+                snprintf(tag, sizeof(tag), "%s (%s)", nd->proc, nd->cc[0] ? nd->cc : "?");
+                GetTextExtentPoint32A(dc, tag, (int)strlen(tag), &sz);
+                SetRect(&lr, nd->screenX + r + 4, nd->screenY - 9, nd->screenX + r + 12 + sz.cx, nd->screenY + 9);
+                for (k = 0; k < labelUsedN; k++)
+                {
+                    if (IntersectRect(&tmp, &lr, &labelUsed[k])) { overlap = 1; break; }
+                }
+                if (!overlap)
+                {
+                    labelUsed[labelUsedN++] = lr;
+                    UiDrawRoundedRect(dc, lr, 4, g_ui.isDark ? RGB(15, 23, 38) : RGB(255, 255, 255),
+                                      hl ? col : g_ui.border, 1);
+                    SetTextColor(dc, g_ui.textPrimary);
+                    DrawTextA(dc, tag, -1, &lr, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                }
+            }
         }
 
-        /* Draw Home Beacon Pulse */
+        /* Draw Home Beacon Pulse + Radar Sweep */
         {
-            int pulseR = 6 + (int)(fmodf(g_geoAnimPhase * 2.0f, 1.0f) * 14.0f);
-            HPEN pp = CreatePen(PS_SOLID, 1, RGB(16, 185, 129));
+            int pulseR1 = 6 + (int)(fmodf(g_geoAnimPhase * 2.0f, 1.0f) * 18.0f);
+            int pulseR2 = 6 + (int)(fmodf(g_geoAnimPhase * 2.0f + 0.5f, 1.0f) * 18.0f);
+            HPEN pp1 = CreatePen(PS_SOLID, 1, RGB(16, 185, 129));
+            HPEN pp2 = CreatePen(PS_SOLID, 1, UiBlendColor(RGB(16, 185, 129), oceanCol, 110));
             HBRUSH hb = CreateSolidBrush(RGB(16, 185, 129));
             HBRUSH ob = (HBRUSH)SelectObject(dc, GetStockObject(NULL_BRUSH));
-            HPEN op = (HPEN)SelectObject(dc, pp);
-            Ellipse(dc, homePt.x - pulseR, homePt.y - pulseR, homePt.x + pulseR, homePt.y + pulseR);
+            HPEN op = (HPEN)SelectObject(dc, pp1);
+            Ellipse(dc, homePt.x - pulseR1, homePt.y - pulseR1, homePt.x + pulseR1, homePt.y + pulseR1);
+            SelectObject(dc, pp2);
+            Ellipse(dc, homePt.x - pulseR2, homePt.y - pulseR2, homePt.x + pulseR2, homePt.y + pulseR2);
             SelectObject(dc, hb);
+            SelectObject(dc, pp1);
             Ellipse(dc, homePt.x - 5, homePt.y - 5, homePt.x + 6, homePt.y + 6);
             SelectObject(dc, op);
             SelectObject(dc, ob);
-            DeleteObject(pp);
+            DeleteObject(pp1);
+            DeleteObject(pp2);
             DeleteObject(hb);
         }
 
+        /* Graticule edge labels */
+        {
+            int step = (g_geoZoom >= 4.0) ? 10 : (g_geoZoom >= 1.8) ? 15 : 30;
+            SetTextColor(dc, g_ui.isDark ? RGB(74, 96, 128) : RGB(118, 136, 158));
+            for (i = -60; i <= 75; i += step)
+            {
+                POINT p = GeoProject(0.0, (double)i, mapRc);
+                if (p.y > mapRc.top + 68 && p.y < mapRc.bottom - 34)
+                {
+                    char lb[16];
+                    RECT r = {mapRc.left + 4, p.y - 8, mapRc.left + 44, p.y + 8};
+                    if (i == 0) snprintf(lb, sizeof(lb), "0 EQ");
+                    else snprintf(lb, sizeof(lb), "%d%c", i < 0 ? -i : i, i < 0 ? 'S' : 'N');
+                    DrawTextA(dc, lb, -1, &r, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+                }
+            }
+        }
+
+        RestoreDC(dc, -1);
+
+        /* Crisp Map Frame Border */
+        {
+            HPEN bp = CreatePen(PS_SOLID, 1, g_ui.border);
+            HBRUSH ob = (HBRUSH)SelectObject(dc, GetStockObject(NULL_BRUSH));
+            HPEN op = (HPEN)SelectObject(dc, bp);
+            Rectangle(dc, mapRc.left, mapRc.top, mapRc.right, mapRc.bottom);
+            SelectObject(dc, op);
+            SelectObject(dc, ob);
+            DeleteObject(bp);
+        }
+
         SetBkMode(dc, TRANSPARENT);
-        oldFont = (HFONT)SelectObject(dc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+        SelectObject(dc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
 
         /* Top-Left Live HUD Pill */
         {
-            char hud[192];
-            RECT pill = {16, 14, 490, 42};
+            char hud[220];
+            int pillW = mapRc.right - mapRc.left - 180;
+            RECT pill;
+            if (pillW > 500) pillW = 500;
+            if (pillW < 240) pillW = 240;
+            SetRect(&pill, mapRc.left + 10, mapRc.top + 8, mapRc.left + 10 + pillW, mapRc.top + 34);
             UiDrawRoundedRect(dc, pill, 8, g_ui.isDark ? RGB(17, 24, 39) : RGB(255, 255, 255), g_ui.border, 1);
-            snprintf(hud, sizeof(hud), "LIVE GEO-RADAR  |  Endpoints: %d  |  Countries: %d  |  Blocked: %d%s",
-                     g_geoNodeCount, uniqueCountries, g_fwBlockedCount,
+            snprintf(hud, sizeof(hud), "LIVE GEO-RADAR  |  %d Nodes (%d conns)  |  %d Countries  |  %d Blocked%s",
+                     visibleNodes, totalConns, uniqueCountries, g_fwBlockedCount,
                      InterlockedCompareExchange(&g_geoWorkerRunning, 0, 0) ? "  |  Resolving..." : "");
             SetTextColor(dc, g_ui.textPrimary);
-            DrawTextA(dc, hud, -1, &pill, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+            DrawTextA(dc, hud, -1, &pill, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         }
 
-        /* Bottom-Left Legend */
+        /* Second-Row Filter & Layer Chips */
         {
-            RECT leg = {16, mapRc.bottom - 24, 440, mapRc.bottom - 2};
-            SetTextColor(dc, g_ui.textSecondary);
-            DrawTextA(dc, "Green: You   |   Cyan: Normal   |   Red: High-Risk Port   |   Orange: Blocked   |   Click node to act",
-                      -1, &leg, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            int x = mapRc.left + 10;
+            int y = mapRc.top + 40;
+            int h = 22;
+
+            SetRect(&g_geoChipAll, x, y, x + 38, y + h); x += 42;
+            SetRect(&g_geoChipRisk, x, y, x + 68, y + h); x += 72;
+            SetRect(&g_geoChipBlocked, x, y, x + 60, y + h); x += 64;
+
+            if (g_geoFilterCountry[0])
+            {
+                SetRect(&g_geoChipCountry, x, y, x + 52, y + h);
+                x += 58;
+            }
+            else
+                SetRectEmpty(&g_geoChipCountry);
+
+            x += 8; /* visual gap between filters and layers */
+            SetRect(&g_geoTogArcs, x, y, x + 44, y + h); x += 48;
+            SetRect(&g_geoTogLabels, x, y, x + 52, y + h); x += 56;
+            SetRect(&g_geoTogHeat, x, y, x + 46, y + h); x += 50;
+            SetRect(&g_geoTogNight, x, y, x + 48, y + h); x += 52;
+            SetRect(&g_geoTogPanel, x, y, x + 50, y + h);
+
+            GeoDrawChip(dc, g_geoChipAll, "All", g_geoFilterMode == GEO_FILTER_ALL && !g_geoFilterCountry[0],
+                        PtInRect(&g_geoChipAll, g_geoMousePos), g_ui.accent);
+            GeoDrawChip(dc, g_geoChipRisk, "High-Risk", g_geoFilterMode == GEO_FILTER_RISK,
+                        PtInRect(&g_geoChipRisk, g_geoMousePos), RGB(220, 38, 38));
+            GeoDrawChip(dc, g_geoChipBlocked, "Blocked", g_geoFilterMode == GEO_FILTER_BLOCKED,
+                        PtInRect(&g_geoChipBlocked, g_geoMousePos), RGB(234, 88, 12));
+            if (g_geoFilterCountry[0])
+            {
+                char cl[16];
+                snprintf(cl, sizeof(cl), "%s x", g_geoFilterCountry);
+                GeoDrawChip(dc, g_geoChipCountry, cl, 1, PtInRect(&g_geoChipCountry, g_geoMousePos), RGB(16, 185, 129));
+            }
+
+            GeoDrawChip(dc, g_geoTogArcs, "Arcs", g_geoShowArcs, PtInRect(&g_geoTogArcs, g_geoMousePos), RGB(37, 99, 235));
+            GeoDrawChip(dc, g_geoTogLabels, "Labels", g_geoShowLabels, PtInRect(&g_geoTogLabels, g_geoMousePos), RGB(37, 99, 235));
+            GeoDrawChip(dc, g_geoTogHeat, "Heat", g_geoShowHeat, PtInRect(&g_geoTogHeat, g_geoMousePos), RGB(147, 51, 234));
+            GeoDrawChip(dc, g_geoTogNight, "Night", g_geoShowNight, PtInRect(&g_geoTogNight, g_geoMousePos), RGB(51, 65, 85));
+            GeoDrawChip(dc, g_geoTogPanel, "Panel", g_geoShowPanel, PtInRect(&g_geoTogPanel, g_geoMousePos), RGB(37, 99, 235));
         }
 
-        /* Hover Tooltip Card */
-        if (g_geoHoverIdx >= 0 && g_geoHoverIdx < g_geoNodeCount)
+        /* Top-Right Map Navigation Controls (+, -, Fit, 1:1) */
+        {
+            int rx = mapRc.right - 10;
+            int ry = mapRc.top + 8;
+            SetRect(&g_geoBtnReset, rx - 34, ry, rx, ry + 26); rx -= 38;
+            SetRect(&g_geoBtnFit, rx - 34, ry, rx, ry + 26); rx -= 38;
+            SetRect(&g_geoBtnZoomOut, rx - 26, ry, rx, ry + 26); rx -= 30;
+            SetRect(&g_geoBtnZoomIn, rx - 26, ry, rx, ry + 26);
+
+            GeoDrawChip(dc, g_geoBtnZoomIn, "+", 0, PtInRect(&g_geoBtnZoomIn, g_geoMousePos), g_ui.accent);
+            GeoDrawChip(dc, g_geoBtnZoomOut, "-", 0, PtInRect(&g_geoBtnZoomOut, g_geoMousePos), g_ui.accent);
+            GeoDrawChip(dc, g_geoBtnFit, "Fit", 0, PtInRect(&g_geoBtnFit, g_geoMousePos), g_ui.accent);
+            GeoDrawChip(dc, g_geoBtnReset, "1:1", 0, PtInRect(&g_geoBtnReset, g_geoMousePos), g_ui.accent);
+        }
+
+        /* Bottom-Left Legend & Bottom-Right Cursor Country / Coordinates + Zoom */
+        {
+            RECT leg = {mapRc.left + 10, mapRc.bottom - 24, mapRc.right - 310, mapRc.bottom - 4};
+            RECT coordRc = {mapRc.right - 306, mapRc.bottom - 24, mapRc.right - 8, mapRc.bottom - 4};
+            char coordTxt[128];
+
+            SetTextColor(dc, g_ui.textSecondary);
+            DrawTextA(dc, "Wheel: Zoom  |  Drag: Pan  |  Right-Click: Menu  |  Green: You  |  Cyan: Normal  |  Red: Risk  |  Orange: Blocked",
+                      -1, &leg, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+
+            if (g_geoCursorInMap)
+            {
+                if (g_geoHoverCountryIdx >= 0 && g_geoHoverCountryIdx < GEO_MAP_COUNTRY_COUNT)
+                    snprintf(coordTxt, sizeof(coordTxt), "%s (%s)  |  %.2f%c, %.2f%c  |  %.1fx",
+                             kGeoMapCountries[g_geoHoverCountryIdx].name,
+                             kGeoMapCountries[g_geoHoverCountryIdx].cc,
+                             fabs(g_geoCursorLat), g_geoCursorLat >= 0 ? 'N' : 'S',
+                             fabs(g_geoCursorLon), g_geoCursorLon >= 0 ? 'E' : 'W', g_geoZoom);
+                else
+                    snprintf(coordTxt, sizeof(coordTxt), "Ocean  |  %.2f%c, %.2f%c  |  %.1fx",
+                             fabs(g_geoCursorLat), g_geoCursorLat >= 0 ? 'N' : 'S',
+                             fabs(g_geoCursorLon), g_geoCursorLon >= 0 ? 'E' : 'W', g_geoZoom);
+            }
+            else
+                snprintf(coordTxt, sizeof(coordTxt), "%s  |  %.1fx", g_geoHomeLabel, g_geoZoom);
+
+            UiDrawRoundedRect(dc, coordRc, 5, g_ui.isDark ? RGB(15, 22, 34) : RGB(248, 250, 253), g_ui.border, 1);
+            SetTextColor(dc, g_ui.textSecondary);
+            DrawTextA(dc, coordTxt, -1, &coordRc, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+        }
+
+        /* Collapsible Right-Side Live Drawer (Top Countries + Active Endpoints) */
+        g_geoListRowCount = 0;
+        if (showDrawer)
+        {
+            RECT pr = g_geoPanelRc;
+            int y = pr.top + 10;
+            int maxShowCountries = 5;
+            int maxConn = (g_geoCountryCount > 0 && g_geoCountries[0].connTotal > 0) ? g_geoCountries[0].connTotal : 1;
+
+            UiDrawRoundedRect(dc, pr, 8, g_ui.bgCard, g_ui.border, 1);
+
+            /* Section 1: Top Countries */
+            {
+                RECT hdr = {pr.left + 10, y, pr.right - 10, y + 18};
+                SelectObject(dc, g_fontSubheading ? g_fontSubheading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+                SetTextColor(dc, g_ui.textPrimary);
+                DrawTextA(dc, "Top Countries", -1, &hdr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+                y += 22;
+            }
+
+            SelectObject(dc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+            if (g_geoCountryCount == 0)
+            {
+                RECT emp = {pr.left + 10, y, pr.right - 10, y + 20};
+                SetTextColor(dc, g_ui.textMuted);
+                DrawTextA(dc, "No external endpoints yet...", -1, &emp, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+                y += 24;
+            }
+            else
+            {
+                for (i = 0; i < g_geoCountryCount && i < maxShowCountries; i++)
+                {
+                    GeoCountryStat *cs = &g_geoCountries[i];
+                    RECT rowRc = {pr.left + 8, y, pr.right - 8, y + 24};
+                    int activeC = (g_geoFilterCountry[0] && _stricmp(g_geoFilterCountry, cs->cc) == 0);
+                    int hovC = PtInRect(&rowRc, g_geoMousePos);
+                    int barMaxW = (rowRc.right - rowRc.left) - 8;
+                    int barW = (cs->connTotal * barMaxW) / maxConn;
+                    char lb[80];
+                    if (barW < 6) barW = 6;
+                    cs->barRc = rowRc;
+
+                    if (activeC || hovC)
+                        UiDrawRoundedRect(dc, rowRc, 5, activeC ? g_ui.bgNavActive : g_ui.bgCardHover,
+                                          activeC ? g_ui.accent : g_ui.border, 1);
+
+                    /* Mini progress bar at bottom of row */
+                    {
+                        RECT bgBar = {rowRc.left + 4, rowRc.bottom - 5, rowRc.right - 4, rowRc.bottom - 2};
+                        RECT fgBar = {rowRc.left + 4, rowRc.bottom - 5, rowRc.left + 4 + barW, rowRc.bottom - 2};
+                        HBRUSH bBg = CreateSolidBrush(g_ui.border);
+                        HBRUSH bFg = CreateSolidBrush(cs->riskCount > 0 ? RGB(239, 68, 68) : g_ui.accent);
+                        FillRect(dc, &bgBar, bBg);
+                        FillRect(dc, &fgBar, bFg);
+                        DeleteObject(bBg);
+                        DeleteObject(bFg);
+                    }
+
+                    snprintf(lb, sizeof(lb), "%.7s  %.39s", cs->cc, cs->country);
+                    {
+                        RECT trL = {rowRc.left + 5, rowRc.top + 1, rowRc.right - 44, rowRc.bottom - 6};
+                        RECT trR = {rowRc.right - 44, rowRc.top + 1, rowRc.right - 5, rowRc.bottom - 6};
+                        char cnt[24];
+                        snprintf(cnt, sizeof(cnt), "%d", cs->connTotal);
+                        SetTextColor(dc, g_ui.textPrimary);
+                        DrawTextA(dc, lb, -1, &trL, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                        SetTextColor(dc, g_ui.textSecondary);
+                        DrawTextA(dc, cnt, -1, &trR, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+                    }
+                    y += 26;
+                }
+            }
+
+            /* Clear unused country rects */
+            for (i = maxShowCountries; i < g_geoCountryCount; i++)
+                SetRectEmpty(&g_geoCountries[i].barRc);
+
+            /* Divider */
+            y += 4;
+            {
+                HPEN dp = CreatePen(PS_SOLID, 1, g_ui.border);
+                HPEN op = (HPEN)SelectObject(dc, dp);
+                MoveToEx(dc, pr.left + 8, y, NULL);
+                LineTo(dc, pr.right - 8, y);
+                SelectObject(dc, op);
+                DeleteObject(dp);
+            }
+            y += 8;
+
+            /* Section 2: Active Endpoints (scrollable) */
+            {
+                RECT hdr = {pr.left + 10, y, pr.right - 10, y + 18};
+                char title[48];
+                snprintf(title, sizeof(title), "Active Endpoints (%d)", visibleNodes);
+                SelectObject(dc, g_fontSubheading ? g_fontSubheading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+                SetTextColor(dc, g_ui.textPrimary);
+                DrawTextA(dc, title, -1, &hdr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+                y += 22;
+            }
+
+            SelectObject(dc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+            {
+                int rowH = 36;
+                int availRows = (pr.bottom - 8 - y) / rowH;
+                int visIdxList[GEO_NODES_MAX];
+                int visN = 0;
+
+                for (i = 0; i < g_geoNodeCount; i++)
+                    if (g_geoNodes[i].visible)
+                        visIdxList[visN++] = i;
+
+                if (availRows < 1) availRows = 1;
+                if (g_geoPanelScroll > visN - availRows)
+                    g_geoPanelScroll = visN - availRows;
+                if (g_geoPanelScroll < 0)
+                    g_geoPanelScroll = 0;
+
+                for (i = g_geoPanelScroll; i < visN && (y + rowH <= pr.bottom - 6); i++)
+                {
+                    int idx = visIdxList[i];
+                    const GeoMapNode *nd = &g_geoNodes[idx];
+                    RECT rRow = {pr.left + 6, y, pr.right - 6, y + rowH - 2};
+                    int isSel = (idx == g_geoSelectIdx);
+                    int isHov = (idx == g_geoHoverIdx);
+                    COLORREF dotCol = nd->blocked ? RGB(249, 115, 22)
+                                    : nd->highRisk ? RGB(239, 68, 68)
+                                                   : RGB(56, 189, 248);
+
+                    if (g_geoListRowCount < GEO_NODES_MAX)
+                    {
+                        g_geoListRowRc[g_geoListRowCount] = rRow;
+                        g_geoListRowNodeIdx[g_geoListRowCount] = idx;
+                        g_geoListRowCount++;
+                    }
+
+                    if (isSel || isHov)
+                        UiDrawRoundedRect(dc, rRow, 5, isSel ? g_ui.bgNavActive : g_ui.bgCardHover,
+                                          isSel ? g_ui.accent : g_ui.border, 1);
+
+                    /* Status dot */
+                    {
+                        HBRUSH db = CreateSolidBrush(dotCol);
+                        HBRUSH ob = (HBRUSH)SelectObject(dc, db);
+                        HPEN op = (HPEN)SelectObject(dc, GetStockObject(NULL_PEN));
+                        Ellipse(dc, rRow.left + 6, rRow.top + 13, rRow.left + 14, rRow.top + 21);
+                        SelectObject(dc, op);
+                        SelectObject(dc, ob);
+                        DeleteObject(db);
+                    }
+
+                    {
+                        char topL[80], subL[96], rtTxt[24];
+                        RECT r1 = {rRow.left + 18, rRow.top + 2, rRow.right - 38, rRow.top + 18};
+                        RECT r2 = {rRow.left + 18, rRow.top + 17, rRow.right - 6, rRow.bottom - 2};
+                        RECT r3 = {rRow.right - 38, rRow.top + 2, rRow.right - 6, rRow.top + 18};
+
+                        snprintf(topL, sizeof(topL), "%s", nd->proc);
+                        snprintf(rtTxt, sizeof(rtTxt), "x%d", nd->connCount);
+                        snprintf(subL, sizeof(subL), "%s, %s  |  %d km",
+                                 nd->city[0] ? nd->city : "?", nd->cc[0] ? nd->cc : "?", nd->distKm);
+
+                        SetTextColor(dc, g_ui.textPrimary);
+                        DrawTextA(dc, topL, -1, &r1, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                        SetTextColor(dc, g_ui.textSecondary);
+                        DrawTextA(dc, rtTxt, -1, &r3, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+                        SetTextColor(dc, g_ui.textMuted);
+                        DrawTextA(dc, subL, -1, &r2, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                    }
+                    y += rowH;
+                }
+            }
+        }
+
+        /* Rich Hover Tooltip Card (only when hovering a node on the map) */
+        if (g_geoHoverIdx >= 0 && g_geoHoverIdx < g_geoNodeCount && g_geoNodes[g_geoHoverIdx].visible)
         {
             const GeoMapNode *nd = &g_geoNodes[g_geoHoverIdx];
-            char l1[128], l2[128], l3[128];
-            int tw = 270, th = 72;
-            int tx = nd->screenX + 14;
-            int ty = nd->screenY - th - 10;
+            char l1[128], l2[140], l3[160], l4[140], rttBuf[24];
+            int tw = 310, th = 94;
+            int tx = nd->screenX + 16;
+            int ty = nd->screenY - th - 12;
             RECT box;
 
-            if (tx + tw > rc.right - 12) tx = nd->screenX - tw - 14;
-            if (ty < 48) ty = nd->screenY + 14;
+            if (tx + tw > mapRc.right - 8) tx = nd->screenX - tw - 16;
+            if (tx < mapRc.left + 8) tx = mapRc.left + 8;
+            if (ty < mapRc.top + 68) ty = nd->screenY + 16;
+            if (ty + th > mapRc.bottom - 28) ty = mapRc.bottom - th - 28;
+
             SetRect(&box, tx, ty, tx + tw, ty + th);
-            UiDrawRoundedRect(dc, box, 8, g_ui.tooltipBg, g_ui.accent, 1);
+            UiDrawRoundedRect(dc, box, 8, g_ui.tooltipBg,
+                              nd->blocked ? RGB(249, 115, 22) : nd->highRisk ? RGB(239, 68, 68) : g_ui.accent, 1);
+
+            if (nd->rttMs >= 0) snprintf(rttBuf, sizeof(rttBuf), " | %d ms", nd->rttMs);
+            else if (nd->rttMs == -2) snprintf(rttBuf, sizeof(rttBuf), " | ping...");
+            else rttBuf[0] = '\0';
 
             snprintf(l1, sizeof(l1), "%s (PID %lu)  [%s x%d]", nd->proc, (unsigned long)nd->pid, nd->proto, nd->connCount);
-            snprintf(l2, sizeof(l2), "%s, %s (%s)  |  %s", nd->city[0] ? nd->city : "?", nd->country, nd->cc, nd->ip);
-            snprintf(l3, sizeof(l3), "%s%s", nd->isp[0] ? nd->isp : "Unknown ISP",
+            snprintf(l2, sizeof(l2), "%s, %s (%s)  |  %d km%s",
+                     nd->city[0] ? nd->city : "?", nd->country, nd->cc, nd->distKm, rttBuf);
+            snprintf(l3, sizeof(l3), "%s %s  |  %s", nd->ip, nd->ports, CxDnsNome(nd->remoto));
+            snprintf(l4, sizeof(l4), "%s%s", nd->isp[0] ? nd->isp : "Unknown ISP",
                      nd->blocked ? "  [BLOCKED]" : nd->highRisk ? "  [HIGH-RISK]" : "");
 
             {
-                RECT r1 = {box.left + 10, box.top + 6, box.right - 10, box.top + 26};
+                RECT r1 = {box.left + 10, box.top + 6,  box.right - 10, box.top + 26};
                 RECT r2 = {box.left + 10, box.top + 26, box.right - 10, box.top + 46};
                 RECT r3 = {box.left + 10, box.top + 46, box.right - 10, box.top + 66};
+                RECT r4 = {box.left + 10, box.top + 66, box.right - 10, box.top + 88};
                 SelectObject(dc, g_fontBody ? g_fontBody : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
                 SetTextColor(dc, g_ui.tooltipText);
                 DrawTextA(dc, l1, -1, &r1, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
                 SelectObject(dc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
                 SetTextColor(dc, g_ui.textSecondary);
                 DrawTextA(dc, l2, -1, &r2, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-                SetTextColor(dc, nd->blocked ? RGB(249, 115, 22) : nd->highRisk ? RGB(248, 113, 113) : g_ui.textMuted);
+                SetTextColor(dc, g_ui.textMuted);
                 DrawTextA(dc, l3, -1, &r3, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+                SetTextColor(dc, nd->blocked ? RGB(249, 115, 22) : nd->highRisk ? RGB(248, 113, 113) : g_ui.textSecondary);
+                DrawTextA(dc, l4, -1, &r4, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
             }
         }
 
-        /* Bottom Action Bar when a node is selected */
+        /* Enhanced Bottom Action Bar when a node is selected */
         SetRectEmpty(&g_geoBtnBlockRc);
+        SetRectEmpty(&g_geoBtnInspectRc);
+        SetRectEmpty(&g_geoBtnPingRc);
+        SetRectEmpty(&g_geoBtnFilterRc);
         SetRectEmpty(&g_geoBtnKillRc);
         SetRectEmpty(&g_geoBtnClearRc);
         if (g_geoSelectIdx >= 0 && g_geoSelectIdx < g_geoNodeCount)
         {
             const GeoMapNode *nd = &g_geoNodes[g_geoSelectIdx];
-            RECT bar = {12, rc.bottom - 50, rc.right - 12, rc.bottom - 8};
-            char info[220];
+            RECT bar = {10, rc.bottom - 52, rc.right - 10, rc.bottom - 8};
+            char infoTop[220], infoSub[220], rttTxt[24];
+            int bx = bar.right - 8;
+
             UiDrawRoundedRect(dc, bar, 10, g_ui.bgCard, g_ui.border, 1);
 
-            SetRect(&g_geoBtnClearRc, bar.right - 72, bar.top + 7, bar.right - 10, bar.bottom - 7);
-            SetRect(&g_geoBtnKillRc, g_geoBtnClearRc.left - 116, bar.top + 7, g_geoBtnClearRc.left - 8, bar.bottom - 7);
-            SetRect(&g_geoBtnBlockRc, g_geoBtnKillRc.left - 156, bar.top + 7, g_geoBtnKillRc.left - 8, bar.bottom - 7);
+            SetRect(&g_geoBtnClearRc, bx - 54, bar.top + 8, bx, bar.bottom - 8); bx -= 60;
+            SetRect(&g_geoBtnKillRc, bx - 64, bar.top + 8, bx, bar.bottom - 8); bx -= 70;
+            SetRect(&g_geoBtnFilterRc, bx - 56, bar.top + 8, bx, bar.bottom - 8); bx -= 62;
+            SetRect(&g_geoBtnPingRc, bx - 52, bar.top + 8, bx, bar.bottom - 8); bx -= 58;
+            SetRect(&g_geoBtnInspectRc, bx - 66, bar.top + 8, bx, bar.bottom - 8); bx -= 72;
+            SetRect(&g_geoBtnBlockRc, bx - 128, bar.top + 8, bx, bar.bottom - 8);
 
-            snprintf(info, sizeof(info), "%s (PID %lu)  ->  %s, %s  (%s)  |  %s",
+            if (nd->rttMs >= 0) snprintf(rttTxt, sizeof(rttTxt), "%d ms", nd->rttMs);
+            else if (nd->rttMs == -2) snprintf(rttTxt, sizeof(rttTxt), "pinging...");
+            else if (nd->rttMs == -1) snprintf(rttTxt, sizeof(rttTxt), "no ICMP");
+            else snprintf(rttTxt, sizeof(rttTxt), "-");
+
+            snprintf(infoTop, sizeof(infoTop), "%s (PID %lu)  ->  %s, %s (%s)  |  %s%s",
                      nd->proc, (unsigned long)nd->pid,
-                     nd->city[0] ? nd->city : "?", nd->country, nd->ip, nd->isp);
+                     nd->city[0] ? nd->city : "?", nd->country, nd->cc, nd->ip, nd->ports);
+            snprintf(infoSub, sizeof(infoSub), "ISP: %s  |  Distance: %d km  |  RTT: %s  |  Conns: %d",
+                     nd->isp[0] ? nd->isp : "Unknown", nd->distKm, rttTxt, nd->connCount);
             {
-                RECT tr = {bar.left + 12, bar.top, g_geoBtnBlockRc.left - 10, bar.bottom};
+                RECT tr1 = {bar.left + 12, bar.top + 4, g_geoBtnBlockRc.left - 10, bar.top + 23};
+                RECT tr2 = {bar.left + 12, bar.top + 23, g_geoBtnBlockRc.left - 10, bar.bottom - 4};
                 SelectObject(dc, g_fontBody ? g_fontBody : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
                 SetTextColor(dc, g_ui.textPrimary);
-                DrawTextA(dc, info, -1, &tr, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                DrawTextA(dc, infoTop, -1, &tr1, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                SelectObject(dc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+                SetTextColor(dc, g_ui.textSecondary);
+                DrawTextA(dc, infoSub, -1, &tr2, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
             }
 
-            /* Action buttons */
             SelectObject(dc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
             UiDrawRoundedRect(dc, g_geoBtnBlockRc, 6,
                               nd->blocked ? RGB(16, 185, 129) : RGB(220, 38, 38),
                               nd->blocked ? RGB(16, 185, 129) : RGB(220, 38, 38), 1);
             SetTextColor(dc, RGB(255, 255, 255));
-            DrawTextA(dc, nd->blocked ? "Unblock Firewall" : "Block in Firewall", -1, &g_geoBtnBlockRc,
+            DrawTextA(dc, nd->blocked ? "Unblock FW" : "Block Firewall", -1, &g_geoBtnBlockRc,
                       DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
-            UiDrawRoundedRect(dc, g_geoBtnKillRc, 6, g_ui.bgBtn, g_ui.border, 1);
-            SetTextColor(dc, g_ui.textPrimary);
-            DrawTextA(dc, "Kill Process", -1, &g_geoBtnKillRc, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-
-            UiDrawRoundedRect(dc, g_geoBtnClearRc, 6, g_ui.bgBtn, g_ui.border, 1);
-            DrawTextA(dc, "Close", -1, &g_geoBtnClearRc, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+            GeoDrawChip(dc, g_geoBtnInspectRc, "Inspect", 0, PtInRect(&g_geoBtnInspectRc, g_geoMousePos), g_ui.accent);
+            GeoDrawChip(dc, g_geoBtnPingRc, "Ping", 0, PtInRect(&g_geoBtnPingRc, g_geoMousePos), g_ui.accent);
+            GeoDrawChip(dc, g_geoBtnFilterRc, "Filter", 0, PtInRect(&g_geoBtnFilterRc, g_geoMousePos), g_ui.accent);
+            GeoDrawChip(dc, g_geoBtnKillRc, "Kill", 0, PtInRect(&g_geoBtnKillRc, g_geoMousePos), RGB(220, 38, 38));
+            GeoDrawChip(dc, g_geoBtnClearRc, "Close", 0, PtInRect(&g_geoBtnClearRc, g_geoMousePos), g_ui.accent);
         }
 
         SelectObject(dc, oldFont);
@@ -1115,6 +2985,7 @@ static void GeoRadar_CreateControls(HWND hwndPai)
     {
         WNDCLASSA wc;
         ZeroMemory(&wc, sizeof(wc));
+        wc.style = CS_DBLCLKS;
         wc.lpfnWndProc = GeoRadarWndProc;
         wc.hInstance = hi;
         wc.hCursor = LoadCursor(NULL, IDC_ARROW);
@@ -1130,7 +3001,7 @@ static void GeoRadar_CreateControls(HWND hwndPai)
     UiEnableHoverButton(hBtnGeoToggle);
 
     hGeoRadarPanel = CreateWindowExA(0, "WinMonGeoRadarClass", "",
-                                     WS_CHILD | WS_BORDER,
+                                     WS_CHILD | WS_BORDER | WS_TABSTOP,
                                      0, 0, 100, 100, hwndPai, NULL, hi, NULL);
 }
 
@@ -1186,15 +3057,19 @@ static void GeoRadar_Cleanup(void)
 {
     if (hGeoRadarPanel && IsWindow(hGeoRadarPanel))
         KillTimer(hGeoRadarPanel, TIMER_ID_GEO_ANIM);
+    UiBackBufferFree(&g_geoBaseBB);
+    g_geoBaseValid = 0;
     if (g_geoLockReady)
     {
         int w = 0;
-        while (InterlockedCompareExchange(&g_geoWorkerRunning, 0, 0) && w < 100)
+        while ((InterlockedCompareExchange(&g_geoWorkerRunning, 0, 0) ||
+                InterlockedCompareExchange(&g_geoPingThreads, 0, 0) > 0) && w < 120)
         {
             Sleep(10);
             w++;
         }
-        if (InterlockedCompareExchange(&g_geoWorkerRunning, 0, 0) == 0)
+        if (InterlockedCompareExchange(&g_geoWorkerRunning, 0, 0) == 0 &&
+            InterlockedCompareExchange(&g_geoPingThreads, 0, 0) == 0)
         {
             DeleteCriticalSection(&g_geoLock);
             g_geoLockReady = 0;

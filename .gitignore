@@ -14,3 +14,4 @@ installer
 *.csv
 snapshot_*.txt
 portable.txt
+src/main.exe
