@@ -1166,6 +1166,7 @@ static void AtualizarLigacoes(void)
                  g_cxTruncadas ? " [list truncated]" : "");
         SetWindowTextA(hLabelLigCount, txt);
     }
+    GeoRadar_SyncConnections();
 }
 
 static void LvLigGetDispInfo(NMLVDISPINFOA *pdi)
@@ -1278,6 +1279,8 @@ static void MenuContextoLigacao(HWND hwnd, int visIdx)
     AppendMenuA(hMenu, MF_STRING, 3, "Copy local address");
     AppendMenuA(hMenu, MF_STRING | (strcmp(remoto, "*")==0 ? MF_GRAYED : 0), 6, "Geolocate remote IP in browser");
     AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
+    snprintf(txt, sizeof(txt), FwIsProcessBlocked(proc) ? "Unblock %s in Windows Firewall" : "Block %s in Windows Firewall", proc);
+    AppendMenuA(hMenu, MF_STRING | (pid <= 4 ? MF_GRAYED : 0), 7, txt);
     AppendMenuA(hMenu, MF_STRING | (pid <= 4 ? MF_GRAYED : 0), 4, "Open process history");
     AppendMenuA(hMenu, MF_STRING | (pid <= 4 ? MF_GRAYED : 0), 5, "Terminate process");
 
@@ -1300,6 +1303,9 @@ static void MenuContextoLigacao(HWND hwnd, int visIdx)
         break;
     case 6:
         { char ip[64], url[160]; if(CxExtrairIP(remoto,ip,sizeof(ip)) && !(strncmp(ip,"10.",3)==0 || strncmp(ip,"192.168.",8)==0 || strncmp(ip,"127.",4)==0 || strcmp(ip,"::1")==0)) { snprintf(url,sizeof(url),"https://ipinfo.io/%s",ip); ShellExecuteA(NULL,"open",url,NULL,NULL,SW_SHOWNORMAL); } else MessageBoxA(hwnd,"The address is local/private or cannot be parsed.","WinMon",MB_OK|MB_ICONINFORMATION); }
+        break;
+    case 7:
+        FwToggleProcessBlock(hwnd, pid, proc);
         break;
     case 4:
         AbrirDetalheProcesso(pid, proc);

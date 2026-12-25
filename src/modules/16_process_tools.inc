@@ -688,6 +688,9 @@ static void MenuContextoProcesso(HWND hwnd, const ProcessoInfo *src)
     AppendMenuA(m, MF_STRING, 3, "Open File Location");
     AppendMenuA(m, MF_STRING, 4, "Copy PID");
     AppendMenuA(m, MF_STRING, 5, "View connections for this process");
+    AppendMenuA(m, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(m, MF_STRING | (p.pid <= 4 ? MF_GRAYED : 0), 6,
+                FwIsProcessBlocked(p.exeFile) ? "Unblock in Windows Firewall" : "Block in Windows Firewall");
 
     GetCursorPos(&pt);
     cmd = (UINT)TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, NULL);
@@ -746,6 +749,9 @@ static void MenuContextoProcesso(HWND hwnd, const ProcessoInfo *src)
         break;
     case 5:
         MostrarLigacoesDoProcesso(p.exeFile);
+        break;
+    case 6:
+        FwToggleProcessBlock(hwnd, p.pid, p.exeFile);
         break;
     }
 }

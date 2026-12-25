@@ -1,0 +1,1388 @@
+/* 19 remote dashboard: Embedded Winsock2 HTTP/SSE telemetry server + native ISO 18004 QR Code
+ *
+ * Turns any smartphone, tablet, or browser on the local network into a live real-time
+ * second-screen telemetry dashboard & remote controller for WinMon — zero external dependencies.
+ */
+
+#define ID_REMOTE_DASH       1022
+#define WM_REMOTE_ACTION     (WM_APP + 40)
+#define WM_REMOTE_STATUS_UPD (WM_APP + 41)
+
+#define REMOTE_ACT_OVERLAY   1
+#define REMOTE_ACT_VOICE     2
+#define REMOTE_ACT_KILL      3
+
+#define REMOTE_DEFAULT_PORT  8765
+#define REMOTE_MAX_CLIENTS   12
+#define REMOTE_JSON_MAX      16384
+
+#define IDC_REM_TOGGLE       8601
+#define IDC_REM_COPY         8602
+#define IDC_REM_OPEN         8603
+#define IDC_REM_NEWPIN       8604
+
+/* ------------------------------------------------------------------------- */
+/* Pure-C ISO/IEC 18004 QR Code Generator (Version 3-L 29x29 & 4-L 33x33)    */
+/* ------------------------------------------------------------------------- */
+typedef struct
+{
+    int size;
+    BYTE modules[41][41]; /* 1 = dark, 0 = light */
+    BYTE isFunc[41][41];
+} WmQrCode;
+
+static BYTE QrGfMul(BYTE a, BYTE b)
+{
+    BYTE r = 0;
+    int i;
+    for (i = 0; i < 8; i++)
+    {
+        if (b & 1)
+            r ^= a;
+        {
+            int hi = a & 0x80;
+            a <<= 1;
+            if (hi)
+                a ^= 0x1D; /* 0x11D mod 256 */
+        }
+        b >>= 1;
+    }
+    return r;
+}
+
+static void QrComputeReedSolomon(const BYTE *data, int dataLen, BYTE *ecOut, int ecLen)
+{
+    BYTE gen[32];
+    int i, j;
+    BYTE root = 1;
+
+    memset(gen, 0, sizeof(gen));
+    gen[ecLen - 1] = 1;
+
+    for (i = 0; i < ecLen; i++)
+    {
+        for (j = 0; j < ecLen; j++)
+        {
+            gen[j] = QrGfMul(gen[j], root);
+            if (j + 1 < ecLen)
+                gen[j] ^= gen[j + 1];
+        }
+        root = QrGfMul(root, 0x02);
+    }
+
+    memset(ecOut, 0, (size_t)ecLen);
+    for (i = 0; i < dataLen; i++)
+    {
+        BYTE factor = data[i] ^ ecOut[0];
+        memmove(ecOut, ecOut + 1, (size_t)(ecLen - 1));
+        ecOut[ecLen - 1] = 0;
+        for (j = 0; j < ecLen; j++)
+            ecOut[j] ^= QrGfMul(gen[j], factor);
+    }
+}
+
+static void QrSetFunc(WmQrCode *qr, int x, int y, int dark)
+{
+    if (x < 0 || y < 0 || x >= qr->size || y >= qr->size)
+        return;
+    qr->modules[y][x] = (BYTE)(dark ? 1 : 0);
+    qr->isFunc[y][x] = 1;
+}
+
+static void QrDrawFinder(WmQrCode *qr, int cx, int cy)
+{
+    int dy, dx;
+    for (dy = -4; dy <= 4; dy++)
+    {
+        for (dx = -4; dx <= 4; dx++)
+        {
+            int dist = (abs(dx) > abs(dy)) ? abs(dx) : abs(dy);
+            int dark = (dist != 2 && dist != 4);
+            QrSetFunc(qr, cx + dx, cy + dy, dark);
+        }
+    }
+}
+
+static void QrDrawAlignment(WmQrCode *qr, int cx, int cy)
+{
+    int dy, dx;
+    for (dy = -2; dy <= 2; dy++)
+    {
+        for (dx = -2; dx <= 2; dx++)
+        {
+            int dist = (abs(dx) > abs(dy)) ? abs(dx) : abs(dy);
+            QrSetFunc(qr, cx + dx, cy + dy, dist != 1);
+        }
+    }
+}
+
+static void QrDrawFormatBits(WmQrCode *qr, int mask)
+{
+    /* EC Level L = 01 */
+    int data = (1 << 3) | (mask & 7);
+    int rem = data;
+    int i, bits;
+
+    for (i = 0; i < 10; i++)
+        rem = (rem << 1) ^ ((rem >> 9) * 0x537);
+    bits = ((data << 10) | rem) ^ 0x5412;
+
+    /* Copy 1 around top-left finder (MSB = bit 14 at (0,8) .. bit 0 at (8,0)) */
+    for (i = 0; i <= 5; i++)
+        QrSetFunc(qr, i, 8, (bits >> (14 - i)) & 1);
+    QrSetFunc(qr, 7, 8, (bits >> 8) & 1);
+    QrSetFunc(qr, 8, 8, (bits >> 7) & 1);
+    QrSetFunc(qr, 8, 7, (bits >> 6) & 1);
+    for (i = 0; i <= 5; i++)
+        QrSetFunc(qr, 8, 5 - i, (bits >> (5 - i)) & 1);
+
+    /* Copy 2 around bottom-left & top-right finders */
+    for (i = 0; i <= 6; i++)
+        QrSetFunc(qr, 8, qr->size - 1 - i, (bits >> (14 - i)) & 1);
+    for (i = 0; i <= 7; i++)
+        QrSetFunc(qr, qr->size - 8 + i, 8, (bits >> (7 - i)) & 1);
+}
+
+static int QrMaskBit(int mask, int x, int y)
+{
+    switch (mask)
+    {
+    case 0: return ((x + y) % 2) == 0;
+    case 1: return (y % 2) == 0;
+    case 2: return (x % 3) == 0;
+    case 3: return ((x + y) % 3) == 0;
+    case 4: return (((y / 2) + (x / 3)) % 2) == 0;
+    case 5: return (((x * y) % 2) + ((x * y) % 3)) == 0;
+    case 6: return ((((x * y) % 2) + ((x * y) % 3)) % 2) == 0;
+    default: return ((((x + y) % 2) + ((x * y) % 3)) % 2) == 0;
+    }
+}
+
+static int QrPenaltyScore(const WmQrCode *qr)
+{
+    int score = 0;
+    int y, x, run, darkCount = 0;
+    int s = qr->size;
+
+    /* Horizontal runs */
+    for (y = 0; y < s; y++)
+    {
+        run = 1;
+        for (x = 1; x < s; x++)
+        {
+            if (qr->modules[y][x] == qr->modules[y][x - 1])
+            {
+                run++;
+                if (run == 5) score += 3;
+                else if (run > 5) score += 1;
+            }
+            else
+                run = 1;
+        }
+    }
+    /* Vertical runs */
+    for (x = 0; x < s; x++)
+    {
+        run = 1;
+        for (y = 1; y < s; y++)
+        {
+            if (qr->modules[y][x] == qr->modules[y - 1][x])
+            {
+                run++;
+                if (run == 5) score += 3;
+                else if (run > 5) score += 1;
+            }
+            else
+                run = 1;
+        }
+    }
+    /* 2x2 blocks */
+    for (y = 0; y < s - 1; y++)
+    {
+        for (x = 0; x < s - 1; x++)
+        {
+            BYTE c = qr->modules[y][x];
+            if (c == qr->modules[y][x + 1] &&
+                c == qr->modules[y + 1][x] &&
+                c == qr->modules[y + 1][x + 1])
+                score += 3;
+        }
+    }
+    /* Balance */
+    for (y = 0; y < s; y++)
+        for (x = 0; x < s; x++)
+            if (qr->modules[y][x])
+                darkCount++;
+    {
+        int total = s * s;
+        int pct = (darkCount * 100) / total;
+        int diff = abs(pct - 50) / 5;
+        score += diff * 10;
+    }
+    return score;
+}
+
+static int QrEncodeText(const char *text, WmQrCode *qr)
+{
+    size_t len;
+    int dataCap, ecLen, alignPos;
+    BYTE codewords[128];
+    int bitPos = 0;
+    int i, x, y;
+
+    if (!text || !qr)
+        return 0;
+
+    len = strlen(text);
+    if (len == 0 || len > 78)
+        return 0;
+
+    memset(qr, 0, sizeof(*qr));
+    if (len <= 53)
+    {
+        /* Version 3-L: 29x29, 55 data + 15 EC */
+        qr->size = 29;
+        dataCap = 55;
+        ecLen = 15;
+        alignPos = 22;
+    }
+    else
+    {
+        /* Version 4-L: 33x33, 80 data + 20 EC */
+        qr->size = 33;
+        dataCap = 80;
+        ecLen = 20;
+        alignPos = 26;
+    }
+
+    memset(codewords, 0, sizeof(codewords));
+
+    /* Helper macro to append bits MSB-first */
+    #define QR_PUT_BITS(val, nbits) do { \
+        int _k; \
+        for (_k = (nbits) - 1; _k >= 0; _k--) { \
+            if (((val) >> _k) & 1) \
+                codewords[bitPos >> 3] |= (BYTE)(1u << (7 - (bitPos & 7))); \
+            bitPos++; \
+        } \
+    } while (0)
+
+    /* Byte mode (0100), 8-bit length, payload bytes, terminator */
+    QR_PUT_BITS(0x4, 4);
+    QR_PUT_BITS((int)len, 8);
+    for (i = 0; i < (int)len; i++)
+        QR_PUT_BITS((unsigned char)text[i], 8);
+    {
+        int maxBits = dataCap * 8;
+        int term = maxBits - bitPos;
+        if (term > 4) term = 4;
+        if (term > 0) QR_PUT_BITS(0, term);
+        while (bitPos & 7) QR_PUT_BITS(0, 1);
+    }
+    {
+        int byteIdx = bitPos >> 3;
+        int padToggle = 0;
+        while (byteIdx < dataCap)
+        {
+            codewords[byteIdx++] = padToggle ? 0x11 : 0xEC;
+            padToggle = !padToggle;
+        }
+    }
+    #undef QR_PUT_BITS
+
+    /* Reed-Solomon EC bytes */
+    QrComputeReedSolomon(codewords, dataCap, codewords + dataCap, ecLen);
+
+    /* Function patterns */
+    for (i = 0; i < qr->size; i++)
+    {
+        QrSetFunc(qr, 6, i, (i % 2) == 0);
+        QrSetFunc(qr, i, 6, (i % 2) == 0);
+    }
+    QrDrawFinder(qr, 3, 3);
+    QrDrawFinder(qr, qr->size - 4, 3);
+    QrDrawFinder(qr, 3, qr->size - 4);
+    QrDrawAlignment(qr, alignPos, alignPos);
+    QrSetFunc(qr, 8, qr->size - 8, 1); /* Dark module */
+    QrDrawFormatBits(qr, 0);           /* Reserve format areas */
+
+    /* Place data + EC bits in zig-zag order */
+    {
+        int totalBits = (dataCap + ecLen) * 8;
+        int idx = 0;
+        int right;
+        for (right = qr->size - 1; right >= 1; right -= 2)
+        {
+            int vert;
+            if (right == 6)
+                right = 5;
+            for (vert = 0; vert < qr->size; vert++)
+            {
+                int j;
+                int upward = ((right + 1) & 2) == 0;
+                y = upward ? (qr->size - 1 - vert) : vert;
+                for (j = 0; j < 2; j++)
+                {
+                    x = right - j;
+                    if (!qr->isFunc[y][x])
+                    {
+                        int bit = 0;
+                        if (idx < totalBits)
+                            bit = (codewords[idx >> 3] >> (7 - (idx & 7))) & 1;
+                        qr->modules[y][x] = (BYTE)bit;
+                        idx++;
+                    }
+                }
+            }
+        }
+    }
+
+    /* Evaluate all 8 masks and pick the lowest penalty */
+    {
+        int bestMask = 0;
+        int bestScore = 0x7FFFFFFF;
+        int m;
+        for (m = 0; m < 8; m++)
+        {
+            for (y = 0; y < qr->size; y++)
+                for (x = 0; x < qr->size; x++)
+                    if (!qr->isFunc[y][x] && QrMaskBit(m, x, y))
+                        qr->modules[y][x] ^= 1;
+            QrDrawFormatBits(qr, m);
+            {
+                int sc = QrPenaltyScore(qr);
+                if (sc < bestScore)
+                {
+                    bestScore = sc;
+                    bestMask = m;
+                }
+            }
+            /* Unapply mask */
+            for (y = 0; y < qr->size; y++)
+                for (x = 0; x < qr->size; x++)
+                    if (!qr->isFunc[y][x] && QrMaskBit(m, x, y))
+                        qr->modules[y][x] ^= 1;
+        }
+        /* Apply best mask permanently */
+        for (y = 0; y < qr->size; y++)
+            for (x = 0; x < qr->size; x++)
+                if (!qr->isFunc[y][x] && QrMaskBit(bestMask, x, y))
+                    qr->modules[y][x] ^= 1;
+        QrDrawFormatBits(qr, bestMask);
+    }
+
+    return 1;
+}
+
+static void QrDrawGdi(HDC dc, const WmQrCode *qr, RECT box)
+{
+    int quiet = 3;
+    int totalMods = qr->size + quiet * 2;
+    int availW = box.right - box.left;
+    int availH = box.bottom - box.top;
+    int side = (availW < availH) ? availW : availH;
+    int cell = side / totalMods;
+    int drawSize, ox, oy, x, y;
+    HBRUSH brWhite, brBlack;
+
+    if (cell < 2 || qr->size <= 0)
+        return;
+
+    drawSize = cell * totalMods;
+    ox = box.left + (availW - drawSize) / 2;
+    oy = box.top + (availH - drawSize) / 2;
+
+    /* Crisp white rounded card behind QR */
+    {
+        RECT card = {ox - 6, oy - 6, ox + drawSize + 6, oy + drawSize + 6};
+        UiDrawRoundedRect(dc, card, 12, RGB(255, 255, 255), RGB(220, 226, 236), 1);
+    }
+
+    brWhite = CreateSolidBrush(RGB(255, 255, 255));
+    brBlack = CreateSolidBrush(RGB(12, 16, 24));
+    {
+        RECT bg = {ox, oy, ox + drawSize, oy + drawSize};
+        FillRect(dc, &bg, brWhite);
+    }
+
+    for (y = 0; y < qr->size; y++)
+    {
+        for (x = 0; x < qr->size; x++)
+        {
+            if (qr->modules[y][x])
+            {
+                RECT r = {
+                    ox + (x + quiet) * cell,
+                    oy + (y + quiet) * cell,
+                    ox + (x + quiet + 1) * cell,
+                    oy + (y + quiet + 1) * cell};
+                FillRect(dc, &r, brBlack);
+            }
+        }
+    }
+
+    DeleteObject(brWhite);
+    DeleteObject(brBlack);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Remote Dashboard Server State & Thread-Safe Telemetry Snapshot            */
+/* ------------------------------------------------------------------------- */
+static HWND hBtnRemote = NULL;
+static HWND hRemoteDlg = NULL;
+static HWND hRemBtnToggle = NULL;
+static HWND hRemBtnCopy = NULL;
+static HWND hRemBtnOpen = NULL;
+static HWND hRemBtnPin = NULL;
+
+static CRITICAL_SECTION g_remLock;
+static int g_remLockReady = 0;
+static volatile LONG g_remRunning = 0;
+static volatile LONG g_remClients = 0;
+static SOCKET g_remListenSock = INVALID_SOCKET;
+static HANDLE g_remAcceptThread = NULL;
+static int g_remPort = REMOTE_DEFAULT_PORT;
+static char g_remLanIp[64] = "127.0.0.1";
+static char g_remPin[8] = "4829";
+static char g_remUrl[160] = "";
+static char g_remJson[REMOTE_JSON_MAX] = "{}";
+static WmQrCode g_remQr;
+static int g_remQrValid = 0;
+
+static void RemoteDash_EnsureLock(void)
+{
+    if (!g_remLockReady)
+    {
+        InitializeCriticalSection(&g_remLock);
+        g_remLockReady = 1;
+    }
+}
+
+static void RemoteDash_GeneratePin(void)
+{
+    unsigned int seed = (unsigned int)(GetTickCount64() ^ (ULONGLONG)GetCurrentProcessId() ^ (ULONGLONG)(uintptr_t)&g_remPin);
+    int pin = (int)((seed * 1103515245u + 12345u) % 9000u) + 1000;
+    snprintf(g_remPin, sizeof(g_remPin), "%04d", pin);
+}
+
+static void RemoteDash_DetectLanIp(char *out, size_t outSz)
+{
+    ULONG bufLen = 16384;
+    PIP_ADAPTER_ADDRESSES addrs = NULL;
+    DWORD ret;
+    char bestIp[64] = "";
+    int bestScore = -1;
+
+    strncpy_s(out, outSz, "127.0.0.1", _TRUNCATE);
+
+    addrs = (PIP_ADAPTER_ADDRESSES)malloc(bufLen);
+    if (!addrs)
+        return;
+
+    ret = GetAdaptersAddresses(AF_INET, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
+                               NULL, addrs, &bufLen);
+    if (ret == ERROR_BUFFER_OVERFLOW)
+    {
+        free(addrs);
+        addrs = (PIP_ADAPTER_ADDRESSES)malloc(bufLen);
+        if (!addrs)
+            return;
+        ret = GetAdaptersAddresses(AF_INET, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
+                                   NULL, addrs, &bufLen);
+    }
+
+    if (ret == NO_ERROR)
+    {
+        PIP_ADAPTER_ADDRESSES a;
+        for (a = addrs; a; a = a->Next)
+        {
+            PIP_ADAPTER_UNICAST_ADDRESS ua;
+            int score = 0;
+
+            if (a->OperStatus != IfOperStatusUp)
+                continue;
+            if (a->IfType == IF_TYPE_SOFTWARE_LOOPBACK)
+                continue;
+
+            if (a->IfType == IF_TYPE_IEEE80211) score = 30;
+            else if (a->IfType == IF_TYPE_ETHERNET_CSMACD) score = 25;
+            else score = 10;
+
+            /* Penalize virtual / VPN / WSL / Hyper-V adapters */
+            if (a->Description)
+            {
+                if (wcsstr(a->Description, L"Virtual") ||
+                    wcsstr(a->Description, L"Hyper-V") ||
+                    wcsstr(a->Description, L"VMware") ||
+                    wcsstr(a->Description, L"VirtualBox") ||
+                    wcsstr(a->Description, L"WSL") ||
+                    wcsstr(a->Description, L"Loopback"))
+                    score -= 20;
+            }
+
+            for (ua = a->FirstUnicastAddress; ua; ua = ua->Next)
+            {
+                if (ua->Address.lpSockaddr && ua->Address.lpSockaddr->sa_family == AF_INET)
+                {
+                    struct sockaddr_in *sin = (struct sockaddr_in *)ua->Address.lpSockaddr;
+                    char ip[64] = "";
+                    int ipScore = score;
+                    if (InetNtopA(AF_INET, &sin->sin_addr, ip, sizeof(ip)))
+                    {
+                        if (strncmp(ip, "169.254.", 8) == 0 || strncmp(ip, "127.", 4) == 0)
+                            continue;
+                        if (strncmp(ip, "192.168.", 8) == 0) ipScore += 15;
+                        else if (strncmp(ip, "10.", 3) == 0) ipScore += 10;
+                        else if (strncmp(ip, "172.", 4) == 0) ipScore += 8;
+
+                        if (ipScore > bestScore)
+                        {
+                            bestScore = ipScore;
+                            strncpy_s(bestIp, sizeof(bestIp), ip, _TRUNCATE);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    free(addrs);
+    if (bestIp[0])
+        strncpy_s(out, outSz, bestIp, _TRUNCATE);
+}
+
+static void RemoteDash_RebuildUrlAndQr(void)
+{
+    snprintf(g_remUrl, sizeof(g_remUrl), "http://%s:%d/?pin=%s", g_remLanIp, g_remPort, g_remPin);
+    g_remQrValid = QrEncodeText(g_remUrl, &g_remQr);
+}
+
+static void RemoteDash_JsonEscape(const char *src, char *dst, size_t dstSz)
+{
+    size_t i = 0;
+    if (!src || dstSz < 2)
+    {
+        if (dst && dstSz > 0) dst[0] = '\0';
+        return;
+    }
+    while (*src && i + 2 < dstSz)
+    {
+        unsigned char c = (unsigned char)*src++;
+        if (c == '"' || c == '\\')
+        {
+            if (i + 3 >= dstSz) break;
+            dst[i++] = '\\';
+            dst[i++] = (char)c;
+        }
+        else if (c < 0x20)
+        {
+            dst[i++] = ' ';
+        }
+        else
+        {
+            dst[i++] = (char)c;
+        }
+    }
+    dst[i] = '\0';
+}
+
+/* Called on the UI thread inside AtualizarMonitor() */
+static void RemoteDash_UpdateSnapshot(void)
+{
+    char buf[REMOTE_JSON_MAX];
+    int off = 0;
+    char host[64] = "Windows PC";
+    DWORD hostLen = sizeof(host);
+    double tempMax = ObterTemperaturaMaxima();
+    double pingMs = -1.0;
+    ULONGLONG upSec = GetTickCount64() / 1000ULL;
+    int i, count;
+    ProcessoInfo top[15];
+    int topN = 0;
+
+    if (!g_remRunning)
+        return;
+
+    RemoteDash_EnsureLock();
+    GetComputerNameA(host, &hostLen);
+
+    {
+        PingEstado pe;
+        WifiEstado we;
+        PingWifiObter(&pe, &we);
+        if (pe.ativo && !pe.semGateway && !isnan(pe.ultimoMs) && pe.ultimoMs >= 0.0)
+            pingMs = pe.ultimoMs;
+    }
+
+    /* Pick top 15 processes by CPU then RAM */
+    for (i = 0; i < totalListaProcessos; i++)
+    {
+        const ProcessoInfo *p = &listaProcessos[i];
+        int pos = topN;
+        if (p->pid == 0)
+            continue;
+        while (pos > 0 &&
+               (p->cpuPercent > top[pos - 1].cpuPercent + 0.05 ||
+                (fabs(p->cpuPercent - top[pos - 1].cpuPercent) <= 0.05 && p->memUsageMB > top[pos - 1].memUsageMB)))
+        {
+            if (pos < 15)
+                top[pos] = top[pos - 1];
+            pos--;
+        }
+        if (pos < 15)
+        {
+            top[pos] = *p;
+            if (topN < 15)
+                topN++;
+        }
+    }
+
+    {
+        char hostEsc[96];
+        RemoteDash_JsonEscape(host, hostEsc, sizeof(hostEsc));
+        off += snprintf(buf + off, sizeof(buf) - (size_t)off,
+                        "{\"host\":\"%s\",\"uptime\":%llu,\"alert\":%d,\"overlay\":%d,\"voice\":%d,"
+                        "\"cpu\":%.1f,\"cpuFreq\":%.0f,\"ram\":%.1f,\"gpu\":%.1f,\"vramUsed\":%.0f,\"vramTotal\":%.0f,"
+                        "\"temp\":%.1f,\"diskR\":%.2f,\"diskW\":%.2f,\"netD\":%.2f,\"netU\":%.2f,\"ping\":%.1f,"
+                        "\"disks\":[",
+                        hostEsc,
+                        (unsigned long long)upSec,
+                        alertaGlobalAtivo ? 1 : 0,
+                        overlayAtivo ? 1 : 0,
+                        TtsEstaAtivo() ? 1 : 0,
+                        ultimoCpuPercent,
+                        ultimoCpuFreqMHz,
+                        ultimoRamPercent,
+                        ultimoGpuPercent,
+                        ultimaVramUsadaMB >= 0.0 ? ultimaVramUsadaMB : 0.0,
+                        g_vramTotalMB,
+                        tempMax,
+                        ultimoDiskRead / 1048576.0,
+                        ultimoDiskWrite / 1048576.0,
+                        ultimoNetDown / 1048576.0,
+                        ultimoNetUp / 1048576.0,
+                        pingMs);
+    }
+
+    for (i = 0; i < g_diskHealthCount && off < REMOTE_JSON_MAX - 512; i++)
+    {
+        char mdl[96];
+        RemoteDash_JsonEscape(g_diskHealth[i].model, mdl, sizeof(mdl));
+        off += snprintf(buf + off, sizeof(buf) - (size_t)off,
+                        "%s{\"model\":\"%s\",\"bus\":\"%s\",\"temp\":%d,\"health\":%d,\"tbw\":%.1f,\"status\":%d}",
+                        i > 0 ? "," : "",
+                        mdl,
+                        g_diskHealth[i].busName,
+                        g_diskHealth[i].hasTemp ? g_diskHealth[i].tempC : -1,
+                        g_diskHealth[i].hasHealth ? g_diskHealth[i].healthPct : -1,
+                        g_diskHealth[i].hasTbw ? g_diskHealth[i].tbwTB : -1.0,
+                        g_diskHealth[i].status);
+    }
+
+    off += snprintf(buf + off, sizeof(buf) - (size_t)off, "],\"procs\":[");
+    count = topN;
+    for (i = 0; i < count && off < REMOTE_JSON_MAX - 256; i++)
+    {
+        char nm[128];
+        RemoteDash_JsonEscape(top[i].exeFile, nm, sizeof(nm));
+        off += snprintf(buf + off, sizeof(buf) - (size_t)off,
+                        "%s{\"pid\":%lu,\"name\":\"%s\",\"cpu\":%.1f,\"ram\":%llu,\"net\":%.1f}",
+                        i > 0 ? "," : "",
+                        (unsigned long)top[i].pid,
+                        nm,
+                        top[i].cpuPercent,
+                        (unsigned long long)top[i].memUsageMB,
+                        (top[i].netDownBps + top[i].netUpBps) / 1024.0);
+    }
+    snprintf(buf + off, sizeof(buf) - (size_t)off, "]}");
+
+    EnterCriticalSection(&g_remLock);
+    strncpy_s(g_remJson, sizeof(g_remJson), buf, _TRUNCATE);
+    LeaveCriticalSection(&g_remLock);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Self-contained Responsive Dark Mobile Web Dashboard (HTML5 + CSS + JS)    */
+/* ------------------------------------------------------------------------- */
+static const char kRemoteHtmlPart1[] =
+    "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
+    "<meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>"
+    "<title>WinMon Live</title><style>"
+    ":root{--bg:#0b0f17;--card:#141a26;--bdr:#222c3e;--txt:#e8eef8;--mut:#8b9bb4;--acc:#3b82f6;--ok:#10b981;--warn:#f59e0b;--err:#ef4444;}"
+    "*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}"
+    "body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:14px;padding-bottom:32px}"
+    ".hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:8px;flex-wrap:wrap}"
+    ".brand{display:flex;align-items:center;gap:10px}"
+    ".dot{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok);animation:p 1.8s infinite}"
+    ".dot.off{background:var(--err);box-shadow:0 0 10px var(--err);animation:none}"
+    "@keyframes p{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.85)}}"
+    "h1{font-size:18px;font-weight:700;letter-spacing:-.2px}.sub{font-size:12px;color:var(--mut)}"
+    ".acts{display:flex;gap:8px}"
+    ".btn{background:var(--card);color:var(--txt);border:1px solid var(--bdr);border-radius:10px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer;transition:.15s}"
+    ".btn:active{transform:scale(.96);background:#1d2638}.btn.on{border-color:var(--acc);color:#93c5fd}"
+    ".alert{display:none;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.5);color:#fca5a5;padding:10px 14px;border-radius:12px;margin-bottom:12px;font-size:13px;font-weight:600}"
+    ".grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}"
+    "@media(min-width:680px){.grid{grid-template-columns:repeat(3,1fr)}}"
+    ".card{background:var(--card);border:1px solid var(--bdr);border-radius:14px;padding:12px;position:relative;overflow:hidden}"
+    ".lbl{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.6px;display:flex;justify-content:space-between}"
+    ".val{font-size:24px;font-weight:700;margin:4px 0 6px;letter-spacing:-.5px}"
+    ".subv{font-size:11px;color:var(--mut);margin-bottom:6px}"
+    ".bar{height:5px;background:#1f293b;border-radius:4px;overflow:hidden}"
+    ".fill{height:100%;border-radius:4px;transition:width .4s ease}"
+    "canvas.sp{width:100%;height:34px;display:block;margin-top:6px}"
+    ".sec{font-size:13px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.6px;margin:14px 0 8px}"
+    ".disks{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px}"
+    ".dk{min-width:190px;background:var(--card);border:1px solid var(--bdr);border-radius:12px;padding:10px;font-size:12px}"
+    ".dk b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px}"
+    ".tbl{background:var(--card);border:1px solid var(--bdr);border-radius:14px;overflow:hidden}"
+    ".row{display:grid;grid-template-columns:1fr 56px 64px 52px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--bdr);font-size:12px;gap:6px}"
+    ".row.hd{font-size:11px;color:var(--mut);font-weight:700;text-transform:uppercase;background:#101520}"
+    ".row:last-child{border-bottom:none}"
+    ".pn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}"
+    ".pid{font-size:10px;color:var(--mut);display:block}"
+    ".kill{background:rgba(239,68,68,.14);color:#f87171;border:1px solid rgba(239,68,68,.35);border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer}"
+    ".kill:active{background:rgba(239,68,68,.35)}"
+    ".toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#1e293b;color:#fff;border:1px solid #334155;padding:9px 16px;border-radius:10px;font-size:12px;display:none;z-index:99}"
+    "</style></head><body>";
+
+static const char kRemoteHtmlPart2[] =
+    "<div class='hdr'><div class='brand'><div id='dot' class='dot'></div><div><h1 id='host'>WinMon Live</h1><div class='sub' id='up'>Connecting...</div></div></div>"
+    "<div class='acts'><button id='bOv' class='btn' onclick=\"act('overlay')\">Overlay</button><button class='btn' onclick=\"act('voice')\">Speak</button></div></div>"
+    "<div id='alrt' class='alert'>SYSTEM ALERT ACTIVE — Threshold exceeded</div>"
+    "<div class='grid'>"
+    "<div class='card'><div class='lbl'><span>CPU</span><span id='cFreq'></span></div><div class='val' id='vCpu'>--%</div><div class='bar'><div id='bCpu' class='fill' style='background:#3b82f6;width:0'></div></div><canvas id='sCpu' class='sp' width='160' height='34'></canvas></div>"
+    "<div class='card'><div class='lbl'><span>Memory</span><span>RAM</span></div><div class='val' id='vRam'>--%</div><div class='bar'><div id='bRam' class='fill' style='background:#a78bfa;width:0'></div></div><canvas id='sRam' class='sp' width='160' height='34'></canvas></div>"
+    "<div class='card'><div class='lbl'><span>GPU 3D</span><span id='vVram'></span></div><div class='val' id='vGpu'>--%</div><div class='bar'><div id='bGpu' class='fill' style='background:#c084fc;width:0'></div></div><canvas id='sGpu' class='sp' width='160' height='34'></canvas></div>"
+    "<div class='card'><div class='lbl'><span>Temp</span><span>Max</span></div><div class='val' id='vTmp'>--&deg;C</div><div class='bar'><div id='bTmp' class='fill' style='background:#f59e0b;width:0'></div></div><canvas id='sTmp' class='sp' width='160' height='34'></canvas></div>"
+    "<div class='card'><div class='lbl'><span>Disk I/O</span><span>R / W</span></div><div class='val' id='vDsk'>0.0</div><div class='subv' id='sDsk'>R 0.0 / W 0.0 MB/s</div><canvas id='cDsk' class='sp' width='160' height='34'></canvas></div>"
+    "<div class='card'><div class='lbl'><span>Network</span><span id='vPng'>-- ms</span></div><div class='val' id='vNet'>0.0</div><div class='subv' id='sNet'>D 0.0 / U 0.0 MB/s</div><canvas id='cNet' class='sp' width='160' height='34'></canvas></div>"
+    "</div>"
+    "<div id='dkSec' style='display:none'><div class='sec'>Storage Health (NVMe / S.M.A.R.T.)</div><div id='disks' class='disks'></div></div>"
+    "<div class='sec'>Top Processes (Remote Control)</div>"
+    "<div class='tbl'><div class='row hd'><div>Process</div><div>CPU</div><div>RAM</div><div>Action</div></div><div id='procs'></div></div>"
+    "<div id='toast' class='toast'></div>"
+    "<script>"
+    "const PIN=new URLSearchParams(location.search).get('pin')||'';"
+    "const H={cpu:[],ram:[],gpu:[],tmp:[],dsk:[],net:[]};const MAX=40;"
+    "function push(k,v){H[k].push(v);if(H[k].length>MAX)H[k].shift();}"
+    "function spark(id,arr,col,mx){const c=document.getElementById(id);if(!c||arr.length<2)return;const g=c.getContext('2d'),w=c.width,h=c.height;g.clearRect(0,0,w,h);let top=mx||Math.max(1,...arr);g.beginPath();arr.forEach((v,i)=>{const x=i*(w/(MAX-1)),y=h-Math.min(1,Math.max(0,v/top))*(h-4)-2;i?g.lineTo(x,y):g.moveTo(x,y)});g.strokeStyle=col;g.lineWidth=2;g.stroke();g.lineTo((arr.length-1)*(w/(MAX-1)),h);g.lineTo(0,h);g.closePath();g.fillStyle=col+'24';g.fill();}"
+    "function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(()=>t.style.display='none',2400);}"
+    "function fmtUp(s){const h=Math.floor(s/3600),m=Math.floor((s%3600)/60);return 'Up '+h+'h '+m+'m';}"
+    "function render(d){"
+    "document.getElementById('dot').className='dot';"
+    "document.getElementById('host').textContent=d.host||'WinMon Live';"
+    "document.getElementById('up').textContent=fmtUp(d.uptime||0)+' \u2022 Live 1Hz';"
+    "document.getElementById('alrt').style.display=d.alert?'block':'none';"
+    "document.getElementById('bOv').className='btn'+(d.overlay?' on':'');"
+    "document.getElementById('vCpu').textContent=d.cpu.toFixed(1)+'%';document.getElementById('cFreq').textContent=d.cpuFreq>0?(d.cpuFreq/1000).toFixed(2)+' GHz':'';document.getElementById('bCpu').style.width=Math.min(100,d.cpu)+'%';"
+    "document.getElementById('vRam').textContent=d.ram.toFixed(0)+'%';document.getElementById('bRam').style.width=Math.min(100,d.ram)+'%';"
+    "document.getElementById('vGpu').textContent=d.gpu.toFixed(1)+'%';document.getElementById('vVram').textContent=d.vramTotal>0?(d.vramUsed/1024).toFixed(1)+'/'+(d.vramTotal/1024).toFixed(1)+' GB':'';document.getElementById('bGpu').style.width=Math.min(100,d.gpu)+'%';"
+    "document.getElementById('vTmp').textContent=d.temp>0?d.temp.toFixed(0)+'\u00b0C':'N/A';document.getElementById('bTmp').style.width=Math.min(100,Math.max(0,d.temp))+'%';"
+    "const dTot=d.diskR+d.diskW;document.getElementById('vDsk').textContent=dTot.toFixed(1)+' MB/s';document.getElementById('sDsk').textContent='R '+d.diskR.toFixed(1)+' / W '+d.diskW.toFixed(1)+' MB/s';"
+    "const nTot=d.netD+d.netU;document.getElementById('vNet').textContent=nTot.toFixed(2)+' MB/s';document.getElementById('sNet').textContent='D '+d.netD.toFixed(2)+' / U '+d.netU.toFixed(2)+' MB/s';"
+    "document.getElementById('vPng').textContent=d.ping>=0?d.ping.toFixed(0)+' ms':'-- ms';"
+    "push('cpu',d.cpu);push('ram',d.ram);push('gpu',d.gpu);push('tmp',d.temp>0?d.temp:0);push('dsk',dTot);push('net',nTot);"
+    "spark('sCpu',H.cpu,'#3b82f6',100);spark('sRam',H.ram,'#a78bfa',100);spark('sGpu',H.gpu,'#c084fc',100);spark('sTmp',H.tmp,'#f59e0b',100);spark('cDsk',H.dsk,'#38bdf8',0);spark('cNet',H.net,'#34d399',0);"
+    "if(d.disks&&d.disks.length){document.getElementById('dkSec').style.display='block';document.getElementById('disks').innerHTML=d.disks.map(k=>`<div class='dk'><b>${k.model}</b><span style='color:${k.status==2?'#ef4444':k.status==1?'#f59e0b':'#10b981'}'>${k.bus} \u2022 ${k.health>=0?k.health+'%':'OK'}</span> \u2022 ${k.temp>=0?k.temp+'\u00b0C':'--'}</div>`).join('');}"
+    "if(d.procs){document.getElementById('procs').innerHTML=d.procs.map(p=>`<div class='row'><div class='pn'>${p.name}<span class='pid'>PID ${p.pid}</span></div><div>${p.cpu.toFixed(1)}%</div><div>${p.ram} MB</div><div><button class='kill' onclick='killP(${p.pid},\"${p.name.replace(/\"/g,\"\")}\")'>Kill</button></div></div>`).join('');}"
+    "}"
+    "async function act(cmd){const pin=PIN||prompt('Enter WinMon PIN:');if(!pin)return;const r=await fetch('/api/action?cmd='+cmd+'&pin='+encodeURIComponent(pin),{method:'POST'});const j=await r.json();toast(j.msg||'Done');}"
+    "async function killP(pid,nm){if(!confirm('Terminate '+nm+' (PID '+pid+')?'))return;const pin=PIN||prompt('Enter WinMon PIN:');if(!pin)return;const r=await fetch('/api/kill?pid='+pid+'&pin='+encodeURIComponent(pin),{method:'POST'});const j=await r.json();toast(j.msg||'Done');}"
+    "function connect(){const es=new EventSource('/api/stream');es.onmessage=e=>{try{render(JSON.parse(e.data))}catch(_){}};es.onerror=()=>{document.getElementById('dot').className='dot off';document.getElementById('up').textContent='Reconnecting...';es.close();setTimeout(connect,2000);};}"
+    "fetch('/api/metrics').then(r=>r.json()).then(render).catch(()=>{});connect();"
+    "</script></body></html>";
+
+/* ------------------------------------------------------------------------- */
+/* HTTP Helper & Client Worker Thread                                        */
+/* ------------------------------------------------------------------------- */
+static int RemoteSendAll(SOCKET s, const char *buf, int len)
+{
+    int sent = 0;
+    while (sent < len)
+    {
+        int r = send(s, buf + sent, len - sent, 0);
+        if (r <= 0)
+            return 0;
+        sent += r;
+    }
+    return 1;
+}
+
+static int RemoteQueryParam(const char *path, const char *key, char *out, size_t outSz)
+{
+    const char *q = strchr(path, '?');
+    size_t klen = strlen(key);
+    out[0] = '\0';
+    if (!q)
+        return 0;
+    q++;
+    while (*q)
+    {
+        if (strncmp(q, key, klen) == 0 && q[klen] == '=')
+        {
+            size_t i = 0;
+            q += klen + 1;
+            while (*q && *q != '&' && *q != ' ' && i + 1 < outSz)
+                out[i++] = *q++;
+            out[i] = '\0';
+            return 1;
+        }
+        q = strchr(q, '&');
+        if (!q)
+            break;
+        q++;
+    }
+    return 0;
+}
+
+static DWORD WINAPI RemoteClientThread(LPVOID param)
+{
+    SOCKET cs = (SOCKET)(uintptr_t)param;
+    char req[2048];
+    int n;
+    DWORD timeout = 5000;
+
+    InterlockedIncrement(&g_remClients);
+    if (hRemoteDlg && IsWindow(hRemoteDlg))
+        PostMessageA(hRemoteDlg, WM_REMOTE_STATUS_UPD, 0, 0);
+
+    setsockopt(cs, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout, sizeof(timeout));
+    setsockopt(cs, SOL_SOCKET, SO_SNDTIMEO, (const char *)&timeout, sizeof(timeout));
+
+    n = recv(cs, req, (int)sizeof(req) - 1, 0);
+    if (n > 0)
+    {
+        char method[16] = "", path[512] = "";
+        req[n] = '\0';
+        sscanf_s(req, "%15s %511s", method, (unsigned)sizeof(method), path, (unsigned)sizeof(path));
+
+        if (strcmp(method, "GET") == 0 && (strcmp(path, "/") == 0 || strncmp(path, "/?", 2) == 0))
+        {
+            size_t len1 = sizeof(kRemoteHtmlPart1) - 1;
+            size_t len2 = sizeof(kRemoteHtmlPart2) - 1;
+            char hdr[256];
+            int hlen = snprintf(hdr, sizeof(hdr),
+                                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
+                                "Cache-Control: no-store\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
+                                len1 + len2);
+            if (RemoteSendAll(cs, hdr, hlen) &&
+                RemoteSendAll(cs, kRemoteHtmlPart1, (int)len1))
+                RemoteSendAll(cs, kRemoteHtmlPart2, (int)len2);
+        }
+        else if (strcmp(method, "GET") == 0 && strncmp(path, "/api/metrics", 12) == 0)
+        {
+            char snap[REMOTE_JSON_MAX];
+            char hdr[256];
+            int hlen;
+            RemoteDash_EnsureLock();
+            EnterCriticalSection(&g_remLock);
+            strncpy_s(snap, sizeof(snap), g_remJson, _TRUNCATE);
+            LeaveCriticalSection(&g_remLock);
+
+            hlen = snprintf(hdr, sizeof(hdr),
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                            "Cache-Control: no-store\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
+                            strlen(snap));
+            if (RemoteSendAll(cs, hdr, hlen))
+                RemoteSendAll(cs, snap, (int)strlen(snap));
+        }
+        else if (strcmp(method, "GET") == 0 && strncmp(path, "/api/stream", 11) == 0)
+        {
+            const char *sseHdr =
+                "HTTP/1.1 200 OK\r\n"
+                "Content-Type: text/event-stream\r\n"
+                "Cache-Control: no-cache\r\n"
+                "Connection: keep-alive\r\n\r\n";
+            if (RemoteSendAll(cs, sseHdr, (int)strlen(sseHdr)))
+            {
+                while (g_remRunning)
+                {
+                    char snap[REMOTE_JSON_MAX];
+                    char frame[REMOTE_JSON_MAX + 32];
+                    int flen;
+                    RemoteDash_EnsureLock();
+                    EnterCriticalSection(&g_remLock);
+                    strncpy_s(snap, sizeof(snap), g_remJson, _TRUNCATE);
+                    LeaveCriticalSection(&g_remLock);
+
+                    flen = snprintf(frame, sizeof(frame), "data: %s\n\n", snap);
+                    if (!RemoteSendAll(cs, frame, flen))
+                        break;
+                    Sleep(1000);
+                }
+            }
+        }
+        else if (strcmp(method, "POST") == 0 && strncmp(path, "/api/kill", 9) == 0)
+        {
+            char pin[32] = "", pidStr[32] = "";
+            char body[160];
+            char hdr[256];
+            RemoteQueryParam(path, "pin", pin, sizeof(pin));
+            RemoteQueryParam(path, "pid", pidStr, sizeof(pidStr));
+            if (strcmp(pin, g_remPin) != 0)
+            {
+                snprintf(body, sizeof(body), "{\"ok\":false,\"msg\":\"Invalid PIN\"}");
+            }
+            else
+            {
+                DWORD pid = (DWORD)strtoul(pidStr, NULL, 10);
+                if (pid <= 4 || pid == GetCurrentProcessId())
+                {
+                    snprintf(body, sizeof(body), "{\"ok\":false,\"msg\":\"Protected system process\"}");
+                }
+                else
+                {
+                    HANDLE hp = OpenProcess(PROCESS_TERMINATE, FALSE, pid);
+                    if (hp && TerminateProcess(hp, 0))
+                    {
+                        CloseHandle(hp);
+                        snprintf(body, sizeof(body), "{\"ok\":true,\"msg\":\"Terminated PID %lu\"}", (unsigned long)pid);
+                        if (hMainWindow)
+                            PostMessageA(hMainWindow, WM_REMOTE_ACTION, REMOTE_ACT_KILL, (LPARAM)pid);
+                    }
+                    else
+                    {
+                        if (hp) CloseHandle(hp);
+                        snprintf(body, sizeof(body), "{\"ok\":false,\"msg\":\"Access denied for PID %lu\"}", (unsigned long)pid);
+                    }
+                }
+            }
+            {
+                int hlen = snprintf(hdr, sizeof(hdr),
+                                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                    "Content-Length: %zu\r\nConnection: close\r\n\r\n",
+                                    strlen(body));
+                if (RemoteSendAll(cs, hdr, hlen))
+                    RemoteSendAll(cs, body, (int)strlen(body));
+            }
+        }
+        else if (strcmp(method, "POST") == 0 && strncmp(path, "/api/action", 11) == 0)
+        {
+            char pin[32] = "", cmd[32] = "";
+            char body[160];
+            char hdr[256];
+            RemoteQueryParam(path, "pin", pin, sizeof(pin));
+            RemoteQueryParam(path, "cmd", cmd, sizeof(cmd));
+            if (strcmp(pin, g_remPin) != 0)
+            {
+                snprintf(body, sizeof(body), "{\"ok\":false,\"msg\":\"Invalid PIN\"}");
+            }
+            else if (strcmp(cmd, "overlay") == 0)
+            {
+                if (hMainWindow) PostMessageA(hMainWindow, WM_REMOTE_ACTION, REMOTE_ACT_OVERLAY, 0);
+                snprintf(body, sizeof(body), "{\"ok\":true,\"msg\":\"Toggled desktop overlay\"}");
+            }
+            else if (strcmp(cmd, "voice") == 0)
+            {
+                if (hMainWindow) PostMessageA(hMainWindow, WM_REMOTE_ACTION, REMOTE_ACT_VOICE, 0);
+                snprintf(body, sizeof(body), "{\"ok\":true,\"msg\":\"Speaking status on PC\"}");
+            }
+            else
+            {
+                snprintf(body, sizeof(body), "{\"ok\":false,\"msg\":\"Unknown command\"}");
+            }
+            {
+                int hlen = snprintf(hdr, sizeof(hdr),
+                                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                    "Content-Length: %zu\r\nConnection: close\r\n\r\n",
+                                    strlen(body));
+                if (RemoteSendAll(cs, hdr, hlen))
+                    RemoteSendAll(cs, body, (int)strlen(body));
+            }
+        }
+        else
+        {
+            const char *nf = "HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\nConnection: close\r\n\r\nNot Found";
+            RemoteSendAll(cs, nf, (int)strlen(nf));
+        }
+    }
+
+    closesocket(cs);
+    InterlockedDecrement(&g_remClients);
+    if (hRemoteDlg && IsWindow(hRemoteDlg))
+        PostMessageA(hRemoteDlg, WM_REMOTE_STATUS_UPD, 0, 0);
+    return 0;
+}
+
+static DWORD WINAPI RemoteAcceptThread(LPVOID param)
+{
+    (void)param;
+    while (g_remRunning)
+    {
+        fd_set rfds;
+        struct timeval tv;
+        SOCKET ls = g_remListenSock;
+        int r;
+
+        if (ls == INVALID_SOCKET)
+            break;
+
+        FD_ZERO(&rfds);
+        FD_SET(ls, &rfds);
+        tv.tv_sec = 0;
+        tv.tv_usec = 250000;
+
+        r = select(0, &rfds, NULL, NULL, &tv);
+        if (r > 0 && FD_ISSET(ls, &rfds))
+        {
+            SOCKET cs = accept(ls, NULL, NULL);
+            if (cs != INVALID_SOCKET)
+            {
+                if (InterlockedCompareExchange(&g_remClients, 0, 0) >= REMOTE_MAX_CLIENTS)
+                {
+                    closesocket(cs);
+                }
+                else
+                {
+                    HANDLE th = CreateThread(NULL, 0, RemoteClientThread, (LPVOID)(uintptr_t)cs, 0, NULL);
+                    if (th)
+                        CloseHandle(th);
+                    else
+                        closesocket(cs);
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+static void RemoteDash_UpdateButtonUI(void)
+{
+    if (hBtnRemote)
+    {
+        SetWindowTextA(hBtnRemote, g_remRunning ? "Remote: ON" : "Remote");
+        InvalidateRect(hBtnRemote, NULL, FALSE);
+    }
+    if (hRemBtnToggle && IsWindow(hRemBtnToggle))
+        SetWindowTextA(hRemBtnToggle, g_remRunning ? "Stop Server" : "Start Server");
+    if (hRemoteDlg && IsWindow(hRemoteDlg))
+        InvalidateRect(hRemoteDlg, NULL, FALSE);
+}
+
+static int RemoteDash_Start(void)
+{
+    struct sockaddr_in addr;
+    int opt = 1;
+    int portTry;
+
+    if (g_remRunning)
+        return 1;
+
+    RemoteDash_EnsureLock();
+    RemoteDash_DetectLanIp(g_remLanIp, sizeof(g_remLanIp));
+    RemoteDash_GeneratePin();
+
+    g_remListenSock = INVALID_SOCKET;
+    for (portTry = REMOTE_DEFAULT_PORT; portTry < REMOTE_DEFAULT_PORT + 10; portTry++)
+    {
+        SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (s == INVALID_SOCKET)
+            continue;
+        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char *)&opt, sizeof(opt));
+        ZeroMemory(&addr, sizeof(addr));
+        addr.sin_family = AF_INET;
+        addr.sin_addr.s_addr = INADDR_ANY;
+        addr.sin_port = htons((u_short)portTry);
+        if (bind(s, (struct sockaddr *)&addr, sizeof(addr)) == 0 && listen(s, 8) == 0)
+        {
+            g_remListenSock = s;
+            g_remPort = portTry;
+            break;
+        }
+        closesocket(s);
+    }
+
+    if (g_remListenSock == INVALID_SOCKET)
+        return 0;
+
+    RemoteDash_RebuildUrlAndQr();
+    InterlockedExchange(&g_remRunning, 1);
+    RemoteDash_UpdateSnapshot();
+
+    g_remAcceptThread = CreateThread(NULL, 0, RemoteAcceptThread, NULL, 0, NULL);
+    if (!g_remAcceptThread)
+    {
+        InterlockedExchange(&g_remRunning, 0);
+        closesocket(g_remListenSock);
+        g_remListenSock = INVALID_SOCKET;
+        return 0;
+    }
+
+    RemoteDash_UpdateButtonUI();
+    TtsAnunciarAcao("Remote mobile dashboard started.");
+    return 1;
+}
+
+static void RemoteDash_Stop(void)
+{
+    if (!g_remRunning)
+        return;
+
+    InterlockedExchange(&g_remRunning, 0);
+    if (g_remListenSock != INVALID_SOCKET)
+    {
+        closesocket(g_remListenSock);
+        g_remListenSock = INVALID_SOCKET;
+    }
+    if (g_remAcceptThread)
+    {
+        WaitForSingleObject(g_remAcceptThread, 1000);
+        CloseHandle(g_remAcceptThread);
+        g_remAcceptThread = NULL;
+    }
+    RemoteDash_UpdateButtonUI();
+    TtsAnunciarAcao("Remote mobile dashboard stopped.");
+}
+
+static void RemoteDash_HandleAction(WPARAM wParam, LPARAM lParam)
+{
+    if (wParam == REMOTE_ACT_OVERLAY)
+    {
+        ToggleOverlay();
+    }
+    else if (wParam == REMOTE_ACT_VOICE)
+    {
+        TtsLerResumoAgora();
+    }
+    else if (wParam == REMOTE_ACT_KILL)
+    {
+        char msg[96];
+        snprintf(msg, sizeof(msg), "Remote device terminated process %lu.", (unsigned long)lParam);
+        TtsAnunciarAcao(msg);
+    }
+}
+
+static void RemoteDash_Cleanup(void)
+{
+    RemoteDash_Stop();
+    if (hRemoteDlg && IsWindow(hRemoteDlg))
+    {
+        DestroyWindow(hRemoteDlg);
+        hRemoteDlg = NULL;
+    }
+    if (g_remLockReady)
+    {
+        DeleteCriticalSection(&g_remLock);
+        g_remLockReady = 0;
+    }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Native QR Code & Control Window                                           */
+/* ------------------------------------------------------------------------- */
+static LRESULT CALLBACK RemoteDashWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    switch (msg)
+    {
+    case WM_CREATE:
+    {
+        HINSTANCE hi = GetModuleHandle(NULL);
+        hRemBtnToggle = CreateWindowExA(0, "BUTTON", g_remRunning ? "Stop Server" : "Start Server",
+                                        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+                                        24, 388, 120, 32, hwnd, (HMENU)(UINT_PTR)IDC_REM_TOGGLE, hi, NULL);
+        hRemBtnCopy = CreateWindowExA(0, "BUTTON", "Copy URL",
+                                      WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+                                      152, 388, 96, 32, hwnd, (HMENU)(UINT_PTR)IDC_REM_COPY, hi, NULL);
+        hRemBtnOpen = CreateWindowExA(0, "BUTTON", "Open Local",
+                                      WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+                                      256, 388, 96, 32, hwnd, (HMENU)(UINT_PTR)IDC_REM_OPEN, hi, NULL);
+        hRemBtnPin = CreateWindowExA(0, "BUTTON", "New PIN",
+                                     WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+                                     360, 388, 86, 32, hwnd, (HMENU)(UINT_PTR)IDC_REM_NEWPIN, hi, NULL);
+        UiEnableHoverButton(hRemBtnToggle);
+        UiEnableHoverButton(hRemBtnCopy);
+        UiEnableHoverButton(hRemBtnOpen);
+        UiEnableHoverButton(hRemBtnPin);
+        return 0;
+    }
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_REMOTE_STATUS_UPD:
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+    case WM_DRAWITEM:
+    {
+        DRAWITEMSTRUCT *dis = (DRAWITEMSTRUCT *)lParam;
+        if (dis && dis->CtlType == ODT_BUTTON)
+        {
+            int accent = (dis->CtlID == IDC_REM_TOGGLE && g_remRunning);
+            UiDrawToolbarButton(dis, accent);
+            return TRUE;
+        }
+        break;
+    }
+    case WM_PAINT:
+    {
+        PAINTSTRUCT ps;
+        HDC paint = BeginPaint(hwnd, &ps);
+        RECT rc;
+        HDC dc;
+        HBITMAP bmp, oldBmp;
+        HBRUSH br;
+        HFONT oldF;
+
+        GetClientRect(hwnd, &rc);
+        dc = CreateCompatibleDC(paint);
+        bmp = CreateCompatibleBitmap(paint, rc.right, rc.bottom);
+        if (!dc || !bmp)
+        {
+            if (dc) DeleteDC(dc);
+            if (bmp) DeleteObject(bmp);
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        oldBmp = (HBITMAP)SelectObject(dc, bmp);
+
+        br = CreateSolidBrush(g_ui.bgWindow);
+        FillRect(dc, &rc, br);
+        DeleteObject(br);
+
+        SetBkMode(dc, TRANSPARENT);
+        oldF = (HFONT)SelectObject(dc, g_fontHeading ? g_fontHeading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+        SetTextColor(dc, g_ui.textPrimary);
+        {
+            RECT t = {24, 16, rc.right - 24, 42};
+            DrawTextA(dc, "Remote Mobile Dashboard", -1, &t, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        }
+
+        SelectObject(dc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+        SetTextColor(dc, g_ui.textSecondary);
+        {
+            RECT t = {24, 42, rc.right - 24, 62};
+            DrawTextA(dc, "Scan with your phone camera on the same Wi-Fi to view live telemetry",
+                      -1, &t, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        }
+
+        /* Status pill */
+        {
+            char st[128];
+            RECT pill = {24, 68, rc.right - 24, 98};
+            COLORREF bg = g_remRunning ? g_ui.okBg : g_ui.bgCard;
+            COLORREF fg = g_remRunning ? g_ui.okText : g_ui.textSecondary;
+            UiDrawRoundedRect(dc, pill, 8, bg, g_ui.border, 1);
+            if (g_remRunning)
+                snprintf(st, sizeof(st), "LIVE on %s:%d   |   PIN: %s   |   Clients: %ld",
+                         g_remLanIp, g_remPort, g_remPin,
+                         (long)InterlockedCompareExchange(&g_remClients, 0, 0));
+            else
+                snprintf(st, sizeof(st), "Server stopped — click Start Server to begin streaming");
+            SelectObject(dc, g_fontBody ? g_fontBody : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+            SetTextColor(dc, fg);
+            DrawTextA(dc, st, -1, &pill, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+        }
+
+        /* QR Code area */
+        {
+            RECT qrBox = {24, 112, rc.right - 24, 344};
+            if (g_remRunning && g_remQrValid)
+            {
+                QrDrawGdi(dc, &g_remQr, qrBox);
+            }
+            else
+            {
+                UiDrawRoundedRect(dc, qrBox, 12, g_ui.bgCard, g_ui.border, 1);
+                SetTextColor(dc, g_ui.textMuted);
+                DrawTextA(dc, "QR Code will appear here when server is running",
+                          -1, &qrBox, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+            }
+        }
+
+        /* URL readout */
+        {
+            RECT uBox = {24, 352, rc.right - 24, 378};
+            SelectObject(dc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+            SetTextColor(dc, g_remRunning ? g_ui.accent : g_ui.textMuted);
+            DrawTextA(dc, g_remRunning ? g_remUrl : "http://(stopped)", -1, &uBox,
+                      DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+        }
+
+        SelectObject(dc, oldF);
+        BitBlt(paint, 0, 0, rc.right, rc.bottom, dc, 0, 0, SRCCOPY);
+        SelectObject(dc, oldBmp);
+        DeleteObject(bmp);
+        DeleteDC(dc);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    case WM_COMMAND:
+        if (HIWORD(wParam) == BN_CLICKED)
+        {
+            switch (LOWORD(wParam))
+            {
+            case IDC_REM_TOGGLE:
+                if (g_remRunning)
+                    RemoteDash_Stop();
+                else if (!RemoteDash_Start())
+                    MessageBoxA(hwnd, "Could not bind HTTP server port (8765-8774).", "WinMon", MB_OK | MB_ICONERROR);
+                return 0;
+            case IDC_REM_COPY:
+                if (g_remRunning && g_remUrl[0])
+                {
+                    CopiarTextoClipboard(hwnd, g_remUrl);
+                    TtsAnunciarAcao("Dashboard URL copied.");
+                }
+                return 0;
+            case IDC_REM_OPEN:
+                if (g_remRunning)
+                {
+                    char localUrl[128];
+                    snprintf(localUrl, sizeof(localUrl), "http://127.0.0.1:%d/?pin=%s", g_remPort, g_remPin);
+                    ShellExecuteA(NULL, "open", localUrl, NULL, NULL, SW_SHOWNORMAL);
+                }
+                return 0;
+            case IDC_REM_NEWPIN:
+                RemoteDash_GeneratePin();
+                if (g_remRunning)
+                {
+                    RemoteDash_RebuildUrlAndQr();
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
+                return 0;
+            }
+        }
+        break;
+    case WM_CLOSE:
+        DestroyWindow(hwnd);
+        hRemoteDlg = NULL;
+        hRemBtnToggle = hRemBtnCopy = hRemBtnOpen = hRemBtnPin = NULL;
+        return 0;
+    }
+    return DefWindowProcA(hwnd, msg, wParam, lParam);
+}
+
+static void RemoteDash_OpenDialog(HWND hwndPai)
+{
+    static int clsReg = 0;
+    if (!clsReg)
+    {
+        WNDCLASSA wc;
+        ZeroMemory(&wc, sizeof(wc));
+        wc.lpfnWndProc = RemoteDashWndProc;
+        wc.hInstance = GetModuleHandle(NULL);
+        wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+        wc.lpszClassName = "WinMonRemoteDashClass";
+        if (RegisterClassA(&wc))
+            clsReg = 1;
+    }
+
+    if (!g_remRunning)
+        RemoteDash_Start();
+
+    if (hRemoteDlg && IsWindow(hRemoteDlg))
+    {
+        ShowWindow(hRemoteDlg, SW_SHOW);
+        SetForegroundWindow(hRemoteDlg);
+        InvalidateRect(hRemoteDlg, NULL, FALSE);
+        return;
+    }
+
+    hRemoteDlg = CreateWindowExA(
+        WS_EX_DLGMODALFRAME,
+        "WinMonRemoteDashClass",
+        "WinMon — Remote Mobile Dashboard",
+        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+        CW_USEDEFAULT, CW_USEDEFAULT, 486, 474,
+        hwndPai, NULL, GetModuleHandle(NULL), NULL);
+    if (hRemoteDlg)
+        UiApplyWindowFrame(hRemoteDlg);
+}

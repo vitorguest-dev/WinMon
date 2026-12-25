@@ -697,6 +697,31 @@ static void AplicarIdiomaInterface(void);
 static void AtualizarTextoIntervalo(void);
 void AtualizarTituloJanela(void);
 
+/* Remote Mobile Web Dashboard + QR Code (19_remote_dashboard.inc) */
+#define ID_REMOTE_DASH       1022
+#define WM_REMOTE_ACTION     (WM_APP + 40)
+static HWND hBtnRemote;
+static HWND hRemoteDlg;
+static volatile LONG g_remRunning;
+static void RemoteDash_UpdateSnapshot(void);
+static void RemoteDash_OpenDialog(HWND hwndPai);
+static void RemoteDash_HandleAction(WPARAM wParam, LPARAM lParam);
+static void RemoteDash_Cleanup(void);
+
+/* Geo-Network World Map Radar + 1-Click Firewall (20_geo_radar_firewall.inc) */
+#define IDC_CX_GEO_TOGGLE    6055
+static HWND hBtnGeoToggle;
+static HWND hGeoRadarPanel;
+static int g_geoMapMode;
+static void GeoRadar_CreateControls(HWND hwndPai);
+static void GeoRadar_SetVisible(int tabVisible);
+static void GeoRadar_ToggleMode(void);
+static void GeoRadar_Layout(int cx, int cy, int cw, int ch, int barH, int xBtn);
+static void GeoRadar_SyncConnections(void);
+static void GeoRadar_Cleanup(void);
+static int FwIsProcessBlocked(const char *exeName);
+static void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName);
+
 /* Implementacao organizada por areas; compilada como uma unica unidade (ver README). */
 static void MostrarAlertaAbaixoOverlay(const char *titulo, const char *mensagem);
 static void AplicarAtributosOverlay(void);
@@ -720,3 +745,5 @@ static HWND hOverlayToast = NULL;
 #include "modules/15_system_info.inc"
 #include "modules/16_process_tools.inc"
 #include "modules/17_voice_tts.inc"
+#include "modules/19_remote_dashboard.inc"
+#include "modules/20_geo_radar_firewall.inc"

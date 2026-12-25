@@ -320,10 +320,14 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                 dis->CtlID == ID_CYCLE_INTERVAL ||
                 dis->CtlID == ID_CYCLE_THEME ||
                 dis->CtlID == ID_TOGGLE_VOICE ||
+                dis->CtlID == ID_REMOTE_DASH ||
+                dis->CtlID == IDC_CX_GEO_TOGGLE ||
                 dis->CtlID == ID_EXPORT_GRAPH_PNG)
             {
                 int isAccent = (dis->CtlID == ID_TOGGLE_OVERLAY && overlayAtivo) ||
-                               (dis->CtlID == ID_TOGGLE_VOICE && TtsEstaAtivo());
+                               (dis->CtlID == ID_TOGGLE_VOICE && TtsEstaAtivo()) ||
+                               (dis->CtlID == ID_REMOTE_DASH && g_remRunning) ||
+                               (dis->CtlID == IDC_CX_GEO_TOGGLE && g_geoMapMode);
                 UiDrawToolbarButton(dis, isAccent);
                 return TRUE;
             }
@@ -518,6 +522,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                 AppendMenuA(hMenu, MF_STRING, ID_CONFIG_ESTILO_MAIN, "Style & colors... [Ctrl+E]");
                 AppendMenuA(hMenu, MF_STRING, ID_CONFIG_TRAY, "Configure tray...");
                 AppendMenuA(hMenu, MF_STRING, ID_CONFIG_SETTINGS, "Settings... [Ctrl+D]");
+                AppendMenuA(hMenu, MF_STRING, ID_REMOTE_DASH,
+                            g_remRunning ? "Remote Mobile Dashboard (LIVE)..." : "Remote Mobile Dashboard...");
                 AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
 
                 AppendMenuA(hMenu, MF_STRING, ID_TOGGLE_LOG,
@@ -554,6 +560,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         SistemaInfoMensagem(lParam);
         return 0;
 
+    case WM_REMOTE_ACTION:
+        RemoteDash_HandleAction(wParam, lParam);
+        return 0;
+
     case WM_COMMAND:
         if (WM_ServicesCommand(
             hwnd,
@@ -575,6 +585,18 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             HIWORD(wParam) == BN_CLICKED)
         {
             AtualizarLigacoes();
+            return 0;
+        }
+        if (LOWORD(wParam) == IDC_CX_GEO_TOGGLE &&
+            HIWORD(wParam) == BN_CLICKED)
+        {
+            GeoRadar_ToggleMode();
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_REMOTE_DASH &&
+            HIWORD(wParam) == BN_CLICKED)
+        {
+            RemoteDash_OpenDialog(hwnd);
             return 0;
         }
         if (LOWORD(wParam) == IDC_EDIT_PESQUISA_CX &&
@@ -922,6 +944,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         UnregisterHotKey(hwnd, HOTKEY_ID_MARKER);
         UnregisterHotKey(hwnd, HOTKEY_ID_VOICE);
         TtsTerminar();
+        RemoteDash_Cleanup();
+        GeoRadar_Cleanup();
         KillTimer(hwnd, TIMER_ID);
         /* Nao destruir a lock nem finalizar Winsock enquanto um DNS inverso
            assíncrono ainda estiver em curso. */
@@ -1005,6 +1029,8 @@ static void AplicarVisibilidadeModoNormal(void)
         ShowWindow(hBtnTheme, SW_SHOW);
     if (hBtnVoice)
         ShowWindow(hBtnVoice, SW_SHOW);
+    if (hBtnRemote)
+        ShowWindow(hBtnRemote, SW_SHOW);
     if (hBtnEstiloMain)
         ShowWindow(hBtnEstiloMain, SW_SHOW);
     if (hBtnGraphPNG)
@@ -1092,6 +1118,8 @@ static void ToggleCompactMode(void)
             ShowWindow(hBtnTheme, SW_HIDE);
         if (hBtnVoice)
             ShowWindow(hBtnVoice, SW_HIDE);
+        if (hBtnRemote)
+            ShowWindow(hBtnRemote, SW_HIDE);
         if (hBtnEstiloMain)
             ShowWindow(hBtnEstiloMain, SW_HIDE);
         if (hBtnGraphPNG)
@@ -1138,6 +1166,10 @@ static void ToggleCompactMode(void)
             ShowWindow(hLabelLigCount, SW_HIDE);
         if (hListViewLig)
             ShowWindow(hListViewLig, SW_HIDE);
+        if (hBtnGeoToggle)
+            ShowWindow(hBtnGeoToggle, SW_HIDE);
+        if (hGeoRadarPanel)
+            ShowWindow(hGeoRadarPanel, SW_HIDE);
         if (hEditEnergia)
             ShowWindow(hEditEnergia, SW_HIDE);
         if (hEditVentoinhas)

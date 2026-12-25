@@ -296,6 +296,7 @@ static void CriarPainelLigacoes(HWND hwndPai)
         lvc.fmt = cols[i].fmt;
         ListView_InsertColumn(hListViewLig, i, &lvc);
     }
+    GeoRadar_CreateControls(hwndPai);
 }
 
 /* Cria o painel de processos.
@@ -778,6 +779,13 @@ static void CriarAbas(HWND hwnd)
         hwnd, (HMENU)(UINT_PTR)ID_TOGGLE_VOICE,
         GetModuleHandle(NULL), NULL);
 
+    hBtnRemote = CreateWindowExA(
+        0, "BUTTON", "Remote",
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+        0, 0, 88, 28,
+        hwnd, (HMENU)(UINT_PTR)ID_REMOTE_DASH,
+        GetModuleHandle(NULL), NULL);
+
     hBtnGraphPNG = CreateWindowExA(
         0, "BUTTON", "Export PNG",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
@@ -796,6 +804,7 @@ static void CriarAbas(HWND hwnd)
     UiEnableHoverButton(hBtnInterval);
     UiEnableHoverButton(hBtnTheme);
     UiEnableHoverButton(hBtnVoice);
+    UiEnableHoverButton(hBtnRemote);
     UiEnableHoverButton(hBtnGraphPNG);
     UiEnableHoverButton(hBtnCfgOverlay);
 

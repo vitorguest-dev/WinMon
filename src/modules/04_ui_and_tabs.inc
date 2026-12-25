@@ -40,6 +40,11 @@ static void AplicarEstiloJanelaPrincipal(void)
         UiApplyWindowFrame(hProcessDetail);
     if (hAlertHistory && IsWindow(hAlertHistory))
         UiApplyWindowFrame(hAlertHistory);
+    if (hRemoteDlg && IsWindow(hRemoteDlg))
+    {
+        UiApplyWindowFrame(hRemoteDlg);
+        InvalidateRect(hRemoteDlg, NULL, FALSE);
+    }
 
     UiUpdateThemeButtonLabel();
 
@@ -92,6 +97,9 @@ static void AplicarEstiloJanelaPrincipal(void)
     if (hBtnInterval)   InvalidateRect(hBtnInterval, NULL, FALSE);
     if (hBtnTheme)      InvalidateRect(hBtnTheme, NULL, FALSE);
     if (hBtnVoice)      InvalidateRect(hBtnVoice, NULL, FALSE);
+    if (hBtnRemote)     InvalidateRect(hBtnRemote, NULL, FALSE);
+    if (hBtnGeoToggle)  InvalidateRect(hBtnGeoToggle, NULL, FALSE);
+    if (hGeoRadarPanel) InvalidateRect(hGeoRadarPanel, NULL, FALSE);
     if (hBtnGraphPNG)   InvalidateRect(hBtnGraphPNG, NULL, FALSE);
 
     if (hGraphCPU)       InvalidateRect(hGraphCPU, NULL, FALSE);
@@ -484,8 +492,7 @@ static void MostrarAba(int indice)
             ShowWindow(hChkLigAtivas, visLig);
         if (hLabelLigCount)
             ShowWindow(hLabelLigCount, visLig);
-        if (hListViewLig)
-            ShowWindow(hListViewLig, visLig);
+        GeoRadar_SetVisible(indice == 8);
     }
 
     /* painel Rede Local (aba 10) */
@@ -551,6 +558,12 @@ static void RedimensionarConteudo(HWND hwnd)
     {
         rx -= 80;
         MoveWindow(hBtnVoice, rx, btnY, 80, 28, TRUE);
+        rx -= 8;
+    }
+    if (hBtnRemote)
+    {
+        rx -= 88;
+        MoveWindow(hBtnRemote, rx, btnY, 88, 28, TRUE);
         rx -= 8;
     }
     if (hBtnGraphPNG)
@@ -694,7 +707,7 @@ static void RedimensionarConteudo(HWND hwnd)
             editW = 60;
 
         xChk = cx + lblW + 6 + editW + 12;
-        xCnt = xChk + chkW + 8;
+        xCnt = xChk + chkW + 8 + 116;
         wCnt = cx + cw - xCnt;
         if (wCnt < 0)
             wCnt = 0;
@@ -705,6 +718,7 @@ static void RedimensionarConteudo(HWND hwnd)
             MoveWindow(hEditLig, cx + lblW + 6, cy + 2, editW, 24, TRUE);
         if (hChkLigAtivas)
             MoveWindow(hChkLigAtivas, xChk, cy + 2, chkW, 24, TRUE);
+        GeoRadar_Layout(cx, cy, cw, ch, barH, xChk + chkW + 8);
         if (hLabelLigCount)
             MoveWindow(hLabelLigCount, xCnt, cy + 2, wCnt, 24, TRUE);
         if (hListViewLig && ch > barH)
