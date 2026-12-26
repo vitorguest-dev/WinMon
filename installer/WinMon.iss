@@ -1,9 +1,9 @@
-; WinMon v7.4.0 — Inno Setup Installer Script
+; WinMon v9.0.0 — Inno Setup Installer Script
 ; Compile with Inno Setup 6 (https://jrsoftware.org/isinfo.php):
 ;   iscc installer\WinMon.iss
 
 #define MyAppName "WinMon"
-#define MyAppVersion "8.0.0"
+#define MyAppVersion "9.0.0"
 #define MyAppPublisher "WinMon Project"
 #define MyAppExeName "WinMon.exe"
 

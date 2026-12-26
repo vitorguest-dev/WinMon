@@ -158,6 +158,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         AplicarEstiloJanelaPrincipal();
         CarregarConfigTray();
         TtsCarregarConfig();
+        AutoPilot_Init();
         AplicarIdiomaInterface();
         AtualizarTextoIntervalo();
 
@@ -326,6 +327,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                 dis->CtlID == ID_TOGGLE_VOICE ||
                 dis->CtlID == ID_REMOTE_DASH ||
                 dis->CtlID == ID_SECURITY_INSP ||
+                dis->CtlID == ID_NETPRO_SUITE ||
+                dis->CtlID == ID_SYSLAB_SUITE ||
+                dis->CtlID == ID_AUTOPILOT_SUITE ||
+                dis->CtlID == ID_COMMAND_PALETTE ||
                 dis->CtlID == IDC_CX_GEO_TOGGLE ||
                 dis->CtlID == ID_EXPORT_GRAPH_PNG)
             {
@@ -333,6 +338,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                                (dis->CtlID == ID_TOGGLE_VOICE && TtsEstaAtivo()) ||
                                (dis->CtlID == ID_REMOTE_DASH && g_remRunning) ||
                                (dis->CtlID == ID_SECURITY_INSP && (g_secCamActiveCount > 0 || g_secMicActiveCount > 0)) ||
+                               (dis->CtlID == ID_AUTOPILOT_SUITE && AutoPilot_IsProBalanceOn()) ||
+                               (dis->CtlID == ID_COMMAND_PALETTE) ||
                                (dis->CtlID == IDC_CX_GEO_TOGGLE && g_geoMapMode);
                 UiDrawToolbarButton(dis, isAccent);
                 return TRUE;
@@ -531,6 +538,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                 AppendMenuA(hMenu, MF_STRING, ID_REMOTE_DASH,
                             g_remRunning ? "Remote Mobile Dashboard (LIVE)..." : "Remote Mobile Dashboard...");
                 AppendMenuA(hMenu, MF_STRING, ID_SECURITY_INSP, "Security & Privacy Inspector...");
+                AppendMenuA(hMenu, MF_STRING, ID_NETPRO_SUITE, "NetPro Suite [Ctrl+N]...");
+                AppendMenuA(hMenu, MF_STRING, ID_SYSLAB_SUITE, "SysLab Forensics & Benchmarks [Ctrl+F]...");
+                AppendMenuA(hMenu, MF_STRING | (AutoPilot_IsProBalanceOn() ? MF_CHECKED : MF_UNCHECKED),
+                            ID_AUTOPILOT_SUITE, "AutoPilot Rules & ProBalance [Ctrl+G]...");
+                AppendMenuA(hMenu, MF_STRING, ID_COMMAND_PALETTE, "Command Palette [Ctrl+P]...");
                 AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
 
                 AppendMenuA(hMenu, MF_STRING, ID_TOGGLE_LOG,
@@ -615,6 +627,21 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         if (LOWORD(wParam) == ID_NETPRO_SUITE)
         {
             NetPro_Open(hwnd, 0);
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_COMMAND_PALETTE)
+        {
+            CommandPalette_Open(hwnd);
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_AUTOPILOT_SUITE)
+        {
+            AutoPilot_Open(hwnd);
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_SYSLAB_SUITE)
+        {
+            SysLab_Open(hwnd, 0);
             return 0;
         }
         if (LOWORD(wParam) == IDC_EDIT_PESQUISA_CX &&
@@ -966,6 +993,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         GeoRadar_Cleanup();
         SecurityInspector_Cleanup();
         NetPro_Cleanup();
+        CommandPalette_Cleanup();
+        AutoPilot_Cleanup();
+        SysLab_Cleanup();
         KillTimer(hwnd, TIMER_ID);
         /* Nao destruir a lock nem finalizar Winsock enquanto um DNS inverso
            assíncrono ainda estiver em curso. */
@@ -1053,6 +1083,14 @@ void AplicarVisibilidadeModoNormal(void)
         ShowWindow(hBtnRemote, SW_SHOW);
     if (hBtnSecurity)
         ShowWindow(hBtnSecurity, SW_SHOW);
+    if (hBtnNetPro)
+        ShowWindow(hBtnNetPro, SW_SHOW);
+    if (hBtnSysLab)
+        ShowWindow(hBtnSysLab, SW_SHOW);
+    if (hBtnAutoPilot)
+        ShowWindow(hBtnAutoPilot, SW_SHOW);
+    if (hBtnCmdPalette)
+        ShowWindow(hBtnCmdPalette, SW_SHOW);
     if (hBtnEstiloMain)
         ShowWindow(hBtnEstiloMain, SW_SHOW);
     if (hBtnGraphPNG)
@@ -1144,6 +1182,14 @@ void ToggleCompactMode(void)
             ShowWindow(hBtnRemote, SW_HIDE);
         if (hBtnSecurity)
             ShowWindow(hBtnSecurity, SW_HIDE);
+        if (hBtnNetPro)
+            ShowWindow(hBtnNetPro, SW_HIDE);
+        if (hBtnSysLab)
+            ShowWindow(hBtnSysLab, SW_HIDE);
+        if (hBtnAutoPilot)
+            ShowWindow(hBtnAutoPilot, SW_HIDE);
+        if (hBtnCmdPalette)
+            ShowWindow(hBtnCmdPalette, SW_HIDE);
         if (hBtnEstiloMain)
             ShowWindow(hBtnEstiloMain, SW_HIDE);
         if (hBtnGraphPNG)
@@ -1480,7 +1526,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         {FVIRTKEY | FCONTROL, 'D', ID_CONFIG_SETTINGS},
         {FVIRTKEY | FCONTROL, 'K', ID_TOGGLE_COMPACT},
         {FVIRTKEY | FCONTROL, 'R', ID_VOICE_READ_NOW},
-        {FVIRTKEY | FCONTROL, 'N', ID_NETPRO_SUITE}};
+        {FVIRTKEY | FCONTROL, 'N', ID_NETPRO_SUITE},
+        {FVIRTKEY | FCONTROL, 'P', ID_COMMAND_PALETTE},
+        {FVIRTKEY | FCONTROL, 'G', ID_AUTOPILOT_SUITE},
+        {FVIRTKEY | FCONTROL, 'F', ID_SYSLAB_SUITE}};
     HACCEL hAccel;
     MSG msg;
 
@@ -1602,7 +1651,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     if (!hwnd)
         return 0;
 
-    hAccel = CreateAcceleratorTableA(accels, 8);
+    hAccel = CreateAcceleratorTableA(accels, (int)(sizeof(accels) / sizeof(accels[0])));
 
     ShowWindow(hwnd, nCmdShow);
     UpdateWindow(hwnd);

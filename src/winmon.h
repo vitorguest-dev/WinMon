@@ -551,5 +551,8 @@ extern HWND hOverlayToast;
 #include "modules/22_netpro_suite.h"
 #include "modules/23_netpro_phase2.h"
 #include "modules/24_netpro_phase3.h"
+#include "modules/25_command_palette_and_health.h"
+#include "modules/26_autopilot_rules.h"
+#include "modules/27_syslab_forensics.h"
 
 #endif /* WINMON_MAIN_H */

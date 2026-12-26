@@ -799,8 +799,36 @@ void CriarAbas(HWND hwnd)
     hBtnSecurity = CreateWindowExA(
         0, "BUTTON", "Security",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
-        0, 0, 84, 28,
+        0, 0, 74, 28,
         hwnd, (HMENU)(UINT_PTR)ID_SECURITY_INSP,
+        GetModuleHandle(NULL), NULL);
+
+    hBtnNetPro = CreateWindowExA(
+        0, "BUTTON", "NetPro",
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+        0, 0, 68, 28,
+        hwnd, (HMENU)(UINT_PTR)ID_NETPRO_SUITE,
+        GetModuleHandle(NULL), NULL);
+
+    hBtnSysLab = CreateWindowExA(
+        0, "BUTTON", "SysLab",
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+        0, 0, 68, 28,
+        hwnd, (HMENU)(UINT_PTR)ID_SYSLAB_SUITE,
+        GetModuleHandle(NULL), NULL);
+
+    hBtnAutoPilot = CreateWindowExA(
+        0, "BUTTON", "AutoPilot",
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+        0, 0, 78, 28,
+        hwnd, (HMENU)(UINT_PTR)ID_AUTOPILOT_SUITE,
+        GetModuleHandle(NULL), NULL);
+
+    hBtnCmdPalette = CreateWindowExA(
+        0, "BUTTON", "Cmd [Ctrl+P]",
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+        0, 0, 96, 28,
+        hwnd, (HMENU)(UINT_PTR)ID_COMMAND_PALETTE,
         GetModuleHandle(NULL), NULL);
 
     hBtnGraphPNG = CreateWindowExA(
@@ -823,6 +851,10 @@ void CriarAbas(HWND hwnd)
     UiEnableHoverButton(hBtnVoice);
     UiEnableHoverButton(hBtnRemote);
     UiEnableHoverButton(hBtnSecurity);
+    UiEnableHoverButton(hBtnNetPro);
+    UiEnableHoverButton(hBtnSysLab);
+    UiEnableHoverButton(hBtnAutoPilot);
+    UiEnableHoverButton(hBtnCmdPalette);
     UiEnableHoverButton(hBtnGraphPNG);
     UiEnableHoverButton(hBtnCfgOverlay);
 

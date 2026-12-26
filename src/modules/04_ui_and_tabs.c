@@ -106,6 +106,10 @@ void AplicarEstiloJanelaPrincipal(void)
     if (hBtnVoice)      InvalidateRect(hBtnVoice, NULL, FALSE);
     if (hBtnRemote)     InvalidateRect(hBtnRemote, NULL, FALSE);
     if (hBtnSecurity)   InvalidateRect(hBtnSecurity, NULL, FALSE);
+    if (hBtnNetPro)     InvalidateRect(hBtnNetPro, NULL, FALSE);
+    if (hBtnSysLab)     InvalidateRect(hBtnSysLab, NULL, FALSE);
+    if (hBtnAutoPilot)  InvalidateRect(hBtnAutoPilot, NULL, FALSE);
+    if (hBtnCmdPalette) InvalidateRect(hBtnCmdPalette, NULL, FALSE);
     if (hBtnGeoToggle)  InvalidateRect(hBtnGeoToggle, NULL, FALSE);
     if (hGeoRadarPanel) InvalidateRect(hGeoRadarPanel, NULL, FALSE);
     if (hBtnGraphPNG)   InvalidateRect(hBtnGraphPNG, NULL, FALSE);
@@ -540,54 +544,41 @@ void RedimensionarConteudo(HWND hwnd)
         return;
     }
 
-    /* Top header bar controls (right-aligned with 8px spacing) */
-    rx = rc.right - 14;
-    if (hBtnCfgOverlay)
+    /* Top header bar controls (right-aligned with compact responsive spacing) */
+    rx = rc.right - 12;
     {
-        rx -= 68;
-        MoveWindow(hBtnCfgOverlay, rx, btnY, 68, 28, TRUE);
-        rx -= 8;
-    }
-    if (hBtnOverlay)
-    {
-        rx -= 128;
-        MoveWindow(hBtnOverlay, rx, btnY, 128, 28, TRUE);
-        rx -= 8;
-    }
-    if (hBtnInterval)
-    {
-        rx -= 120;
-        MoveWindow(hBtnInterval, rx, btnY, 120, 28, TRUE);
-        rx -= 8;
-    }
-    if (hBtnTheme)
-    {
-        rx -= 104;
-        MoveWindow(hBtnTheme, rx, btnY, 104, 28, TRUE);
-        rx -= 8;
-    }
-    if (hBtnVoice)
-    {
-        rx -= 80;
-        MoveWindow(hBtnVoice, rx, btnY, 80, 28, TRUE);
-        rx -= 8;
-    }
-    if (hBtnRemote)
-    {
-        rx -= 88;
-        MoveWindow(hBtnRemote, rx, btnY, 88, 28, TRUE);
-        rx -= 8;
-    }
-    if (hBtnSecurity)
-    {
-        rx -= 84;
-        MoveWindow(hBtnSecurity, rx, btnY, 84, 28, TRUE);
-        rx -= 8;
-    }
-    if (hBtnGraphPNG)
-    {
-        rx -= 84;
-        MoveWindow(hBtnGraphPNG, rx, btnY, 84, 28, TRUE);
+        int minLeft = NAV_LARGURA + 166;
+        struct { HWND h; int w; int always; } hdrBtns[] = {
+            {hBtnCfgOverlay, 56, 1},
+            {hBtnOverlay,    88, 1},
+            {hBtnInterval,   88, 1},
+            {hBtnTheme,      82, 1},
+            {hBtnVoice,      72, 1},
+            {hBtnRemote,     64, 1},
+            {hBtnSecurity,   66, 1},
+            {hBtnNetPro,     60, 1},
+            {hBtnSysLab,     58, 1},
+            {hBtnAutoPilot,  72, 1},
+            {hBtnCmdPalette, 90, 1},
+            {hBtnGraphPNG,   76, 0}
+        };
+        int bi;
+        for (bi = 0; bi < (int)(sizeof(hdrBtns) / sizeof(hdrBtns[0])); bi++)
+        {
+            if (!hdrBtns[bi].h) continue;
+            if (!hdrBtns[bi].always && !(abaAtual >= 1 && abaAtual <= 6)) continue;
+            if (rx - hdrBtns[bi].w >= minLeft)
+            {
+                rx -= hdrBtns[bi].w;
+                MoveWindow(hdrBtns[bi].h, rx, btnY, hdrBtns[bi].w, 28, TRUE);
+                if (!IsWindowVisible(hdrBtns[bi].h)) ShowWindow(hdrBtns[bi].h, SW_SHOW);
+                rx -= 5;
+            }
+            else
+            {
+                ShowWindow(hdrBtns[bi].h, SW_HIDE);
+            }
+        }
     }
 
     /* Sidebar navigation items with clean vertical rhythm */

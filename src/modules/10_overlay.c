@@ -1646,6 +1646,8 @@ void AtualizarMonitor()
     TtsTickMonitor();
     RemoteDash_UpdateSnapshot();
     SecurityInspector_Tick();
+    HealthEngine_Tick();
+    AutoPilot_Tick();
     if (alertaGlobalAtivo != alertaGlobalAnterior && hMainWindow)
     {
         RECT badge = {NAV_LARGURA + 12, 0, NAV_LARGURA + 170, HEADER_ALTURA};

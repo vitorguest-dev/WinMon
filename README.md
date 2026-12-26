@@ -6,7 +6,7 @@
 **Hardware and network monitor for Windows, written in C (Win32)**
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6)
-![Version](https://img.shields.io/badge/version-7.4.0-10b981)
+![Version](https://img.shields.io/badge/version-9.0.0-10b981)
 ![Language](https://img.shields.io/badge/language-C11-555555)
 ![API](https://img.shields.io/badge/API-Win32-blue)
 ![Size](https://img.shields.io/badge/binary-~1.1%20MB-3b82f6)
@@ -69,6 +69,9 @@ Esta versão corresponde ao ficheiro original `main(4).c`, separado em ficheiros
 | **🌍 Mapa-Múndi de Ligações + Firewall 1-Clique** | Radar geográfico vetorial em GDI com arcos animados, geolocalização assíncrona em lote e bloqueio/desbloqueio de qualquer app na Firewall do Windows num clique |
 | **🛡️ Inspetor de Segurança & Privacidade** | Deteção em tempo real de apps a usar a câmara ou microfone, verificador de assinatura Authenticode (`WinVerifyTrust`), SHA-256 (CNG) + VirusTotal e *"Quem está a bloquear este ficheiro?"* (`Restart Manager`) |
 | **🛰️ WinMon NetPro Suite (`Ctrl+N`)** | 9 ferramentas avançadas de engenharia de redes: **Live MTR** (ECMP + CSV), **Packet Sniffer** nativo (`SIO_RCVALL` + dissector + `.pcap` Wireshark), **Wi-Fi Spectrum Analyzer** (2.4/5 GHz GDI), **DNS Pro** (`dig` RFC 1035 + propagação + DoH & DNS Leak), **HTTP/TLS Waterfall** (headers + X.509), **Bufferbloat (A+–F) + Mini-iPerf LAN**, **ARP Guard** (deteção de MITM/spoofing), **Recon & Audit** (RDAP/WHOIS + Banner Grab + Listening Ports) e **VLSM / IPv6 Subnetter** |
+| **⌘ Command Palette (`Ctrl+P`) & Health Score Engine** | Barra de comandos universal estilo Spotlight com pesquisa *fuzzy* em 45+ ações, abas, suites e processos em tempo real + motor estatístico **Welford Z-Score** (pontuação de saúde 0–100 / A+–F, deteção de anomalias >3σ e detetor de fugas de memória por regressão linear MB/min) |
+| **🤖 WinMon AutoPilot (`Ctrl+G`)** | Motor de regras de automação com duração sustentada e *cooldown*, **Smart ProBalance** (anti-stutter automático para processos de fundo com restauro de prioridade), **RAM Optimizer** seguro (`EmptyWorkingSet`), alternador nativo de **Planos de Energia Windows** (`powrprof.dll`) e registo de auditoria persistente (`winmon_rules.ini`) |
+| **🔬 WinMon SysLab (`Ctrl+F`)** | Estação de trabalho forense e de benchmarking de 5 abas: **Radar de Saúde & Anomalias** (medidor GDI + relatório HTML), **Gestor de Arranque / Autoruns** (HKCU/HKLM/Pastas com ativar/desativar seguro e verificação Authenticode), **Event Log & Crash Forensics** (API nativa `EventLog` com filtro BSOD/Crashes e CSV), **Disk Space Treemap Interativo** (visualizador GDI estilo WinDirStat com *drill-down*) e **Hardware Benchmark Lab** (CPU 1T/MT, RAM GB/s, Disco Seq & 4K IOPS) |
 
 > A disponibilidade de algumas métricas depende do hardware, dos drivers e dos serviços do Windows.
 
@@ -134,6 +137,9 @@ WinMon-modular/
 | `22_netpro_suite.c` | **WinMon NetPro Suite (`Ctrl+N`)** — janela unificada de 9 abas + motores Fase 1 (Live MTR, Packet Sniffer `.pcap`, Wi-Fi Spectrum 2.4/5 GHz) |
 | `23_netpro_phase2.c` | Motores NetPro Fase 2: DNS Pro (`dig` wire-protocol, propagação, DoH/Leak), HTTP/TLS Waterfall + X.509, Bufferbloat (A+–F) e Mini-iPerf TCP LAN |
 | `24_netpro_phase3.c` | Motores NetPro Fase 3: ARP Guard (deteção de ARP spoofing/MITM), RDAP/WHOIS + Banner Grabbing + Listening Ports Audit, Calculadora VLSM e IPv6 Subnetter |
+| `25_command_palette_and_health.c` | **Command Palette (`Ctrl+P`)** com pesquisa *fuzzy* + **Health Score Engine** (Welford Z-Score 0–100, anomalias e detetor de fugas de memória por regressão linear) |
+| `26_autopilot_rules.c` | **WinMon AutoPilot (`Ctrl+G`)**: motor de regras de automação, Smart ProBalance anti-stutter, RAM Optimizer (`EmptyWorkingSet`), planos de energia (`powrprof.dll`) e auditoria |
+| `27_syslab_forensics.c` | **WinMon SysLab (`Ctrl+F`)**: estação de 5 abas — Radar de Saúde, Gestor de Arranque (Autoruns), Event Log & Crash Forensics, Disk Space Treemap GDI e Hardware Benchmark Lab |
 | `11_window_and_entrypoint.inc` | `WindowProc` e `WinMain` |
 
 ## Requisitos
