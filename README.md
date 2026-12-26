@@ -6,10 +6,10 @@
 **Hardware and network monitor for Windows, written in C (Win32)**
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6)
-![Version](https://img.shields.io/badge/version-7.0.0-10b981)
+![Version](https://img.shields.io/badge/version-7.4.0-10b981)
 ![Language](https://img.shields.io/badge/language-C11-555555)
 ![API](https://img.shields.io/badge/API-Win32-blue)
-![Size](https://img.shields.io/badge/binary-~735%20KB-3b82f6)
+![Size](https://img.shields.io/badge/binary-~1.1%20MB-3b82f6)
 
 [🇵🇹 Português](#-português) · [🇬🇧 English](#-english)
 
@@ -68,6 +68,7 @@ Esta versão corresponde ao ficheiro original `main(4).c`, separado em ficheiros
 | **📱 Dashboard Remoto + QR Code** | Servidor HTTP/SSE embutido em Winsock2 + QR Code ISO 18004 em GDI — usa o telemóvel como 2.º ecrã em tempo real com controlo protegido por PIN |
 | **🌍 Mapa-Múndi de Ligações + Firewall 1-Clique** | Radar geográfico vetorial em GDI com arcos animados, geolocalização assíncrona em lote e bloqueio/desbloqueio de qualquer app na Firewall do Windows num clique |
 | **🛡️ Inspetor de Segurança & Privacidade** | Deteção em tempo real de apps a usar a câmara ou microfone, verificador de assinatura Authenticode (`WinVerifyTrust`), SHA-256 (CNG) + VirusTotal e *"Quem está a bloquear este ficheiro?"* (`Restart Manager`) |
+| **🛰️ WinMon NetPro Suite (`Ctrl+N`)** | 9 ferramentas avançadas de engenharia de redes: **Live MTR** (ECMP + CSV), **Packet Sniffer** nativo (`SIO_RCVALL` + dissector + `.pcap` Wireshark), **Wi-Fi Spectrum Analyzer** (2.4/5 GHz GDI), **DNS Pro** (`dig` RFC 1035 + propagação + DoH & DNS Leak), **HTTP/TLS Waterfall** (headers + X.509), **Bufferbloat (A+–F) + Mini-iPerf LAN**, **ARP Guard** (deteção de MITM/spoofing), **Recon & Audit** (RDAP/WHOIS + Banner Grab + Listening Ports) e **VLSM / IPv6 Subnetter** |
 
 > A disponibilidade de algumas métricas depende do hardware, dos drivers e dos serviços do Windows.
 
@@ -129,7 +130,10 @@ WinMon-modular/
 | `18_disk_health.inc` | Telemetria nativa de saúde NVMe & S.M.A.R.T. via `DeviceIoControl` |
 | `19_remote_dashboard.inc` | Servidor HTTP/SSE embutido + gerador QR Code ISO 18004 em C puro + dashboard mobile responsivo |
 | `20_geo_radar_firewall.inc` | Mapa-múndi vetorial animado de ligações (GeoIP em lote) + bloqueio/desbloqueio 1-clique na Firewall do Windows |
-| `21_security_inspector.inc` | Radar de privacidade câmara/microfone, verificador Authenticode + SHA-256/VirusTotal e detetor de ficheiros bloqueados |
+| `21_security_inspector.c` | Radar de privacidade câmara/microfone, verificador Authenticode + SHA-256/VirusTotal e detetor de ficheiros bloqueados |
+| `22_netpro_suite.c` | **WinMon NetPro Suite (`Ctrl+N`)** — janela unificada de 9 abas + motores Fase 1 (Live MTR, Packet Sniffer `.pcap`, Wi-Fi Spectrum 2.4/5 GHz) |
+| `23_netpro_phase2.c` | Motores NetPro Fase 2: DNS Pro (`dig` wire-protocol, propagação, DoH/Leak), HTTP/TLS Waterfall + X.509, Bufferbloat (A+–F) e Mini-iPerf TCP LAN |
+| `24_netpro_phase3.c` | Motores NetPro Fase 3: ARP Guard (deteção de ARP spoofing/MITM), RDAP/WHOIS + Banner Grabbing + Listening Ports Audit, Calculadora VLSM e IPv6 Subnetter |
 | `11_window_and_entrypoint.inc` | `WindowProc` e `WinMain` |
 
 ## Requisitos
@@ -188,7 +192,7 @@ Se o linker indicar uma biblioteca em falta, confirme que o Windows SDK está in
 **Notas:**
 
 - Por predefinição, as configurações (`winmon.ini`), logs CSV e snapshots são guardados em `%APPDATA%\WinMon\`. Para ativar o **modo portátil** (guardar junto ao executável), basta criar um ficheiro vazio chamado `portable.txt` na mesma pasta que `WinMon.exe`.
-- Para gerar um instalador Windows (`WinMon-v7.0.0-Setup.exe`), compile `installer\WinMon.iss` com o **Inno Setup 6**.
+- Para gerar um instalador Windows (`WinMon-v7.4.0-Setup.exe`), compile `installer\WinMon.iss` com o **Inno Setup 6**.
 - Algumas métricas dependem do hardware, dos drivers e dos serviços do Windows.
 - A recolha de informação de processos e rede pode ter limitações de permissões. Execute primeiro como utilizador normal; não use privilégios elevados sem necessidade.
 

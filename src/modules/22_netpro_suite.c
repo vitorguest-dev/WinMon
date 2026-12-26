@@ -20,13 +20,16 @@
 #define NP_WIFI_CANVAS_CLS  "WinMonNetProWifiCanvas"
 #define NP_WF_CANVAS_CLS    "WinMonNetProWaterfallCanvas"
 
-#define NP_TAB_COUNT        6
+#define NP_TAB_COUNT        9
 #define IDC_NP_TAB_MTR      8801
 #define IDC_NP_TAB_SNIFF    8802
 #define IDC_NP_TAB_WIFI     8803
 #define IDC_NP_TAB_DNS      8804
 #define IDC_NP_TAB_HTTP     8805
 #define IDC_NP_TAB_SPEED    8806
+#define IDC_NP_TAB_ARP      8807
+#define IDC_NP_TAB_RECON    8808
+#define IDC_NP_TAB_VLSM     8809
 
 /* MTR controls */
 #define IDC_NP_MTR_TARGET   8810
@@ -75,6 +78,26 @@
 #define IDC_NP_SPD_STOP     8865
 #define IDC_NP_SPD_OUT      8866
 
+/* ARP Guard controls (Tab 6) */
+#define IDC_NP_ARP_ARM      8870
+#define IDC_NP_ARP_SNAP     8871
+#define IDC_NP_ARP_CLEAR    8872
+#define IDC_NP_ARP_OUT      8873
+
+/* Recon & Audit controls (Tab 7) */
+#define IDC_NP_REC_INPUT    8880
+#define IDC_NP_REC_RDAP     8881
+#define IDC_NP_REC_BANNER   8882
+#define IDC_NP_REC_LISTEN   8883
+#define IDC_NP_REC_OUT      8884
+
+/* VLSM & IPv6 controls (Tab 8) */
+#define IDC_NP_VLS_BASE     8890
+#define IDC_NP_VLS_SPEC     8891
+#define IDC_NP_VLS_CALC4    8892
+#define IDC_NP_VLS_CALC6    8893
+#define IDC_NP_VLS_OUT      8894
+
 /* Messages & Timers */
 #define WM_NP_MTR_UPDATE    (WM_APP + 50)
 #define WM_NP_SNF_UPDATE    (WM_APP + 51)
@@ -83,6 +106,9 @@
 #define WM_NP_HTTP_DONE     (WM_APP + 54)
 #define WM_NP_SPD_LINE      (WM_APP + 55)
 #define WM_NP_SPD_DONE      (WM_APP + 56)
+#define WM_NP_ARP_LINE      (WM_APP + 57)
+#define WM_NP_ARP_DONE      (WM_APP + 58)
+#define WM_NP_REC_DONE      (WM_APP + 59)
 #define TIMER_NP_UI         55
 #define TIMER_NP_WIFI_AUTO  56
 
@@ -165,7 +191,7 @@ typedef struct
 static HWND g_npWnd = NULL;
 static int g_npTab = 0; /* 0=MTR, 1=Sniffer, 2=Wi-Fi, 3=DNS, 4=HTTP/TLS, 5=Speed */
 
-static HWND g_npTabBtn[NP_TAB_COUNT] = {NULL, NULL, NULL, NULL, NULL, NULL};
+static HWND g_npTabBtn[NP_TAB_COUNT] = {NULL};
 
 /* MTR UI & state */
 static HWND g_npMtrTarget = NULL;
@@ -271,6 +297,35 @@ static HANDLE g_spdThread = NULL;
 static volatile LONG g_spdCancel = 0;
 static volatile LONG g_spdRunning = 0;
 static char g_spdStatusText[220] = "Run Bufferbloat Test (A+ to F) or use Mini-iPerf TCP Server/Client to benchmark LAN speed.";
+
+/* Tab 6: ARP Guard UI & state */
+static HWND g_npArpArm = NULL;
+static HWND g_npArpSnap = NULL;
+static HWND g_npArpClear = NULL;
+static HWND g_npArpOut = NULL;
+static HANDLE g_arpThread = NULL;
+static volatile LONG g_arpCancel = 0;
+static volatile LONG g_arpRunning = 0;
+static int g_arpAlertActive = 0;
+static char g_arpStatusText[220] = "Click Arm ARP Guard to monitor Gateway MAC & detect ARP spoofing / MITM in real time.";
+
+/* Tab 7: Recon & Audit UI & state */
+static HWND g_npRecInput = NULL;
+static HWND g_npRecRdap = NULL;
+static HWND g_npRecBanner = NULL;
+static HWND g_npRecListen = NULL;
+static HWND g_npRecOut = NULL;
+static HANDLE g_recThread = NULL;
+static volatile LONG g_recRunning = 0;
+static char g_recStatusText[220] = "Enter an IP/domain for RDAP/WHOIS, host+ports for Banner Grab, or click Audit Listeners.";
+
+/* Tab 8: VLSM & IPv6 UI & state */
+static HWND g_npVlsBase = NULL;
+static HWND g_npVlsSpec = NULL;
+static HWND g_npVlsCalc4 = NULL;
+static HWND g_npVlsCalc6 = NULL;
+static HWND g_npVlsOut = NULL;
+static char g_vlsStatusText[220] = "IPv4 VLSM (e.g. 10.0.0.0/22 + 200,100,50,20,2) or IPv6 Subnetter (e.g. 2001:db8:abcd::/48 + /64).";
 
 /* ========================================================================= */
 /* Common Helpers                                                            */
@@ -2342,6 +2397,147 @@ static void NpSpdStart(int mode)
 }
 
 /* ========================================================================= */
+/* PHASE 3 UI HELPERS: ARP GUARD, RECON & AUDIT, VLSM / IPv6                 */
+/* ========================================================================= */
+
+static void NpArpPostLine(const char *line, int isAlert, void *ctx)
+{
+    HWND w = (HWND)ctx;
+    char *copy;
+    size_t len;
+    if (!w || !IsWindow(w) || !line) return;
+    if (isAlert)
+    {
+        g_arpAlertActive = 1;
+        strncpy_s(g_arpStatusText, sizeof(g_arpStatusText), line, _TRUNCATE);
+    }
+    len = strlen(line);
+    copy = (char *)malloc(len + 4);
+    if (!copy) return;
+    memcpy(copy, line, len);
+    copy[len] = '\r';
+    copy[len + 1] = '\n';
+    copy[len + 2] = '\0';
+    if (!PostMessageA(w, WM_NP_ARP_LINE, (WPARAM)isAlert, (LPARAM)copy))
+        free(copy);
+}
+
+static DWORD WINAPI NpArpWorkerThread(LPVOID param)
+{
+    (void)param;
+    NpP3_ArpGuardLoop(&g_arpCancel, NpArpPostLine, g_npWnd);
+    InterlockedExchange(&g_arpRunning, 0);
+    if (g_npWnd && IsWindow(g_npWnd))
+        PostMessageA(g_npWnd, WM_NP_ARP_DONE, 0, 0);
+    return 0;
+}
+
+static void NpArpStop(void)
+{
+    if (g_arpThread)
+    {
+        InterlockedExchange(&g_arpCancel, 1);
+        WaitForSingleObject(g_arpThread, 3000);
+        CloseHandle(g_arpThread);
+        g_arpThread = NULL;
+    }
+    InterlockedExchange(&g_arpRunning, 0);
+}
+
+static void NpArpToggle(void)
+{
+    if (InterlockedCompareExchange(&g_arpRunning, 0, 0) || g_arpThread)
+    {
+        NpArpStop();
+        if (g_npArpArm) SetWindowTextA(g_npArpArm, "Arm ARP Guard");
+        snprintf(g_arpStatusText, sizeof(g_arpStatusText), "ARP Guard disarmed.");
+        if (g_npWnd) InvalidateRect(g_npWnd, NULL, FALSE);
+        return;
+    }
+    g_arpAlertActive = 0;
+    InterlockedExchange(&g_arpCancel, 0);
+    InterlockedExchange(&g_arpRunning, 1);
+    snprintf(g_arpStatusText, sizeof(g_arpStatusText),
+             "ARP GUARD ARMED — monitoring Gateway MAC & LAN ARP cache every 2s...");
+    g_arpThread = CreateThread(NULL, 0, NpArpWorkerThread, NULL, 0, NULL);
+    if (!g_arpThread)
+    {
+        InterlockedExchange(&g_arpRunning, 0);
+        return;
+    }
+    if (g_npArpArm) SetWindowTextA(g_npArpArm, "Disarm Guard");
+    if (g_npWnd) InvalidateRect(g_npWnd, NULL, FALSE);
+}
+
+typedef struct
+{
+    int mode; /* 0=rdap, 1=banner, 2=listeners */
+    char arg[256];
+} NpRecJob;
+
+static DWORD WINAPI NpRecWorkerThread(LPVOID param)
+{
+    NpRecJob *j = (NpRecJob *)param;
+    char *out = (char *)malloc(32768);
+    if (j && out)
+    {
+        out[0] = '\0';
+        if (j->mode == 0)
+        {
+            NpP3_RdapLookup(j->arg, out, 32768);
+            snprintf(g_recStatusText, sizeof(g_recStatusText), "RDAP / WHOIS lookup complete for %.120s", j->arg);
+        }
+        else if (j->mode == 1)
+        {
+            NpP3_BannerGrab(j->arg, out, 32768);
+            snprintf(g_recStatusText, sizeof(g_recStatusText), "TCP Banner Grab complete for %.120s", j->arg);
+        }
+        else
+        {
+            NpP3_AuditListeners(out, 32768);
+            snprintf(g_recStatusText, sizeof(g_recStatusText), "Local TCPv4 listening ports audit complete.");
+        }
+        if (g_npWnd && IsWindow(g_npWnd))
+        {
+            if (!PostMessageA(g_npWnd, WM_NP_REC_DONE, 0, (LPARAM)out))
+                free(out);
+        }
+        else
+            free(out);
+    }
+    else
+        free(out);
+    free(j);
+    InterlockedExchange(&g_recRunning, 0);
+    return 0;
+}
+
+static void NpRecStart(int mode)
+{
+    NpRecJob *j;
+    if (InterlockedCompareExchange(&g_recRunning, 1, 0) != 0)
+        return;
+    j = (NpRecJob *)calloc(1, sizeof(*j));
+    if (!j) { InterlockedExchange(&g_recRunning, 0); return; }
+    j->mode = mode;
+    if (g_npRecInput) GetWindowTextA(g_npRecInput, j->arg, (int)sizeof(j->arg));
+    if (!j->arg[0] && mode != 2) strcpy_s(j->arg, sizeof(j->arg), "1.1.1.1");
+
+    snprintf(g_recStatusText, sizeof(g_recStatusText),
+             mode == 0 ? "Querying RDAP / WHOIS..." :
+             mode == 1 ? "Probing TCP ports & grabbing service banners..." :
+                         "Auditing local TCPv4 listening sockets...");
+    if (g_npWnd) InvalidateRect(g_npWnd, NULL, FALSE);
+
+    g_recThread = CreateThread(NULL, 0, NpRecWorkerThread, j, 0, NULL);
+    if (!g_recThread)
+    {
+        free(j);
+        InterlockedExchange(&g_recRunning, 0);
+    }
+}
+
+/* ========================================================================= */
 /* WINDOW LAYOUT & MODE SWITCHING                                            */
 /* ========================================================================= */
 
@@ -2354,12 +2550,12 @@ static void NpLayout(HWND hwnd)
     ch = rc.bottom - rc.top;
     if (cw < 400 || ch < 300) return;
 
-    /* Top tab pills (6 tabs distributed evenly) */
+    /* Top tab pills (9 tabs distributed evenly) */
     {
         int i, x = 16;
-        int gap = 6;
+        int gap = 5;
         int tabW = (cw - 32 - gap * (NP_TAB_COUNT - 1)) / NP_TAB_COUNT;
-        if (tabW < 95) tabW = 95;
+        if (tabW < 76) tabW = 76;
         for (i = 0; i < NP_TAB_COUNT; i++)
         {
             if (g_npTabBtn[i])
@@ -2436,6 +2632,26 @@ static void NpLayout(HWND hwnd)
     if (g_npSpdCli)   MoveWindow(g_npSpdCli, 540, yBar, 118, 26, TRUE);
     if (g_npSpdStop)  MoveWindow(g_npSpdStop, 664, yBar, 76, 26, TRUE);
     if (g_npSpdOut)   MoveWindow(g_npSpdOut, 16, yMain, cw - 32, ch - yMain - 14, TRUE);
+
+    /* Tab 6: ARP Guard */
+    if (g_npArpArm)   MoveWindow(g_npArpArm, 16, yBar, 134, 26, TRUE);
+    if (g_npArpSnap)  MoveWindow(g_npArpSnap, 158, yBar, 128, 26, TRUE);
+    if (g_npArpClear) MoveWindow(g_npArpClear, 294, yBar, 88, 26, TRUE);
+    if (g_npArpOut)   MoveWindow(g_npArpOut, 16, yMain, cw - 32, ch - yMain - 14, TRUE);
+
+    /* Tab 7: Recon & Audit */
+    if (g_npRecInput)  MoveWindow(g_npRecInput, 16, yBar, cw - 32 - 392 > 140 ? cw - 32 - 392 : 140, 26, TRUE);
+    if (g_npRecRdap)   MoveWindow(g_npRecRdap, cw - 396, yBar, 122, 26, TRUE);
+    if (g_npRecBanner) MoveWindow(g_npRecBanner, cw - 268, yBar, 122, 26, TRUE);
+    if (g_npRecListen) MoveWindow(g_npRecListen, cw - 140, yBar, 124, 26, TRUE);
+    if (g_npRecOut)    MoveWindow(g_npRecOut, 16, yMain, cw - 32, ch - yMain - 14, TRUE);
+
+    /* Tab 8: VLSM & IPv6 */
+    if (g_npVlsBase)  MoveWindow(g_npVlsBase, 16, yBar, 210, 26, TRUE);
+    if (g_npVlsSpec)  MoveWindow(g_npVlsSpec, 232, yBar, cw - 232 - 270 > 120 ? cw - 232 - 270 : 120, 26, TRUE);
+    if (g_npVlsCalc4) MoveWindow(g_npVlsCalc4, cw - 262, yBar, 120, 26, TRUE);
+    if (g_npVlsCalc6) MoveWindow(g_npVlsCalc6, cw - 136, yBar, 120, 26, TRUE);
+    if (g_npVlsOut)   MoveWindow(g_npVlsOut, 16, yMain, cw - 32, ch - yMain - 14, TRUE);
 }
 
 static void NpUpdateVisibility(void)
@@ -2446,6 +2662,9 @@ static void NpUpdateVisibility(void)
     int m3 = (g_npTab == 3) ? SW_SHOW : SW_HIDE;
     int m4 = (g_npTab == 4) ? SW_SHOW : SW_HIDE;
     int m5 = (g_npTab == 5) ? SW_SHOW : SW_HIDE;
+    int m6 = (g_npTab == 6) ? SW_SHOW : SW_HIDE;
+    int m7 = (g_npTab == 7) ? SW_SHOW : SW_HIDE;
+    int m8 = (g_npTab == 8) ? SW_SHOW : SW_HIDE;
 
     if (g_npMtrTarget) ShowWindow(g_npMtrTarget, m0);
     if (g_npMtrStart)  ShowWindow(g_npMtrStart, m0);
@@ -2490,6 +2709,23 @@ static void NpUpdateVisibility(void)
     if (g_npSpdStop)   ShowWindow(g_npSpdStop, m5);
     if (g_npSpdOut)    ShowWindow(g_npSpdOut, m5);
 
+    if (g_npArpArm)    ShowWindow(g_npArpArm, m6);
+    if (g_npArpSnap)   ShowWindow(g_npArpSnap, m6);
+    if (g_npArpClear)  ShowWindow(g_npArpClear, m6);
+    if (g_npArpOut)    ShowWindow(g_npArpOut, m6);
+
+    if (g_npRecInput)  ShowWindow(g_npRecInput, m7);
+    if (g_npRecRdap)   ShowWindow(g_npRecRdap, m7);
+    if (g_npRecBanner) ShowWindow(g_npRecBanner, m7);
+    if (g_npRecListen) ShowWindow(g_npRecListen, m7);
+    if (g_npRecOut)    ShowWindow(g_npRecOut, m7);
+
+    if (g_npVlsBase)   ShowWindow(g_npVlsBase, m8);
+    if (g_npVlsSpec)   ShowWindow(g_npVlsSpec, m8);
+    if (g_npVlsCalc4)  ShowWindow(g_npVlsCalc4, m8);
+    if (g_npVlsCalc6)  ShowWindow(g_npVlsCalc6, m8);
+    if (g_npVlsOut)    ShowWindow(g_npVlsOut, m8);
+
     if (g_npWnd)
         InvalidateRect(g_npWnd, NULL, TRUE);
 }
@@ -2508,8 +2744,9 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         HFONT fUi = g_fontBody ? g_fontBody : (hFontUI ? hFontUI : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
         HFONT fMono = hFontMonitor ? hFontMonitor : (HFONT)GetStockObject(ANSI_FIXED_FONT);
         static const char *tabNames[NP_TAB_COUNT] = {
-            "1. Live MTR", "2. Packet Sniffer", "3. Wi-Fi Spectrum",
-            "4. DNS Pro (dig)", "5. HTTP/TLS", "6. Speed & Bloat"
+            "MTR", "Sniffer", "Wi-Fi",
+            "DNS Pro", "HTTP/TLS", "Speed",
+            "ARP Guard", "Recon", "VLSM/IPv6"
         };
         int i;
 
@@ -2733,6 +2970,77 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         UiEnableHoverButton(g_npSpdCli);
         UiEnableHoverButton(g_npSpdStop);
 
+        /* --- Tab 6: ARP Guard --- */
+        g_npArpArm = CreateWindowExA(0, "BUTTON", "Arm ARP Guard", WS_CHILD | BS_OWNERDRAW,
+                                     0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_ARP_ARM, hi, NULL);
+        g_npArpSnap = CreateWindowExA(0, "BUTTON", "ARP Snapshot", WS_CHILD | BS_OWNERDRAW,
+                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_ARP_SNAP, hi, NULL);
+        g_npArpClear = CreateWindowExA(0, "BUTTON", "Clear Log", WS_CHILD | BS_OWNERDRAW,
+                                       0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_ARP_CLEAR, hi, NULL);
+        g_npArpOut = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT",
+                                     "WinMon ARP Guard — Passive MITM / ARP Spoofing & Gateway MAC Watcher.\r\n"
+                                     "Click 'Arm ARP Guard' to continuously monitor LAN integrity, or 'ARP Snapshot' for an instant check.\r\n",
+                                     WS_CHILD | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_READONLY,
+                                     0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_ARP_OUT, hi, NULL);
+        SendMessageA(g_npArpArm, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npArpSnap, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npArpClear, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npArpOut, WM_SETFONT, (WPARAM)fMono, TRUE);
+        UiEnableHoverButton(g_npArpArm);
+        UiEnableHoverButton(g_npArpSnap);
+        UiEnableHoverButton(g_npArpClear);
+
+        /* --- Tab 7: Recon & Audit --- */
+        g_npRecInput = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "1.1.1.1",
+                                       WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL,
+                                       0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_REC_INPUT, hi, NULL);
+        SendMessageA(g_npRecInput, EM_SETCUEBANNER, TRUE,
+                     (LPARAM)L"IP/domain for RDAP, or 'host 22,80,443' for Banner Grab");
+        g_npRecRdap = CreateWindowExA(0, "BUTTON", "RDAP / WHOIS", WS_CHILD | BS_OWNERDRAW,
+                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_REC_RDAP, hi, NULL);
+        g_npRecBanner = CreateWindowExA(0, "BUTTON", "Banner Grab", WS_CHILD | BS_OWNERDRAW,
+                                        0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_REC_BANNER, hi, NULL);
+        g_npRecListen = CreateWindowExA(0, "BUTTON", "Audit Listeners", WS_CHILD | BS_OWNERDRAW,
+                                        0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_REC_LISTEN, hi, NULL);
+        g_npRecOut = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT",
+                                     "RDAP / WHOIS: lookup IP ownership, CIDR prefix, org & abuse contacts.\r\n"
+                                     "Banner Grab: probe TCP services and read SSH/HTTP/SMTP/FTP banners.\r\n"
+                                     "Audit Listeners: list all local TCPv4 listening sockets with exposure scope & owning PID.\r\n",
+                                     WS_CHILD | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_READONLY,
+                                     0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_REC_OUT, hi, NULL);
+        SendMessageA(g_npRecInput, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npRecRdap, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npRecBanner, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npRecListen, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npRecOut, WM_SETFONT, (WPARAM)fMono, TRUE);
+        UiEnableHoverButton(g_npRecRdap);
+        UiEnableHoverButton(g_npRecBanner);
+        UiEnableHoverButton(g_npRecListen);
+
+        /* --- Tab 8: VLSM & IPv6 --- */
+        g_npVlsBase = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "10.0.0.0/22",
+                                      WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL,
+                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_VLS_BASE, hi, NULL);
+        g_npVlsSpec = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "200, 100, 50, 20, 2, 2",
+                                      WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL,
+                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_VLS_SPEC, hi, NULL);
+        g_npVlsCalc4 = CreateWindowExA(0, "BUTTON", "Plan IPv4 VLSM", WS_CHILD | BS_OWNERDRAW,
+                                       0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_VLS_CALC4, hi, NULL);
+        g_npVlsCalc6 = CreateWindowExA(0, "BUTTON", "IPv6 Subnetter", WS_CHILD | BS_OWNERDRAW,
+                                       0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_VLS_CALC6, hi, NULL);
+        g_npVlsOut = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT",
+                                     "IPv4 VLSM: Base CIDR in left box (10.0.0.0/22), host counts in right box (200, 100, 50, 20, 2).\r\n"
+                                     "IPv6 Subnetter: IPv6/prefix in left box (2001:db8:abcd::/48), target split prefix in right box (/64).\r\n",
+                                     WS_CHILD | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_READONLY,
+                                     0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_VLS_OUT, hi, NULL);
+        SendMessageA(g_npVlsBase, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npVlsSpec, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npVlsCalc4, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npVlsCalc6, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npVlsOut, WM_SETFONT, (WPARAM)fMono, TRUE);
+        UiEnableHoverButton(g_npVlsCalc4);
+        UiEnableHoverButton(g_npVlsCalc6);
+
         SetTimer(hwnd, TIMER_NP_UI, 250, NULL);
         NpLayout(hwnd);
         NpUpdateVisibility();
@@ -2779,6 +3087,7 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             else if (dis->CtlID == IDC_NP_WIF_24) isAccent = (!g_wifBand5);
             else if (dis->CtlID == IDC_NP_WIF_5) isAccent = (g_wifBand5 != 0);
             else if (dis->CtlID == IDC_NP_SPD_STOP) isAccent = (InterlockedCompareExchange(&g_spdRunning, 0, 0) != 0);
+            else if (dis->CtlID == IDC_NP_ARP_ARM) isAccent = (InterlockedCompareExchange(&g_arpRunning, 0, 0) != 0);
             UiDrawToolbarButton(dis, isAccent);
             return TRUE;
         }
@@ -2839,17 +3148,36 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             isLive = (g_httpMetrics.valid && g_httpMetrics.httpStatus >= 200 && g_httpMetrics.httpStatus < 400);
             strncpy_s(status, sizeof(status), g_httpStatusText, _TRUNCATE);
         }
-        else
+        else if (g_npTab == 5)
         {
             isLive = (InterlockedCompareExchange(&g_spdRunning, 0, 0) != 0);
             strncpy_s(status, sizeof(status), g_spdStatusText, _TRUNCATE);
         }
+        else if (g_npTab == 6)
+        {
+            isLive = (InterlockedCompareExchange(&g_arpRunning, 0, 0) != 0);
+            strncpy_s(status, sizeof(status), g_arpStatusText, _TRUNCATE);
+        }
+        else if (g_npTab == 7)
+        {
+            isLive = (InterlockedCompareExchange(&g_recRunning, 0, 0) != 0);
+            strncpy_s(status, sizeof(status), g_recStatusText, _TRUNCATE);
+        }
+        else
+        {
+            isLive = 0;
+            strncpy_s(status, sizeof(status), g_vlsStatusText, _TRUNCATE);
+        }
 
-        UiDrawRoundedRect(paint, banner, 8, isLive ? g_ui.okBg : g_ui.bgCard,
-                          isLive ? g_ui.okText : g_ui.border, 1);
-        oldF = (HFONT)SelectObject(paint, g_fontBody ? g_fontBody : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
-        SetBkMode(paint, TRANSPARENT);
-        SetTextColor(paint, isLive ? g_ui.okText : g_ui.textPrimary);
+        {
+            int isAlert = (g_npTab == 6 && g_arpAlertActive);
+            UiDrawRoundedRect(paint, banner, 8,
+                              isAlert ? g_ui.alertBg : (isLive ? g_ui.okBg : g_ui.bgCard),
+                              isAlert ? g_ui.alertText : (isLive ? g_ui.okText : g_ui.border), 1);
+            oldF = (HFONT)SelectObject(paint, g_fontBody ? g_fontBody : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+            SetBkMode(paint, TRANSPARENT);
+            SetTextColor(paint, isAlert ? g_ui.alertText : (isLive ? g_ui.okText : g_ui.textPrimary));
+        }
         DrawTextA(paint, status, -1, &banner, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         SelectObject(paint, oldF);
 
@@ -2941,6 +3269,41 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (g_spdThread) { CloseHandle(g_spdThread); g_spdThread = NULL; }
         InvalidateRect(hwnd, NULL, FALSE);
         return 0;
+
+    case WM_NP_ARP_LINE:
+    {
+        char *line = (char *)lp;
+        if (line)
+        {
+            if (g_npArpOut)
+            {
+                SendMessageA(g_npArpOut, EM_SETSEL, (WPARAM)-1, (LPARAM)-1);
+                SendMessageA(g_npArpOut, EM_REPLACESEL, FALSE, (LPARAM)line);
+            }
+            free(line);
+        }
+        if (wp) InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+    }
+
+    case WM_NP_ARP_DONE:
+        if (g_arpThread) { CloseHandle(g_arpThread); g_arpThread = NULL; }
+        if (g_npArpArm) SetWindowTextA(g_npArpArm, "Arm ARP Guard");
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+
+    case WM_NP_REC_DONE:
+    {
+        char *out = (char *)lp;
+        if (g_recThread) { CloseHandle(g_recThread); g_recThread = NULL; }
+        if (out)
+        {
+            if (g_npRecOut) SetWindowTextA(g_npRecOut, out);
+            free(out);
+        }
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+    }
 
     case WM_NOTIFY:
     {
@@ -3107,6 +3470,92 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 g_npTab = 5;
                 NpUpdateVisibility();
                 return 0;
+            case IDC_NP_TAB_ARP:
+                g_npTab = 6;
+                NpUpdateVisibility();
+                return 0;
+            case IDC_NP_TAB_RECON:
+                g_npTab = 7;
+                NpUpdateVisibility();
+                return 0;
+            case IDC_NP_TAB_VLSM:
+                g_npTab = 8;
+                NpUpdateVisibility();
+                return 0;
+
+            case IDC_NP_ARP_ARM:
+                NpArpToggle();
+                return 0;
+            case IDC_NP_ARP_SNAP:
+            {
+                char *out = (char *)malloc(32768);
+                if (out)
+                {
+                    g_arpAlertActive = 0;
+                    NpP3_ArpSnapshot(out, 32768, g_arpStatusText, sizeof(g_arpStatusText));
+                    if (strstr(g_arpStatusText, "WARNING")) g_arpAlertActive = 1;
+                    if (g_npArpOut) SetWindowTextA(g_npArpOut, out);
+                    free(out);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
+                return 0;
+            }
+            case IDC_NP_ARP_CLEAR:
+                g_arpAlertActive = 0;
+                if (g_npArpOut) SetWindowTextA(g_npArpOut, "");
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+
+            case IDC_NP_REC_RDAP:
+                NpRecStart(0);
+                return 0;
+            case IDC_NP_REC_BANNER:
+                NpRecStart(1);
+                return 0;
+            case IDC_NP_REC_LISTEN:
+                NpRecStart(2);
+                return 0;
+
+            case IDC_NP_VLS_CALC4:
+            {
+                char base[128] = "", spec[256] = "";
+                char *out = (char *)malloc(32768);
+                if (out)
+                {
+                    if (g_npVlsBase) GetWindowTextA(g_npVlsBase, base, (int)sizeof(base));
+                    if (g_npVlsSpec) GetWindowTextA(g_npVlsSpec, spec, (int)sizeof(spec));
+                    NpP3_CalcVlsm(base, spec, out, 32768);
+                    if (g_npVlsOut) SetWindowTextA(g_npVlsOut, out);
+                    snprintf(g_vlsStatusText, sizeof(g_vlsStatusText), "IPv4 VLSM plan computed for %.64s", base[0] ? base : "10.0.0.0/22");
+                    free(out);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
+                return 0;
+            }
+            case IDC_NP_VLS_CALC6:
+            {
+                char base[128] = "", spec[256] = "";
+                char *out = (char *)malloc(32768);
+                if (out)
+                {
+                    if (g_npVlsBase) GetWindowTextA(g_npVlsBase, base, (int)sizeof(base));
+                    if (g_npVlsSpec) GetWindowTextA(g_npVlsSpec, spec, (int)sizeof(spec));
+                    /* If user still has default IPv4 values in boxes, switch to IPv6 example */
+                    if (!strchr(base, ':'))
+                    {
+                        strcpy_s(base, sizeof(base), "2001:db8:abcd::1/48");
+                        strcpy_s(spec, sizeof(spec), "/64");
+                        if (g_npVlsBase) SetWindowTextA(g_npVlsBase, base);
+                        if (g_npVlsSpec) SetWindowTextA(g_npVlsSpec, spec);
+                    }
+                    NpP3_CalcIpv6(base, spec, out, 32768);
+                    if (g_npVlsOut) SetWindowTextA(g_npVlsOut, out);
+                    snprintf(g_vlsStatusText, sizeof(g_vlsStatusText), "IPv6 subnet breakdown computed for %.64s", base);
+                    free(out);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
+                return 0;
+            }
 
             case IDC_NP_DNS_DIG:
                 NpDnsStart(0);
@@ -3222,6 +3671,7 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         NpMtrStop();
         NpSnfStop();
         NpSpdStop();
+        NpArpStop();
         DestroyWindow(hwnd);
         return 0;
 
@@ -3236,6 +3686,9 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         g_npDnsDom = g_npDnsType = g_npDnsSrv = g_npDnsDig = g_npDnsProp = g_npDnsDoh = g_npDnsOut = NULL;
         g_npHttpUrl = g_npHttpGo = g_npHttpCanvas = g_npHttpOut = NULL;
         g_npSpdHost = g_npSpdPort = g_npSpdBloat = g_npSpdSrv = g_npSpdCli = g_npSpdStop = g_npSpdOut = NULL;
+        g_npArpArm = g_npArpSnap = g_npArpClear = g_npArpOut = NULL;
+        g_npRecInput = g_npRecRdap = g_npRecBanner = g_npRecListen = g_npRecOut = NULL;
+        g_npVlsBase = g_npVlsSpec = g_npVlsCalc4 = g_npVlsCalc6 = g_npVlsOut = NULL;
         return 0;
     }
     return DefWindowProcA(hwnd, msg, wp, lp);
@@ -3303,6 +3756,7 @@ void NetPro_Cleanup(void)
     NpMtrStop();
     NpSnfStop();
     NpSpdStop();
+    NpArpStop();
     if (g_wifThread)
     {
         WaitForSingleObject(g_wifThread, 2000);
@@ -3320,6 +3774,12 @@ void NetPro_Cleanup(void)
         WaitForSingleObject(g_httpThread, 2000);
         CloseHandle(g_httpThread);
         g_httpThread = NULL;
+    }
+    if (g_recThread)
+    {
+        WaitForSingleObject(g_recThread, 2000);
+        CloseHandle(g_recThread);
+        g_recThread = NULL;
     }
     if (g_npWnd && IsWindow(g_npWnd))
     {
