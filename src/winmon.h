@@ -549,5 +549,6 @@ extern HWND hOverlayToast;
 #include "modules/20_geo_radar_firewall.h"
 #include "modules/21_security_inspector.h"
 #include "modules/22_netpro_suite.h"
+#include "modules/23_netpro_phase2.h"
 
 #endif /* WINMON_MAIN_H */

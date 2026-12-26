@@ -18,10 +18,15 @@
 /* Window & control IDs */
 #define NP_WND_CLASS        "WinMonNetProSuiteClass"
 #define NP_WIFI_CANVAS_CLS  "WinMonNetProWifiCanvas"
+#define NP_WF_CANVAS_CLS    "WinMonNetProWaterfallCanvas"
 
+#define NP_TAB_COUNT        6
 #define IDC_NP_TAB_MTR      8801
 #define IDC_NP_TAB_SNIFF    8802
 #define IDC_NP_TAB_WIFI     8803
+#define IDC_NP_TAB_DNS      8804
+#define IDC_NP_TAB_HTTP     8805
+#define IDC_NP_TAB_SPEED    8806
 
 /* MTR controls */
 #define IDC_NP_MTR_TARGET   8810
@@ -47,10 +52,37 @@
 #define IDC_NP_WIF_AUTO     8833
 #define IDC_NP_WIF_LIST     8834
 
+/* DNS Pro controls (Tab 3) */
+#define IDC_NP_DNS_DOM      8840
+#define IDC_NP_DNS_TYPE     8841
+#define IDC_NP_DNS_SRV      8842
+#define IDC_NP_DNS_DIG      8843
+#define IDC_NP_DNS_PROP     8844
+#define IDC_NP_DNS_DOH      8845
+#define IDC_NP_DNS_OUT      8846
+
+/* HTTP/TLS Waterfall controls (Tab 4) */
+#define IDC_NP_HTTP_URL     8850
+#define IDC_NP_HTTP_GO      8851
+#define IDC_NP_HTTP_OUT     8852
+
+/* Speed & Bufferbloat controls (Tab 5) */
+#define IDC_NP_SPD_HOST     8860
+#define IDC_NP_SPD_PORT     8861
+#define IDC_NP_SPD_BLOAT    8862
+#define IDC_NP_SPD_SRV      8863
+#define IDC_NP_SPD_CLI      8864
+#define IDC_NP_SPD_STOP     8865
+#define IDC_NP_SPD_OUT      8866
+
 /* Messages & Timers */
 #define WM_NP_MTR_UPDATE    (WM_APP + 50)
 #define WM_NP_SNF_UPDATE    (WM_APP + 51)
 #define WM_NP_WIFI_DONE     (WM_APP + 52)
+#define WM_NP_DNS_DONE      (WM_APP + 53)
+#define WM_NP_HTTP_DONE     (WM_APP + 54)
+#define WM_NP_SPD_LINE      (WM_APP + 55)
+#define WM_NP_SPD_DONE      (WM_APP + 56)
 #define TIMER_NP_UI         55
 #define TIMER_NP_WIFI_AUTO  56
 
@@ -131,9 +163,9 @@ typedef struct
 /* ========================================================================= */
 
 static HWND g_npWnd = NULL;
-static int g_npTab = 0; /* 0 = MTR, 1 = Sniffer, 2 = Wi-Fi */
+static int g_npTab = 0; /* 0=MTR, 1=Sniffer, 2=Wi-Fi, 3=DNS, 4=HTTP/TLS, 5=Speed */
 
-static HWND g_npTabBtn[3] = {NULL, NULL, NULL};
+static HWND g_npTabBtn[NP_TAB_COUNT] = {NULL, NULL, NULL, NULL, NULL, NULL};
 
 /* MTR UI & state */
 static HWND g_npMtrTarget = NULL;
@@ -203,6 +235,42 @@ static int g_wifBestCh24 = 1;
 static int g_wifBestCh5 = 36;
 static char g_wifStatusText[220] = "Click Scan Wi-Fi to map nearby 2.4 GHz and 5 GHz access points.";
 static UiBackBuffer g_wifBB = {0};
+
+/* Tab 3: DNS Pro UI & state */
+static HWND g_npDnsDom = NULL;
+static HWND g_npDnsType = NULL;
+static HWND g_npDnsSrv = NULL;
+static HWND g_npDnsDig = NULL;
+static HWND g_npDnsProp = NULL;
+static HWND g_npDnsDoh = NULL;
+static HWND g_npDnsOut = NULL;
+static HANDLE g_dnsThread = NULL;
+static volatile LONG g_dnsRunning = 0;
+static char g_dnsStatusText[200] = "Enter a domain (e.g. cloudflare.com) and run dig, Propagation, or DoH & Leak Test.";
+
+/* Tab 4: HTTP/TLS Waterfall UI & state */
+static HWND g_npHttpUrl = NULL;
+static HWND g_npHttpGo = NULL;
+static HWND g_npHttpCanvas = NULL;
+static HWND g_npHttpOut = NULL;
+static HANDLE g_httpThread = NULL;
+static volatile LONG g_httpRunning = 0;
+static NpWaterfallMetrics g_httpMetrics = {0};
+static UiBackBuffer g_wfBB = {0};
+static char g_httpStatusText[220] = "Enter an HTTPS or HTTP URL and click Analyze to view the timing waterfall & X.509 cert.";
+
+/* Tab 5: Speed & Bufferbloat UI & state */
+static HWND g_npSpdHost = NULL;
+static HWND g_npSpdPort = NULL;
+static HWND g_npSpdBloat = NULL;
+static HWND g_npSpdSrv = NULL;
+static HWND g_npSpdCli = NULL;
+static HWND g_npSpdStop = NULL;
+static HWND g_npSpdOut = NULL;
+static HANDLE g_spdThread = NULL;
+static volatile LONG g_spdCancel = 0;
+static volatile LONG g_spdRunning = 0;
+static char g_spdStatusText[220] = "Run Bufferbloat Test (A+ to F) or use Mini-iPerf TCP Server/Client to benchmark LAN speed.";
 
 /* ========================================================================= */
 /* Common Helpers                                                            */
@@ -1942,6 +2010,338 @@ static LRESULT CALLBACK NpWifiCanvasProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 }
 
 /* ========================================================================= */
+/* PHASE 2 UI HELPERS: DNS PRO, HTTP/TLS WATERFALL CANVAS, SPEED/BLOAT       */
+/* ========================================================================= */
+
+typedef struct
+{
+    int mode; /* 0=dig, 1=prop, 2=doh+leak */
+    char domain[128];
+    char typeStr[16];
+    char serverIp[64];
+} NpDnsJob;
+
+static DWORD WINAPI NpDnsWorkerThread(LPVOID param)
+{
+    NpDnsJob *j = (NpDnsJob *)param;
+    char *out = (char *)malloc(32768);
+    if (j && out)
+    {
+        out[0] = '\0';
+        if (j->mode == 0)
+            NpP2_DnsRunDig(j->domain, j->typeStr, j->serverIp, out, 32768);
+        else if (j->mode == 1)
+            NpP2_DnsRunPropagation(j->domain, j->typeStr, out, 32768);
+        else
+            NpP2_DnsRunDohAndLeak(j->domain, j->typeStr, out, 32768);
+
+        snprintf(g_dnsStatusText, sizeof(g_dnsStatusText),
+                 "DNS %s complete for %s (%s)",
+                 j->mode == 0 ? "dig" : (j->mode == 1 ? "propagation" : "DoH & Leak"),
+                 j->domain, j->typeStr);
+
+        if (g_npWnd && IsWindow(g_npWnd))
+        {
+            if (!PostMessageA(g_npWnd, WM_NP_DNS_DONE, 0, (LPARAM)out))
+                free(out);
+        }
+        else
+            free(out);
+    }
+    else
+    {
+        free(out);
+    }
+    free(j);
+    InterlockedExchange(&g_dnsRunning, 0);
+    return 0;
+}
+
+static void NpDnsStart(int mode)
+{
+    NpDnsJob *j;
+    if (InterlockedCompareExchange(&g_dnsRunning, 1, 0) != 0)
+        return;
+    j = (NpDnsJob *)calloc(1, sizeof(*j));
+    if (!j) { InterlockedExchange(&g_dnsRunning, 0); return; }
+    j->mode = mode;
+    if (g_npDnsDom) GetWindowTextA(g_npDnsDom, j->domain, (int)sizeof(j->domain));
+    if (!j->domain[0]) strcpy_s(j->domain, sizeof(j->domain), "cloudflare.com");
+    if (g_npDnsType) GetWindowTextA(g_npDnsType, j->typeStr, (int)sizeof(j->typeStr));
+    if (!j->typeStr[0]) strcpy_s(j->typeStr, sizeof(j->typeStr), "A");
+    if (g_npDnsSrv) GetWindowTextA(g_npDnsSrv, j->serverIp, (int)sizeof(j->serverIp));
+
+    snprintf(g_dnsStatusText, sizeof(g_dnsStatusText), "Running DNS query for %s (%s)...", j->domain, j->typeStr);
+    if (g_npWnd) InvalidateRect(g_npWnd, NULL, FALSE);
+
+    g_dnsThread = CreateThread(NULL, 0, NpDnsWorkerThread, j, 0, NULL);
+    if (!g_dnsThread)
+    {
+        free(j);
+        InterlockedExchange(&g_dnsRunning, 0);
+    }
+}
+
+typedef struct
+{
+    char url[256];
+} NpHttpJob;
+
+static DWORD WINAPI NpHttpWorkerThread(LPVOID param)
+{
+    NpHttpJob *j = (NpHttpJob *)param;
+    char *report = (char *)malloc(32768);
+    if (j && report)
+    {
+        NpWaterfallMetrics m;
+        NpP2_HttpRunWaterfall(j->url, &m, report, 32768);
+        g_httpMetrics = m;
+        strncpy_s(g_httpStatusText, sizeof(g_httpStatusText),
+                  m.summary[0] ? m.summary : "HTTP/TLS analysis complete.", _TRUNCATE);
+        if (g_npWnd && IsWindow(g_npWnd))
+        {
+            if (!PostMessageA(g_npWnd, WM_NP_HTTP_DONE, 0, (LPARAM)report))
+                free(report);
+        }
+        else
+            free(report);
+    }
+    else
+    {
+        free(report);
+    }
+    free(j);
+    InterlockedExchange(&g_httpRunning, 0);
+    return 0;
+}
+
+static void NpHttpStart(void)
+{
+    NpHttpJob *j;
+    if (InterlockedCompareExchange(&g_httpRunning, 1, 0) != 0)
+        return;
+    j = (NpHttpJob *)calloc(1, sizeof(*j));
+    if (!j) { InterlockedExchange(&g_httpRunning, 0); return; }
+    if (g_npHttpUrl) GetWindowTextA(g_npHttpUrl, j->url, (int)sizeof(j->url));
+    if (!j->url[0]) strcpy_s(j->url, sizeof(j->url), "https://cloudflare.com/");
+
+    snprintf(g_httpStatusText, sizeof(g_httpStatusText), "Analyzing %.140s (DNS -> TCP -> TLS -> TTFB -> Download)...", j->url);
+    if (g_npWnd) InvalidateRect(g_npWnd, NULL, FALSE);
+
+    g_httpThread = CreateThread(NULL, 0, NpHttpWorkerThread, j, 0, NULL);
+    if (!g_httpThread)
+    {
+        free(j);
+        InterlockedExchange(&g_httpRunning, 0);
+    }
+}
+
+static LRESULT CALLBACK NpWaterfallCanvasProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg == WM_ERASEBKGND)
+        return 1;
+    if (msg == WM_PAINT)
+    {
+        PAINTSTRUCT ps;
+        HDC hdc = BeginPaint(hwnd, &ps);
+        RECT rc;
+        HDC dc;
+        int w, h;
+        HFONT oldF;
+
+        GetClientRect(hwnd, &rc);
+        w = rc.right - rc.left;
+        h = rc.bottom - rc.top;
+        dc = UiBackBufferBegin(&g_wfBB, hdc, w, h);
+        if (!dc) dc = hdc;
+
+        {
+            HBRUSH br = CreateSolidBrush(g_ui.bgWindow);
+            FillRect(dc, &rc, br);
+            DeleteObject(br);
+            UiDrawRoundedRect(dc, rc, 8, g_ui.bgCard, g_ui.border, 1);
+        }
+
+        oldF = (HFONT)SelectObject(dc, g_fontBody ? g_fontBody : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+        SetBkMode(dc, TRANSPARENT);
+
+        if (!g_httpMetrics.valid)
+        {
+            SetTextColor(dc, g_ui.textMuted);
+            DrawTextA(dc, "HTTP/TLS Timing Waterfall will appear here after clicking Analyze.", -1, &rc,
+                      DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+        }
+        else
+        {
+            const struct { const char *name; double ms; COLORREF col; } phases[5] = {
+                {"DNS Lookup",    g_httpMetrics.dnsMs,      RGB(56, 189, 248)},
+                {"TCP Connect",   g_httpMetrics.tcpMs,      RGB(251, 146, 60)},
+                {"TLS Handshake", g_httpMetrics.tlsMs,      RGB(167, 139, 250)},
+                {"TTFB (Server)", g_httpMetrics.ttfbMs,     RGB(52, 211, 153)},
+                {"Download",      g_httpMetrics.downloadMs, RGB(45, 212, 191)}
+            };
+            double total = g_httpMetrics.totalMs > 0.1 ? g_httpMetrics.totalMs : 1.0;
+            double accum = 0.0;
+            int padL = 128, padR = 92, padT = 16;
+            int barAreaW = w - padL - padR;
+            int rowH = (h - padT - 14) / 5;
+            int i;
+
+            if (rowH < 20) rowH = 20;
+            if (barAreaW < 60) barAreaW = 60;
+
+            for (i = 0; i < 5; i++)
+            {
+                int y = padT + i * rowH;
+                int x0 = padL + (int)((accum / total) * barAreaW);
+                int bw = (int)((phases[i].ms / total) * barAreaW);
+                RECT lr, brRc, vr;
+                char vtxt[32];
+
+                if (phases[i].ms > 0.01 && bw < 4) bw = 4;
+                if (x0 + bw > padL + barAreaW) bw = padL + barAreaW - x0;
+                if (bw < 0) bw = 0;
+
+                SetRect(&lr, 14, y, padL - 8, y + rowH - 4);
+                SetTextColor(dc, g_ui.textSecondary);
+                DrawTextA(dc, phases[i].name, -1, &lr, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+
+                /* Track background */
+                SetRect(&brRc, padL, y + 4, padL + barAreaW, y + rowH - 8);
+                UiDrawRoundedRect(dc, brRc, 4, g_ui.bgWindow, g_ui.border, 1);
+
+                /* Active phase bar */
+                if (bw > 0)
+                {
+                    RECT activeRc;
+                    SetRect(&activeRc, x0, y + 4, x0 + bw, y + rowH - 8);
+                    UiDrawRoundedRect(dc, activeRc, 4, phases[i].col, phases[i].col, 1);
+                }
+
+                snprintf(vtxt, sizeof(vtxt), "%.1f ms", phases[i].ms);
+                SetRect(&vr, padL + barAreaW + 8, y, w - 10, y + rowH - 4);
+                SetTextColor(dc, g_ui.textPrimary);
+                DrawTextA(dc, vtxt, -1, &vr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+                accum += phases[i].ms;
+            }
+        }
+
+        SelectObject(dc, oldF);
+        if (dc != hdc)
+            BitBlt(hdc, 0, 0, w, h, dc, 0, 0, SRCCOPY);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+
+typedef struct
+{
+    int mode; /* 0=bufferbloat, 1=iperf server, 2=iperf client */
+    char host[128];
+    int port;
+} NpSpdJob;
+
+static void NpSpdPostLine(const char *line, void *ctx)
+{
+    HWND w = (HWND)ctx;
+    char *copy;
+    size_t len;
+    if (!w || !IsWindow(w) || !line) return;
+    len = strlen(line);
+    copy = (char *)malloc(len + 4);
+    if (!copy) return;
+    memcpy(copy, line, len);
+    copy[len] = '\r';
+    copy[len + 1] = '\n';
+    copy[len + 2] = '\0';
+    if (!PostMessageA(w, WM_NP_SPD_LINE, 0, (LPARAM)copy))
+        free(copy);
+}
+
+static DWORD WINAPI NpSpdWorkerThread(LPVOID param)
+{
+    NpSpdJob *j = (NpSpdJob *)param;
+    if (j)
+    {
+        if (j->mode == 0)
+        {
+            char grade[16] = "", sum[200] = "";
+            NpP2_RunBufferbloat(j->host, &g_spdCancel, NpSpdPostLine, g_npWnd,
+                                grade, sizeof(grade), sum, sizeof(sum));
+            if (sum[0])
+                strncpy_s(g_spdStatusText, sizeof(g_spdStatusText), sum, _TRUNCATE);
+        }
+        else if (j->mode == 1)
+        {
+            snprintf(g_spdStatusText, sizeof(g_spdStatusText),
+                     "Mini-iPerf TCP Server listening on port %d...", j->port);
+            if (g_npWnd && IsWindow(g_npWnd)) InvalidateRect(g_npWnd, NULL, FALSE);
+            NpP2_RunIperfServer(j->port, &g_spdCancel, NpSpdPostLine, g_npWnd);
+            snprintf(g_spdStatusText, sizeof(g_spdStatusText), "Mini-iPerf TCP Server stopped.");
+        }
+        else
+        {
+            snprintf(g_spdStatusText, sizeof(g_spdStatusText),
+                     "Mini-iPerf Client benchmarking %s:%d...", j->host, j->port);
+            if (g_npWnd && IsWindow(g_npWnd)) InvalidateRect(g_npWnd, NULL, FALSE);
+            NpP2_RunIperfClient(j->host, j->port, 5, &g_spdCancel, NpSpdPostLine, g_npWnd);
+            snprintf(g_spdStatusText, sizeof(g_spdStatusText), "Mini-iPerf Client test complete.");
+        }
+    }
+    free(j);
+    InterlockedExchange(&g_spdRunning, 0);
+    if (g_npWnd && IsWindow(g_npWnd))
+        PostMessageA(g_npWnd, WM_NP_SPD_DONE, 0, 0);
+    return 0;
+}
+
+static void NpSpdStop(void)
+{
+    if (g_spdThread)
+    {
+        InterlockedExchange(&g_spdCancel, 1);
+        WaitForSingleObject(g_spdThread, 3000);
+        CloseHandle(g_spdThread);
+        g_spdThread = NULL;
+    }
+    InterlockedExchange(&g_spdRunning, 0);
+}
+
+static void NpSpdStart(int mode)
+{
+    NpSpdJob *j;
+    char portBuf[16] = "5201";
+    if (InterlockedCompareExchange(&g_spdRunning, 1, 0) != 0)
+        return;
+
+    if (g_npSpdOut) SetWindowTextA(g_npSpdOut, "");
+    j = (NpSpdJob *)calloc(1, sizeof(*j));
+    if (!j) { InterlockedExchange(&g_spdRunning, 0); return; }
+    j->mode = mode;
+    if (g_npSpdHost) GetWindowTextA(g_npSpdHost, j->host, (int)sizeof(j->host));
+    if (!j->host[0]) strcpy_s(j->host, sizeof(j->host), mode == 0 ? "1.1.1.1" : "127.0.0.1");
+    if (g_npSpdPort) GetWindowTextA(g_npSpdPort, portBuf, (int)sizeof(portBuf));
+    j->port = atoi(portBuf);
+    if (j->port <= 0 || j->port > 65535) j->port = 5201;
+
+    InterlockedExchange(&g_spdCancel, 0);
+    snprintf(g_spdStatusText, sizeof(g_spdStatusText),
+             mode == 0 ? "Running Bufferbloat Test (unloaded vs. loaded latency)..." :
+             mode == 1 ? "Starting Mini-iPerf TCP Server..." :
+                         "Running Mini-iPerf TCP Client...");
+    if (g_npWnd) InvalidateRect(g_npWnd, NULL, FALSE);
+
+    g_spdThread = CreateThread(NULL, 0, NpSpdWorkerThread, j, 0, NULL);
+    if (!g_spdThread)
+    {
+        free(j);
+        InterlockedExchange(&g_spdRunning, 0);
+    }
+}
+
+/* ========================================================================= */
 /* WINDOW LAYOUT & MODE SWITCHING                                            */
 /* ========================================================================= */
 
@@ -1954,10 +2354,19 @@ static void NpLayout(HWND hwnd)
     ch = rc.bottom - rc.top;
     if (cw < 400 || ch < 300) return;
 
-    /* Top tab pills */
-    if (g_npTabBtn[0]) MoveWindow(g_npTabBtn[0], 16, 12, 160, 30, TRUE);
-    if (g_npTabBtn[1]) MoveWindow(g_npTabBtn[1], 184, 12, 190, 30, TRUE);
-    if (g_npTabBtn[2]) MoveWindow(g_npTabBtn[2], 382, 12, 175, 30, TRUE);
+    /* Top tab pills (6 tabs distributed evenly) */
+    {
+        int i, x = 16;
+        int gap = 6;
+        int tabW = (cw - 32 - gap * (NP_TAB_COUNT - 1)) / NP_TAB_COUNT;
+        if (tabW < 95) tabW = 95;
+        for (i = 0; i < NP_TAB_COUNT; i++)
+        {
+            if (g_npTabBtn[i])
+                MoveWindow(g_npTabBtn[i], x, 12, tabW, 30, TRUE);
+            x += tabW + gap;
+        }
+    }
 
     /* Tab 0: MTR */
     if (g_npMtrTarget) MoveWindow(g_npMtrTarget, 16, yBar, 210, 26, TRUE);
@@ -1997,6 +2406,36 @@ static void NpLayout(HWND hwnd)
         if (g_npWifCanvas) MoveWindow(g_npWifCanvas, 16, yMain, cw - 32, canvasH, TRUE);
         if (g_npWifList)   MoveWindow(g_npWifList, 16, yMain + canvasH + 8, cw - 32, listH, TRUE);
     }
+
+    /* Tab 3: DNS Pro */
+    if (g_npDnsDom)  MoveWindow(g_npDnsDom, 16, yBar, 210, 26, TRUE);
+    if (g_npDnsType) MoveWindow(g_npDnsType, 232, yBar, 82, 220, TRUE);
+    if (g_npDnsSrv)  MoveWindow(g_npDnsSrv, 320, yBar, 140, 26, TRUE);
+    if (g_npDnsDig)  MoveWindow(g_npDnsDig, 468, yBar, 96, 26, TRUE);
+    if (g_npDnsProp) MoveWindow(g_npDnsProp, 570, yBar, 118, 26, TRUE);
+    if (g_npDnsDoh)  MoveWindow(g_npDnsDoh, 694, yBar, 118, 26, TRUE);
+    if (g_npDnsOut)  MoveWindow(g_npDnsOut, 16, yMain, cw - 32, ch - yMain - 14, TRUE);
+
+    /* Tab 4: HTTP/TLS Waterfall */
+    if (g_npHttpUrl) MoveWindow(g_npHttpUrl, 16, yBar, cw - 32 - 118 > 160 ? cw - 32 - 118 : 160, 26, TRUE);
+    if (g_npHttpGo)  MoveWindow(g_npHttpGo, cw - 126, yBar, 110, 26, TRUE);
+    {
+        int availH = ch - yMain - 14;
+        int wfH = 165;
+        int outH = availH - wfH - 8;
+        if (outH < 100) outH = 100;
+        if (g_npHttpCanvas) MoveWindow(g_npHttpCanvas, 16, yMain, cw - 32, wfH, TRUE);
+        if (g_npHttpOut)    MoveWindow(g_npHttpOut, 16, yMain + wfH + 8, cw - 32, outH, TRUE);
+    }
+
+    /* Tab 5: Speed & Bufferbloat */
+    if (g_npSpdHost)  MoveWindow(g_npSpdHost, 16, yBar, 180, 26, TRUE);
+    if (g_npSpdPort)  MoveWindow(g_npSpdPort, 202, yBar, 66, 26, TRUE);
+    if (g_npSpdBloat) MoveWindow(g_npSpdBloat, 276, yBar, 134, 26, TRUE);
+    if (g_npSpdSrv)   MoveWindow(g_npSpdSrv, 416, yBar, 118, 26, TRUE);
+    if (g_npSpdCli)   MoveWindow(g_npSpdCli, 540, yBar, 118, 26, TRUE);
+    if (g_npSpdStop)  MoveWindow(g_npSpdStop, 664, yBar, 76, 26, TRUE);
+    if (g_npSpdOut)   MoveWindow(g_npSpdOut, 16, yMain, cw - 32, ch - yMain - 14, TRUE);
 }
 
 static void NpUpdateVisibility(void)
@@ -2004,6 +2443,9 @@ static void NpUpdateVisibility(void)
     int m0 = (g_npTab == 0) ? SW_SHOW : SW_HIDE;
     int m1 = (g_npTab == 1) ? SW_SHOW : SW_HIDE;
     int m2 = (g_npTab == 2) ? SW_SHOW : SW_HIDE;
+    int m3 = (g_npTab == 3) ? SW_SHOW : SW_HIDE;
+    int m4 = (g_npTab == 4) ? SW_SHOW : SW_HIDE;
+    int m5 = (g_npTab == 5) ? SW_SHOW : SW_HIDE;
 
     if (g_npMtrTarget) ShowWindow(g_npMtrTarget, m0);
     if (g_npMtrStart)  ShowWindow(g_npMtrStart, m0);
@@ -2027,6 +2469,27 @@ static void NpUpdateVisibility(void)
     if (g_npWifCanvas) ShowWindow(g_npWifCanvas, m2);
     if (g_npWifList)   ShowWindow(g_npWifList, m2);
 
+    if (g_npDnsDom)    ShowWindow(g_npDnsDom, m3);
+    if (g_npDnsType)   ShowWindow(g_npDnsType, m3);
+    if (g_npDnsSrv)    ShowWindow(g_npDnsSrv, m3);
+    if (g_npDnsDig)    ShowWindow(g_npDnsDig, m3);
+    if (g_npDnsProp)   ShowWindow(g_npDnsProp, m3);
+    if (g_npDnsDoh)    ShowWindow(g_npDnsDoh, m3);
+    if (g_npDnsOut)    ShowWindow(g_npDnsOut, m3);
+
+    if (g_npHttpUrl)    ShowWindow(g_npHttpUrl, m4);
+    if (g_npHttpGo)     ShowWindow(g_npHttpGo, m4);
+    if (g_npHttpCanvas) ShowWindow(g_npHttpCanvas, m4);
+    if (g_npHttpOut)    ShowWindow(g_npHttpOut, m4);
+
+    if (g_npSpdHost)   ShowWindow(g_npSpdHost, m5);
+    if (g_npSpdPort)   ShowWindow(g_npSpdPort, m5);
+    if (g_npSpdBloat)  ShowWindow(g_npSpdBloat, m5);
+    if (g_npSpdSrv)    ShowWindow(g_npSpdSrv, m5);
+    if (g_npSpdCli)    ShowWindow(g_npSpdCli, m5);
+    if (g_npSpdStop)   ShowWindow(g_npSpdStop, m5);
+    if (g_npSpdOut)    ShowWindow(g_npSpdOut, m5);
+
     if (g_npWnd)
         InvalidateRect(g_npWnd, NULL, TRUE);
 }
@@ -2044,10 +2507,13 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         HINSTANCE hi = GetModuleHandleA(NULL);
         HFONT fUi = g_fontBody ? g_fontBody : (hFontUI ? hFontUI : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
         HFONT fMono = hFontMonitor ? hFontMonitor : (HFONT)GetStockObject(ANSI_FIXED_FONT);
-        static const char *tabNames[3] = {"1. Live MTR", "2. Packet Sniffer (.pcap)", "3. Wi-Fi Spectrum"};
+        static const char *tabNames[NP_TAB_COUNT] = {
+            "1. Live MTR", "2. Packet Sniffer", "3. Wi-Fi Spectrum",
+            "4. DNS Pro (dig)", "5. HTTP/TLS", "6. Speed & Bloat"
+        };
         int i;
 
-        for (i = 0; i < 3; i++)
+        for (i = 0; i < NP_TAB_COUNT; i++)
         {
             g_npTabBtn[i] = CreateWindowExA(0, "BUTTON", tabNames[i],
                                             WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
@@ -2179,6 +2645,94 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         UiEnableHoverButton(g_npWif5);
         UiEnableHoverButton(g_npWifScan);
 
+        /* --- Tab 3: DNS Pro (dig / Propagation / DoH & Leak) --- */
+        g_npDnsDom = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "cloudflare.com",
+                                     WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL,
+                                     0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_DNS_DOM, hi, NULL);
+        g_npDnsType = CreateWindowExA(0, "COMBOBOX", "",
+                                      WS_CHILD | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
+                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_DNS_TYPE, hi, NULL);
+        {
+            static const char *types[] = {"A", "AAAA", "MX", "TXT", "NS", "CNAME", "SOA", "SRV", "CAA", "PTR", "ALL"};
+            size_t ti;
+            for (ti = 0; ti < sizeof(types) / sizeof(types[0]); ti++)
+                SendMessageA(g_npDnsType, CB_ADDSTRING, 0, (LPARAM)types[ti]);
+            SendMessageA(g_npDnsType, CB_SETCURSEL, 0, 0);
+        }
+        g_npDnsSrv = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "",
+                                     WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL,
+                                     0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_DNS_SRV, hi, NULL);
+        SendMessageA(g_npDnsSrv, EM_SETCUEBANNER, TRUE, (LPARAM)L"Server (e.g. 1.1.1.1)");
+        g_npDnsDig = CreateWindowExA(0, "BUTTON", "dig Query", WS_CHILD | BS_OWNERDRAW,
+                                     0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_DNS_DIG, hi, NULL);
+        g_npDnsProp = CreateWindowExA(0, "BUTTON", "Propagation", WS_CHILD | BS_OWNERDRAW,
+                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_DNS_PROP, hi, NULL);
+        g_npDnsDoh = CreateWindowExA(0, "BUTTON", "DoH & Leak", WS_CHILD | BS_OWNERDRAW,
+                                     0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_DNS_DOH, hi, NULL);
+        g_npDnsOut = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT",
+                                     "WinMon DNS Pro — RFC 1035 wire-protocol dig, global propagation & VPN DNS leak test.\r\n",
+                                     WS_CHILD | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_READONLY,
+                                     0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_DNS_OUT, hi, NULL);
+        SendMessageA(g_npDnsDom, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npDnsType, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npDnsSrv, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npDnsDig, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npDnsProp, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npDnsDoh, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npDnsOut, WM_SETFONT, (WPARAM)fMono, TRUE);
+        UiEnableHoverButton(g_npDnsDig);
+        UiEnableHoverButton(g_npDnsProp);
+        UiEnableHoverButton(g_npDnsDoh);
+
+        /* --- Tab 4: HTTP/TLS Waterfall --- */
+        g_npHttpUrl = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "https://cloudflare.com/",
+                                      WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL,
+                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_HTTP_URL, hi, NULL);
+        g_npHttpGo = CreateWindowExA(0, "BUTTON", "Analyze URL", WS_CHILD | BS_OWNERDRAW,
+                                     0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_HTTP_GO, hi, NULL);
+        g_npHttpCanvas = CreateWindowExA(0, NP_WF_CANVAS_CLS, "", WS_CHILD,
+                                         0, 0, 10, 10, hwnd, NULL, hi, NULL);
+        g_npHttpOut = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT",
+                                      "Enter any HTTP/HTTPS URL and click Analyze URL to inspect DNS/TCP/TLS/TTFB/Download timing, security headers and X.509 certificate.\r\n",
+                                      WS_CHILD | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_READONLY,
+                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_HTTP_OUT, hi, NULL);
+        SendMessageA(g_npHttpUrl, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npHttpGo, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npHttpOut, WM_SETFONT, (WPARAM)fMono, TRUE);
+        UiEnableHoverButton(g_npHttpGo);
+
+        /* --- Tab 5: Speed & Bufferbloat --- */
+        g_npSpdHost = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "1.1.1.1",
+                                      WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL,
+                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_SPD_HOST, hi, NULL);
+        g_npSpdPort = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "5201",
+                                      WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL,
+                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_SPD_PORT, hi, NULL);
+        g_npSpdBloat = CreateWindowExA(0, "BUTTON", "Bufferbloat Test", WS_CHILD | BS_OWNERDRAW,
+                                       0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_SPD_BLOAT, hi, NULL);
+        g_npSpdSrv = CreateWindowExA(0, "BUTTON", "iPerf Server", WS_CHILD | BS_OWNERDRAW,
+                                     0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_SPD_SRV, hi, NULL);
+        g_npSpdCli = CreateWindowExA(0, "BUTTON", "iPerf Client", WS_CHILD | BS_OWNERDRAW,
+                                     0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_SPD_CLI, hi, NULL);
+        g_npSpdStop = CreateWindowExA(0, "BUTTON", "Stop", WS_CHILD | BS_OWNERDRAW,
+                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_SPD_STOP, hi, NULL);
+        g_npSpdOut = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT",
+                                     "Bufferbloat Test: measures unloaded vs. loaded latency (Grade A+ to F).\r\n"
+                                     "Mini-iPerf LAN: start 'iPerf Server' on PC #1, then run 'iPerf Client' with PC #1's IP on PC #2.\r\n",
+                                     WS_CHILD | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_READONLY,
+                                     0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_SPD_OUT, hi, NULL);
+        SendMessageA(g_npSpdHost, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npSpdPort, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npSpdBloat, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npSpdSrv, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npSpdCli, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npSpdStop, WM_SETFONT, (WPARAM)fUi, TRUE);
+        SendMessageA(g_npSpdOut, WM_SETFONT, (WPARAM)fMono, TRUE);
+        UiEnableHoverButton(g_npSpdBloat);
+        UiEnableHoverButton(g_npSpdSrv);
+        UiEnableHoverButton(g_npSpdCli);
+        UiEnableHoverButton(g_npSpdStop);
+
         SetTimer(hwnd, TIMER_NP_UI, 250, NULL);
         NpLayout(hwnd);
         NpUpdateVisibility();
@@ -2218,13 +2772,13 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (dis && dis->CtlType == ODT_BUTTON)
         {
             int isAccent = 0;
-            if (dis->CtlID == IDC_NP_TAB_MTR) isAccent = (g_npTab == 0);
-            else if (dis->CtlID == IDC_NP_TAB_SNIFF) isAccent = (g_npTab == 1);
-            else if (dis->CtlID == IDC_NP_TAB_WIFI) isAccent = (g_npTab == 2);
+            if (dis->CtlID >= IDC_NP_TAB_MTR && dis->CtlID < IDC_NP_TAB_MTR + NP_TAB_COUNT)
+                isAccent = (g_npTab == (int)(dis->CtlID - IDC_NP_TAB_MTR));
             else if (dis->CtlID == IDC_NP_MTR_START) isAccent = (InterlockedCompareExchange(&g_mtrRunning, 0, 0) != 0);
             else if (dis->CtlID == IDC_NP_SNF_START) isAccent = (InterlockedCompareExchange(&g_snfRunning, 0, 0) != 0);
             else if (dis->CtlID == IDC_NP_WIF_24) isAccent = (!g_wifBand5);
             else if (dis->CtlID == IDC_NP_WIF_5) isAccent = (g_wifBand5 != 0);
+            else if (dis->CtlID == IDC_NP_SPD_STOP) isAccent = (InterlockedCompareExchange(&g_spdRunning, 0, 0) != 0);
             UiDrawToolbarButton(dis, isAccent);
             return TRUE;
         }
@@ -2268,12 +2822,27 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 strncpy_s(status, sizeof(status), g_snfStatusText, _TRUNCATE);
             LeaveCriticalSection(&g_snfLock);
         }
-        else
+        else if (g_npTab == 2)
         {
             isLive = (g_wifApCount > 0);
             EnterCriticalSection(&g_wifLock);
             strncpy_s(status, sizeof(status), g_wifStatusText, _TRUNCATE);
             LeaveCriticalSection(&g_wifLock);
+        }
+        else if (g_npTab == 3)
+        {
+            isLive = (InterlockedCompareExchange(&g_dnsRunning, 0, 0) != 0);
+            strncpy_s(status, sizeof(status), g_dnsStatusText, _TRUNCATE);
+        }
+        else if (g_npTab == 4)
+        {
+            isLive = (g_httpMetrics.valid && g_httpMetrics.httpStatus >= 200 && g_httpMetrics.httpStatus < 400);
+            strncpy_s(status, sizeof(status), g_httpStatusText, _TRUNCATE);
+        }
+        else
+        {
+            isLive = (InterlockedCompareExchange(&g_spdRunning, 0, 0) != 0);
+            strncpy_s(status, sizeof(status), g_spdStatusText, _TRUNCATE);
         }
 
         UiDrawRoundedRect(paint, banner, 8, isLive ? g_ui.okBg : g_ui.bgCard,
@@ -2323,6 +2892,53 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         }
         NpWifiPopulateList();
         if (g_npWifCanvas) InvalidateRect(g_npWifCanvas, NULL, FALSE);
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+
+    case WM_NP_DNS_DONE:
+    {
+        char *out = (char *)lp;
+        if (g_dnsThread) { CloseHandle(g_dnsThread); g_dnsThread = NULL; }
+        if (out)
+        {
+            if (g_npDnsOut) SetWindowTextA(g_npDnsOut, out);
+            free(out);
+        }
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+    }
+
+    case WM_NP_HTTP_DONE:
+    {
+        char *rep = (char *)lp;
+        if (g_httpThread) { CloseHandle(g_httpThread); g_httpThread = NULL; }
+        if (rep)
+        {
+            if (g_npHttpOut) SetWindowTextA(g_npHttpOut, rep);
+            free(rep);
+        }
+        if (g_npHttpCanvas) InvalidateRect(g_npHttpCanvas, NULL, FALSE);
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+    }
+
+    case WM_NP_SPD_LINE:
+    {
+        char *line = (char *)lp;
+        if (line)
+        {
+            if (g_npSpdOut)
+            {
+                SendMessageA(g_npSpdOut, EM_SETSEL, (WPARAM)-1, (LPARAM)-1);
+                SendMessageA(g_npSpdOut, EM_REPLACESEL, FALSE, (LPARAM)line);
+            }
+            free(line);
+        }
+        return 0;
+    }
+
+    case WM_NP_SPD_DONE:
+        if (g_spdThread) { CloseHandle(g_spdThread); g_spdThread = NULL; }
         InvalidateRect(hwnd, NULL, FALSE);
         return 0;
 
@@ -2479,6 +3095,46 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 if (g_wifApCount == 0)
                     NpWifiStartScan(0);
                 return 0;
+            case IDC_NP_TAB_DNS:
+                g_npTab = 3;
+                NpUpdateVisibility();
+                return 0;
+            case IDC_NP_TAB_HTTP:
+                g_npTab = 4;
+                NpUpdateVisibility();
+                return 0;
+            case IDC_NP_TAB_SPEED:
+                g_npTab = 5;
+                NpUpdateVisibility();
+                return 0;
+
+            case IDC_NP_DNS_DIG:
+                NpDnsStart(0);
+                return 0;
+            case IDC_NP_DNS_PROP:
+                NpDnsStart(1);
+                return 0;
+            case IDC_NP_DNS_DOH:
+                NpDnsStart(2);
+                return 0;
+
+            case IDC_NP_HTTP_GO:
+                NpHttpStart();
+                return 0;
+
+            case IDC_NP_SPD_BLOAT:
+                NpSpdStart(0);
+                return 0;
+            case IDC_NP_SPD_SRV:
+                NpSpdStart(1);
+                return 0;
+            case IDC_NP_SPD_CLI:
+                NpSpdStart(2);
+                return 0;
+            case IDC_NP_SPD_STOP:
+                NpSpdStop();
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
 
             case IDC_NP_MTR_START:
                 NpMtrStartOrStop();
@@ -2565,16 +3221,21 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         KillTimer(hwnd, TIMER_NP_WIFI_AUTO);
         NpMtrStop();
         NpSnfStop();
+        NpSpdStop();
         DestroyWindow(hwnd);
         return 0;
 
     case WM_DESTROY:
         UiBackBufferFree(&g_wifBB);
+        UiBackBufferFree(&g_wfBB);
         g_npWnd = NULL;
-        g_npTabBtn[0] = g_npTabBtn[1] = g_npTabBtn[2] = NULL;
+        { int ti; for (ti = 0; ti < NP_TAB_COUNT; ti++) g_npTabBtn[ti] = NULL; }
         g_npMtrTarget = g_npMtrStart = g_npMtrReset = g_npMtrCsv = g_npMtrRdns = g_npMtrList = NULL;
         g_npSnfIface = g_npSnfFilter = g_npSnfStart = g_npSnfClear = g_npSnfPcap = g_npSnfList = g_npSnfDetail = NULL;
         g_npWif24 = g_npWif5 = g_npWifScan = g_npWifAuto = g_npWifCanvas = g_npWifList = NULL;
+        g_npDnsDom = g_npDnsType = g_npDnsSrv = g_npDnsDig = g_npDnsProp = g_npDnsDoh = g_npDnsOut = NULL;
+        g_npHttpUrl = g_npHttpGo = g_npHttpCanvas = g_npHttpOut = NULL;
+        g_npSpdHost = g_npSpdPort = g_npSpdBloat = g_npSpdSrv = g_npSpdCli = g_npSpdStop = g_npSpdOut = NULL;
         return 0;
     }
     return DefWindowProcA(hwnd, msg, wp, lp);
@@ -2607,10 +3268,17 @@ void NetPro_Open(HWND hwndParent, int initialTab)
         wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
         wc.lpszClassName = NP_WIFI_CANVAS_CLS;
         RegisterClassA(&wc);
+
+        ZeroMemory(&wc, sizeof(wc));
+        wc.lpfnWndProc = NpWaterfallCanvasProc;
+        wc.hInstance = hi;
+        wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
+        wc.lpszClassName = NP_WF_CANVAS_CLS;
+        RegisterClassA(&wc);
         clsReg = 1;
     }
 
-    if (initialTab >= 0 && initialTab <= 2)
+    if (initialTab >= 0 && initialTab < NP_TAB_COUNT)
         g_npTab = initialTab;
 
     if (g_npWnd && IsWindow(g_npWnd))
@@ -2622,9 +3290,9 @@ void NetPro_Open(HWND hwndParent, int initialTab)
     }
 
     g_npWnd = CreateWindowExA(0, NP_WND_CLASS,
-                              "WinMon NetPro Suite — Live MTR | Packet Sniffer | Wi-Fi Spectrum",
+                              "WinMon NetPro Suite — MTR | Sniffer | Wi-Fi | DNS Pro | HTTP/TLS | Speed",
                               WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-                              CW_USEDEFAULT, CW_USEDEFAULT, 1040, 660,
+                              CW_USEDEFAULT, CW_USEDEFAULT, 1080, 680,
                               hwndParent, NULL, hi, NULL);
     if (g_npWnd)
         UiApplyWindowFrame(g_npWnd);
@@ -2634,11 +3302,24 @@ void NetPro_Cleanup(void)
 {
     NpMtrStop();
     NpSnfStop();
+    NpSpdStop();
     if (g_wifThread)
     {
         WaitForSingleObject(g_wifThread, 2000);
         CloseHandle(g_wifThread);
         g_wifThread = NULL;
+    }
+    if (g_dnsThread)
+    {
+        WaitForSingleObject(g_dnsThread, 2000);
+        CloseHandle(g_dnsThread);
+        g_dnsThread = NULL;
+    }
+    if (g_httpThread)
+    {
+        WaitForSingleObject(g_httpThread, 2000);
+        CloseHandle(g_httpThread);
+        g_httpThread = NULL;
     }
     if (g_npWnd && IsWindow(g_npWnd))
     {
