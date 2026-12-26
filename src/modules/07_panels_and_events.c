@@ -6,6 +6,7 @@
 /* ------------------------------------------------------------------------- */
 
 static HWND hRedeExtras = NULL; /* botao que abre as ferramentas de rede (12_network_extras.inc) */
+static HWND hRedeNetPro = NULL; /* botao que abre o WinMon NetPro Suite (22_netpro_suite.c) */
 
 void RedeLocalMostrar(int visivel)
 {
@@ -16,6 +17,7 @@ void RedeLocalMostrar(int visivel)
     for (i = 0; i < 3; i++)
         RedeMostrarCtl(hRedeModo[i], visivel);
     RedeMostrarCtl(hRedeExtras, visivel);
+    RedeMostrarCtl(hRedeNetPro, visivel);
     RedeMostrarCtl(hLanScan, visivel && m == REDE_MODO_LAN);
     RedeMostrarCtl(hLanAceitar, visivel && m == REDE_MODO_LAN);
     RedeMostrarCtl(hLanStatus, visivel && m == REDE_MODO_LAN);
@@ -59,7 +61,9 @@ void RedeLocalRedimensionar(int x, int y, int w, int h)
     if (hRedeModo[2])
         MoveWindow(hRedeModo[2], x + 316, y + 3, 150, 26, TRUE);
     if (hRedeExtras)
-        MoveWindow(hRedeExtras, x + 472, y + 3, 190, 26, TRUE);
+        MoveWindow(hRedeExtras, x + 472, y + 3, 150, 26, TRUE);
+    if (hRedeNetPro)
+        MoveWindow(hRedeNetPro, x + 628, y + 3, 150, 26, TRUE);
 
     /* Dispositivos */
     if (hLanScan)
@@ -104,6 +108,7 @@ void CriarPainelRedeLocal(HWND pai)
     hRedeModo[1] = RedeCriarCtl(pai, "BUTTON", "Traceroute", BS_AUTORADIOBUTTON | BS_PUSHLIKE, 0, IDC_REDE_MODO_TRACE);
     hRedeModo[2] = RedeCriarCtl(pai, "BUTTON", "DNS Test", BS_AUTORADIOBUTTON | BS_PUSHLIKE, 0, IDC_REDE_MODO_DNS);
     hRedeExtras = RedeCriarCtl(pai, "BUTTON", "Network tools...", BS_PUSHBUTTON, 0, ID_NET_EXTRAS);
+    hRedeNetPro = RedeCriarCtl(pai, "BUTTON", "NetPro Suite...", BS_PUSHBUTTON, 0, ID_NETPRO_SUITE);
 
     /* --- Devices --- */
     hLanScan = RedeCriarCtl(pai, "BUTTON", "Scan devices", BS_PUSHBUTTON, 0, IDC_LAN_SCAN);
@@ -200,6 +205,9 @@ int RedeLocalComando(HWND hwnd, UINT id, UINT codigo)
         return 1;
     case ID_NET_EXTRAS:
         NetExtras_Open(hwnd);
+        return 1;
+    case ID_NETPRO_SUITE:
+        NetPro_Open(hwnd, 0);
         return 1;
     }
     return 0;

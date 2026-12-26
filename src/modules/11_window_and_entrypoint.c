@@ -612,6 +612,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             SecurityInspector_Open(hwnd, 0, 0, NULL);
             return 0;
         }
+        if (LOWORD(wParam) == ID_NETPRO_SUITE)
+        {
+            NetPro_Open(hwnd, 0);
+            return 0;
+        }
         if (LOWORD(wParam) == IDC_EDIT_PESQUISA_CX &&
             HIWORD(wParam) == EN_CHANGE)
         {
@@ -960,6 +965,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         RemoteDash_Cleanup();
         GeoRadar_Cleanup();
         SecurityInspector_Cleanup();
+        NetPro_Cleanup();
         KillTimer(hwnd, TIMER_ID);
         /* Nao destruir a lock nem finalizar Winsock enquanto um DNS inverso
            assíncrono ainda estiver em curso. */
@@ -1473,7 +1479,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         {FVIRTKEY | FCONTROL, 'O', ID_TOGGLE_OVERLAY},
         {FVIRTKEY | FCONTROL, 'D', ID_CONFIG_SETTINGS},
         {FVIRTKEY | FCONTROL, 'K', ID_TOGGLE_COMPACT},
-        {FVIRTKEY | FCONTROL, 'R', ID_VOICE_READ_NOW}};
+        {FVIRTKEY | FCONTROL, 'R', ID_VOICE_READ_NOW},
+        {FVIRTKEY | FCONTROL, 'N', ID_NETPRO_SUITE}};
     HACCEL hAccel;
     MSG msg;
 
