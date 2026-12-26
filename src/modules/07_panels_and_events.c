@@ -427,6 +427,8 @@ void CriarPainelProcessos(HWND hwndPai)
     ListView_InsertColumn(hListViewProc, 4, &lvc);
     lvc.pszText = "Upload TCP"; lvc.cx = 105; lvc.fmt = LVCFMT_RIGHT;
     ListView_InsertColumn(hListViewProc, 5, &lvc);
+    lvc.pszText = "Disk R/W"; lvc.cx = 96; lvc.fmt = LVCFMT_RIGHT;
+    ListView_InsertColumn(hListViewProc, 6, &lvc);
 }
 
 /* Stub mantido para compatibilidade — posicionamento é feito em RedimensionarConteudo */

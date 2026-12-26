@@ -552,6 +552,9 @@ static void CpRebuildList(const char *query)
     CpAddIfMatch(query, "WinMon AutoPilot — Automation Rules, ProBalance & RAM Optimizer",
                  "Automated process priority, working set trimmer & power plans", "SUITE", "Ctrl+G",
                  CP_ACT_CMD, ID_AUTOPILOT_SUITE, 0, NULL);
+    CpAddIfMatch(query, "Latency Monitor — Real-Time Micro-Stutter & Scheduler Jitter",
+                 "Detect OS scheduling spikes (>5ms) & real-time audio/gaming readiness", "SUITE", "Ctrl+J",
+                 CP_ACT_CMD, ID_LATENCY_MONITOR, 0, NULL);
     CpAddIfMatch(query, "WinMon NetPro Suite — MTR, Sniffer, Wi-Fi, DNS, Waterfall, Speed",
                  "9 professional network engineering tools", "SUITE", "Ctrl+N",
                  CP_ACT_NETPRO_TAB, 0, 0, NULL);

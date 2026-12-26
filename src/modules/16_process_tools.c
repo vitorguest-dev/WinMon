@@ -686,6 +686,8 @@ void MenuContextoProcesso(HWND hwnd, const ProcessoInfo *src)
     AppendMenuA(m, MF_STRING, 30, "CPU Affinity...");
     AppendMenuA(m, MF_SEPARATOR, 0, NULL);
     AppendMenuA(m, MF_STRING, 40, "Details (path & command line)...");
+    AppendMenuA(m, MF_STRING | (p.pid <= 4 ? MF_GRAYED : 0), 42,
+                "Deep Process Inspector (DLLs, Threads, Mitigations)...");
     AppendMenuA(m, MF_STRING, 41, "Copy command line");
     AppendMenuA(m, MF_STRING, 3, "Open File Location");
     AppendMenuA(m, MF_STRING, 4, "Copy PID");
@@ -730,6 +732,9 @@ void MenuContextoProcesso(HWND hwnd, const ProcessoInfo *src)
         break;
     case 40:
         ProcMostrarDetalhes(hwnd, &p);
+        break;
+    case 42:
+        DeepProcInspector_Open(hwnd, p.pid, p.exeFile);
         break;
     case 41:
         if (ProcLinhaComandos(p.pid, buf, sizeof(buf)))

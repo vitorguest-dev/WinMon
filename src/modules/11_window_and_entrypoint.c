@@ -540,6 +540,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                 AppendMenuA(hMenu, MF_STRING, ID_SECURITY_INSP, "Security & Privacy Inspector...");
                 AppendMenuA(hMenu, MF_STRING, ID_NETPRO_SUITE, "NetPro Suite [Ctrl+N]...");
                 AppendMenuA(hMenu, MF_STRING, ID_SYSLAB_SUITE, "SysLab Forensics & Benchmarks [Ctrl+F]...");
+                AppendMenuA(hMenu, MF_STRING, ID_LATENCY_MONITOR, "Latency Monitor (Micro-Stutter) [Ctrl+J]...");
                 AppendMenuA(hMenu, MF_STRING | (AutoPilot_IsProBalanceOn() ? MF_CHECKED : MF_UNCHECKED),
                             ID_AUTOPILOT_SUITE, "AutoPilot Rules & ProBalance [Ctrl+G]...");
                 AppendMenuA(hMenu, MF_STRING, ID_COMMAND_PALETTE, "Command Palette [Ctrl+P]...");
@@ -642,6 +643,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         if (LOWORD(wParam) == ID_SYSLAB_SUITE)
         {
             SysLab_Open(hwnd, 0);
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_LATENCY_MONITOR)
+        {
+            LatencyMonitor_Open(hwnd);
             return 0;
         }
         if (LOWORD(wParam) == IDC_EDIT_PESQUISA_CX &&
@@ -996,6 +1002,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         CommandPalette_Cleanup();
         AutoPilot_Cleanup();
         SysLab_Cleanup();
+        LatencyMonitor_Cleanup();
+        DeepProcInspector_Cleanup();
         KillTimer(hwnd, TIMER_ID);
         /* Nao destruir a lock nem finalizar Winsock enquanto um DNS inverso
            assíncrono ainda estiver em curso. */
@@ -1529,7 +1537,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         {FVIRTKEY | FCONTROL, 'N', ID_NETPRO_SUITE},
         {FVIRTKEY | FCONTROL, 'P', ID_COMMAND_PALETTE},
         {FVIRTKEY | FCONTROL, 'G', ID_AUTOPILOT_SUITE},
-        {FVIRTKEY | FCONTROL, 'F', ID_SYSLAB_SUITE}};
+        {FVIRTKEY | FCONTROL, 'F', ID_SYSLAB_SUITE},
+        {FVIRTKEY | FCONTROL, 'J', ID_LATENCY_MONITOR}};
     HACCEL hAccel;
     MSG msg;
 

@@ -30,6 +30,13 @@ static int CompararLvProc(const void *a, const void *b)
     case 5: /* Upload TCP */
         r = (p1->netUpBps > p2->netUpBps) - (p1->netUpBps < p2->netUpBps);
         break;
+    case 6: /* Disk R/W */
+    {
+        double d1 = p1->diskReadBps + p1->diskWriteBps;
+        double d2 = p2->diskReadBps + p2->diskWriteBps;
+        r = (d1 > d2) - (d1 < d2);
+        break;
+    }
     }
     if (r != 0)
         return g_lvSortDesc ? -r : r;
@@ -241,6 +248,8 @@ void FiltrarListaProcessos(void)
             grp->memUsageMB += p->memUsageMB;
             grp->netDownBps += p->netDownBps;
             grp->netUpBps += p->netUpBps;
+            grp->diskReadBps += p->diskReadBps;
+            grp->diskWriteBps += p->diskWriteBps;
             grp->instancias++;
 
             if (p->cpuPercent > g_grpMelhorCpu[g] ||
@@ -536,6 +545,15 @@ void LvProcGetDispInfo(NMLVDISPINFOA *pdi)
     case 5: /* Upload */
         snprintf(pdi->item.pszText, (size_t)pdi->item.cchTextMax, "%.1f KB/s", g_lvProcessos[idx].netUpBps/1024.0);
         break;
+    case 6: /* Disk R/W */
+    {
+        double tot = g_lvProcessos[idx].diskReadBps + g_lvProcessos[idx].diskWriteBps;
+        if (tot >= 1048576.0)
+            snprintf(pdi->item.pszText, (size_t)pdi->item.cchTextMax, "%.1f MB/s", tot / 1048576.0);
+        else
+            snprintf(pdi->item.pszText, (size_t)pdi->item.cchTextMax, "%.0f KB/s", tot / 1024.0);
+        break;
+    }
     }
 }
 

@@ -1064,14 +1064,39 @@ void MonitorarProcessos(char *buffer, size_t size, size_t *offset)
 
                 SIZE_T memUsageMB = 0;
                 double cpuPercent = 0.0;
+                double diskReadBps = 0.0;
+                double diskWriteBps = 0.0;
+                ULONGLONG curReadBytes = 0;
+                ULONGLONG curWriteBytes = 0;
+                ULONGLONG nowIoTick = GetTickCount64();
                 ULONGLONG criacao = 0;
 
                 if (hProcess)
                 {
                     PROCESS_MEMORY_COUNTERS pmc;
+                    IO_COUNTERS ioc;
+                    ProcessoCpuHistorico *hist =
+                        EncontrarHistorico(pe32.th32ProcessID);
 
                     if (GetProcessMemoryInfo(hProcess, &pmc, sizeof(pmc)))
                         memUsageMB = pmc.WorkingSetSize / (1024 * 1024);
+
+                    if (GetProcessIoCounters(hProcess, &ioc))
+                    {
+                        curReadBytes = ioc.ReadTransferCount;
+                        curWriteBytes = ioc.WriteTransferCount;
+                        if (hist && hist->lastIoTickMs > 0 && nowIoTick > hist->lastIoTickMs)
+                        {
+                            double dtSec = (double)(nowIoTick - hist->lastIoTickMs) / 1000.0;
+                            if (dtSec > 0.05)
+                            {
+                                if (curReadBytes >= hist->lastReadBytes)
+                                    diskReadBps = (double)(curReadBytes - hist->lastReadBytes) / dtSec;
+                                if (curWriteBytes >= hist->lastWriteBytes)
+                                    diskWriteBps = (double)(curWriteBytes - hist->lastWriteBytes) / dtSec;
+                            }
+                        }
+                    }
 
                     {
                         FILETIME ftCreate, ftExit, ftKernel, ftUser;
@@ -1083,8 +1108,6 @@ void MonitorarProcessos(char *buffer, size_t size, size_t *offset)
                             criacao = FileTimeToU64(ftCreate);
                             ULONGLONG userU64 = FileTimeToU64(ftUser);
                             ULONGLONG totalProcTime = kernelU64 + userU64;
-                            ProcessoCpuHistorico *hist =
-                                EncontrarHistorico(pe32.th32ProcessID);
 
                             if (hist && deltaSystemTime > 0)
                             {
@@ -1114,6 +1137,12 @@ void MonitorarProcessos(char *buffer, size_t size, size_t *offset)
                                     kernelU64;
                                 novoHistorico[totalNovoHistorico].lastUserTime =
                                     userU64;
+                                novoHistorico[totalNovoHistorico].lastReadBytes =
+                                    curReadBytes;
+                                novoHistorico[totalNovoHistorico].lastWriteBytes =
+                                    curWriteBytes;
+                                novoHistorico[totalNovoHistorico].lastIoTickMs =
+                                    nowIoTick;
                                 novoHistorico[totalNovoHistorico].valido = 1;
                                 totalNovoHistorico++;
                             }
@@ -1128,6 +1157,8 @@ void MonitorarProcessos(char *buffer, size_t size, size_t *offset)
                 listaProcessos[totalProcessos].cpuPercent = cpuPercent;
                 listaProcessos[totalProcessos].netDownBps = 0.0;
                 listaProcessos[totalProcessos].netUpBps = 0.0;
+                listaProcessos[totalProcessos].diskReadBps = diskReadBps;
+                listaProcessos[totalProcessos].diskWriteBps = diskWriteBps;
                 listaProcessos[totalProcessos].ppid = pe32.th32ParentProcessID;
                 listaProcessos[totalProcessos].criacao = criacao;
                 listaProcessos[totalProcessos].nivel = 0;

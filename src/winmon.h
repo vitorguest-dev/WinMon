@@ -145,6 +145,8 @@ typedef struct
     int instancias; /* >1 apenas em linhas agrupadas (aba Processos) */
     double netDownBps; /* bytes/s recebidos pelo processo (TCP EStats) */
     double netUpBps;   /* bytes/s enviados pelo processo (TCP EStats) */
+    double diskReadBps;  /* bytes/s lidos em disco pelo processo */
+    double diskWriteBps; /* bytes/s escritos em disco pelo processo */
     DWORD ppid;        /* PID do processo pai (Toolhelp) */
     ULONGLONG criacao; /* instante de criacao (FILETIME); 0 = desconhecido */
     int nivel;         /* profundidade na vista em arvore (0 = raiz) */
@@ -154,6 +156,9 @@ typedef struct
     DWORD pid;
     ULONGLONG lastKernelTime;
     ULONGLONG lastUserTime;
+    ULONGLONG lastReadBytes;
+    ULONGLONG lastWriteBytes;
+    ULONGLONG lastIoTickMs;
     int valido;
 } ProcessoCpuHistorico;
 #define MAX_PROCESS_SERIES 2048
@@ -554,5 +559,6 @@ extern HWND hOverlayToast;
 #include "modules/25_command_palette_and_health.h"
 #include "modules/26_autopilot_rules.h"
 #include "modules/27_syslab_forensics.h"
+#include "modules/28_latency_and_proc_inspector.h"
 
 #endif /* WINMON_MAIN_H */
