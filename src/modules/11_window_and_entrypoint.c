@@ -304,8 +304,16 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
     case WM_GETMINMAXINFO:
     {
         MINMAXINFO *mmi = (MINMAXINFO *)lParam;
-        mmi->ptMinTrackSize.x = 880;
-        mmi->ptMinTrackSize.y = 580;
+        if (g_compactMode)
+        {
+            mmi->ptMinTrackSize.x = 320;
+            mmi->ptMinTrackSize.y = 160;
+        }
+        else
+        {
+            mmi->ptMinTrackSize.x = 880;
+            mmi->ptMinTrackSize.y = 580;
+        }
         return 0;
     }
 
@@ -1060,94 +1068,45 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
     return DefWindowProc(hwnd, uMsg, wParam, lParam);
 }
 
+static int g_normalWasMaximized = 0;
+
+static BOOL CALLBACK CompactHideChildProc(HWND child, LPARAM lParam)
+{
+    HWND keep = (HWND)lParam;
+    if (GetParent(child) == hMainWindow && child != keep)
+        ShowWindow(child, SW_HIDE);
+    return TRUE;
+}
+
 void AplicarVisibilidadeModoNormal(void)
 {
-    int i, j;
+    int i;
 
     if (!hMainWindow)
         return;
 
+    /* Show ONLY persistent chrome (sidebar + top header buttons).
+       Active tab content is restored cleanly by MostrarAba(abaAtual). */
     for (i = 0; i < NUM_ABAS; i++)
         if (hNav[i])
             ShowWindow(hNav[i], SW_SHOW);
 
-    if (hTab)
-        ShowWindow(hTab, SW_SHOW);
-    if (hEdit)
-        ShowWindow(hEdit, SW_SHOW);
-    if (hDashboard)
-        ShowWindow(hDashboard, SW_SHOW);
-    if (hBtnOverlay)
-        ShowWindow(hBtnOverlay, SW_SHOW);
-    if (hBtnCfgOverlay)
-        ShowWindow(hBtnCfgOverlay, SW_SHOW);
-    if (hBtnInterval)
-        ShowWindow(hBtnInterval, SW_SHOW);
-    if (hBtnTheme)
-        ShowWindow(hBtnTheme, SW_SHOW);
-    if (hBtnVoice)
-        ShowWindow(hBtnVoice, SW_SHOW);
-    if (hBtnRemote)
-        ShowWindow(hBtnRemote, SW_SHOW);
-    if (hBtnSecurity)
-        ShowWindow(hBtnSecurity, SW_SHOW);
-    if (hBtnNetPro)
-        ShowWindow(hBtnNetPro, SW_SHOW);
-    if (hBtnSysLab)
-        ShowWindow(hBtnSysLab, SW_SHOW);
-    if (hBtnAutoPilot)
-        ShowWindow(hBtnAutoPilot, SW_SHOW);
-    if (hBtnCmdPalette)
-        ShowWindow(hBtnCmdPalette, SW_SHOW);
-    if (hBtnEstiloMain)
-        ShowWindow(hBtnEstiloMain, SW_SHOW);
-    if (hBtnGraphPNG)
-        ShowWindow(hBtnGraphPNG, SW_SHOW);
-
-    if (hGraphCPU)
-        ShowWindow(hGraphCPU, SW_SHOW);
-    if (hGraphRAM)
-        ShowWindow(hGraphRAM, SW_SHOW);
-    if (hGraphTemp)
-        ShowWindow(hGraphTemp, SW_SHOW);
-    if (hGraphDisk)
-        ShowWindow(hGraphDisk, SW_SHOW);
-    if (hGraphNet)
-        ShowWindow(hGraphNet, SW_SHOW);
-    if (hGraphGPU)
-        ShowWindow(hGraphGPU, SW_SHOW);
-    if (hGraphProcesses)
-        ShowWindow(hGraphProcesses, SW_SHOW);
-
-    if (hPainelProcessos)
-        ShowWindow(hPainelProcessos, SW_SHOW);
-    if (hEditPesquisaProc)
-        ShowWindow(hEditPesquisaProc, SW_SHOW);
-    if (hLabelProcCount)
-        ShowWindow(hLabelProcCount, SW_SHOW);
-    if (hChkAgrupar)
-        ShowWindow(hChkAgrupar, SW_SHOW);
-    if (hChkArvore)
-        ShowWindow(hChkArvore, SW_SHOW);
-    if (hListViewProc)
-        ShowWindow(hListViewProc, SW_SHOW);
-
-    if (hSettingsTitle)
-        ShowWindow(hSettingsTitle, SW_SHOW);
-    for (i = 0; i < SETTINGS_SECTIONS; i++)
-    {
-        if (hSettingsHeaders[i])
-            ShowWindow(hSettingsHeaders[i], SW_SHOW);
-        for (j = 0; j < 4; j++)
-            if (hSettingsActions[i][j])
-                ShowWindow(hSettingsActions[i][j], SW_SHOW);
-    }
-
-    {
-        HWND hBtnCfg = GetDlgItem(hMainWindow, ID_CONFIG_OVERLAY);
-        if (hBtnCfg)
-            ShowWindow(hBtnCfg, SW_SHOW);
-    }
+    if (hAppTitle)      ShowWindow(hAppTitle, SW_SHOW);
+    if (hAppSubtitle)   ShowWindow(hAppSubtitle, SW_SHOW);
+    if (hBtnOverlay)    ShowWindow(hBtnOverlay, SW_SHOW);
+    if (hBtnCfgOverlay) ShowWindow(hBtnCfgOverlay, SW_SHOW);
+    if (hBtnInterval)   ShowWindow(hBtnInterval, SW_SHOW);
+    if (hBtnTheme)      ShowWindow(hBtnTheme, SW_SHOW);
+    if (hBtnVoice)      ShowWindow(hBtnVoice, SW_SHOW);
+    if (hBtnRemote)     ShowWindow(hBtnRemote, SW_SHOW);
+    if (hBtnSecurity)   ShowWindow(hBtnSecurity, SW_SHOW);
+    if (hBtnNetPro)     ShowWindow(hBtnNetPro, SW_SHOW);
+    if (hBtnSysLab)     ShowWindow(hBtnSysLab, SW_SHOW);
+    if (hBtnAutoPilot)  ShowWindow(hBtnAutoPilot, SW_SHOW);
+    if (hBtnCmdPalette) ShowWindow(hBtnCmdPalette, SW_SHOW);
+    if (hTab)           ShowWindow(hTab, SW_HIDE);
+    if (hBtnEstiloMain) ShowWindow(hBtnEstiloMain, SW_HIDE);
+    if (hGraphProcesses) ShowWindow(hGraphProcesses, SW_HIDE);
 }
 
 void ToggleCompactMode(void)
@@ -1159,154 +1118,95 @@ void ToggleCompactMode(void)
 
     if (!g_compactMode)
     {
-        GetWindowRect(hMainWindow, &g_normalRect);
-        g_normalStyle = GetWindowLongPtr(hMainWindow, GWL_STYLE);
-        g_normalExStyle = GetWindowLongPtr(hMainWindow, GWL_EXSTYLE);
-
-        g_compactMode = 1;
-        if (hTab)
-            ShowWindow(hTab, SW_HIDE);
-        if (hEdit)
-            ShowWindow(hEdit, SW_HIDE);
-        if (hDashboard)
-            ShowWindow(hDashboard, SW_HIDE);
-        if (hAppTitle)
-            ShowWindow(hAppTitle, SW_HIDE);
-        if (hAppSubtitle)
-            ShowWindow(hAppSubtitle, SW_HIDE);
-        if (hAppStatus)
-            ShowWindow(hAppStatus, SW_HIDE);
-        if (hBtnOverlay)
-            ShowWindow(hBtnOverlay, SW_HIDE);
-        if (hBtnCfgOverlay)
-            ShowWindow(hBtnCfgOverlay, SW_HIDE);
-        if (hBtnInterval)
-            ShowWindow(hBtnInterval, SW_HIDE);
-        if (hBtnTheme)
-            ShowWindow(hBtnTheme, SW_HIDE);
-        if (hBtnVoice)
-            ShowWindow(hBtnVoice, SW_HIDE);
-        if (hBtnRemote)
-            ShowWindow(hBtnRemote, SW_HIDE);
-        if (hBtnSecurity)
-            ShowWindow(hBtnSecurity, SW_HIDE);
-        if (hBtnNetPro)
-            ShowWindow(hBtnNetPro, SW_HIDE);
-        if (hBtnSysLab)
-            ShowWindow(hBtnSysLab, SW_HIDE);
-        if (hBtnAutoPilot)
-            ShowWindow(hBtnAutoPilot, SW_HIDE);
-        if (hBtnCmdPalette)
-            ShowWindow(hBtnCmdPalette, SW_HIDE);
-        if (hBtnEstiloMain)
-            ShowWindow(hBtnEstiloMain, SW_HIDE);
-        if (hBtnGraphPNG)
-            ShowWindow(hBtnGraphPNG, SW_HIDE);
-        for (int i = 0; i < 4; i++)
-            if (hSettingsThemeBtns[i])
-                ShowWindow(hSettingsThemeBtns[i], SW_HIDE);
-        for (int i = 0; i < NUM_ABAS; i++)
-            if (hNav[i])
-                ShowWindow(hNav[i], SW_HIDE);
-        if (hGraphCPU)
-            ShowWindow(hGraphCPU, SW_HIDE);
-        if (hGraphRAM)
-            ShowWindow(hGraphRAM, SW_HIDE);
-        if (hGraphTemp)
-            ShowWindow(hGraphTemp, SW_HIDE);
-        if (hGraphDisk)
-            ShowWindow(hGraphDisk, SW_HIDE);
-        if (hGraphNet)
-            ShowWindow(hGraphNet, SW_HIDE);
-        if (hGraphGPU)
-            ShowWindow(hGraphGPU, SW_HIDE);
-        if (hGraphProcesses)
-            ShowWindow(hGraphProcesses, SW_HIDE);
-        if (hPainelProcessos)
-            ShowWindow(hPainelProcessos, SW_HIDE);
-        if (hEditPesquisaProc)
-            ShowWindow(hEditPesquisaProc, SW_HIDE);
-        if (hLabelProcCount)
-            ShowWindow(hLabelProcCount, SW_HIDE);
-        if (hChkAgrupar)
-            ShowWindow(hChkAgrupar, SW_HIDE);
-        if (hChkArvore)
-            ShowWindow(hChkArvore, SW_HIDE);
-        if (hListViewProc)
-            ShowWindow(hListViewProc, SW_HIDE);
-        if (hPainelLig)
-            ShowWindow(hPainelLig, SW_HIDE);
-        if (hEditLig)
-            ShowWindow(hEditLig, SW_HIDE);
-        if (hChkLigAtivas)
-            ShowWindow(hChkLigAtivas, SW_HIDE);
-        if (hLabelLigCount)
-            ShowWindow(hLabelLigCount, SW_HIDE);
-        if (hListViewLig)
-            ShowWindow(hListViewLig, SW_HIDE);
-        if (hBtnGeoToggle)
-            ShowWindow(hBtnGeoToggle, SW_HIDE);
-        if (hGeoRadarPanel)
-            ShowWindow(hGeoRadarPanel, SW_HIDE);
-        if (hEditEnergia)
-            ShowWindow(hEditEnergia, SW_HIDE);
-        if (hEditVentoinhas)
-            ShowWindow(hEditVentoinhas, SW_HIDE);
-        if (hEditSistema)
-            ShowWindow(hEditSistema, SW_HIDE);
-        if (hSettingsTitle)
-            ShowWindow(hSettingsTitle, SW_HIDE);
-        for (int i = 0; i < SETTINGS_SECTIONS; i++)
-            for (int j = 0; j < 4; j++)
-                if (hSettingsActions[i][j])
-                    ShowWindow(hSettingsActions[i][j], SW_HIDE);
-        for (int i = 0; i < SETTINGS_SECTIONS; i++)
-            if (hSettingsHeaders[i])
-                ShowWindow(hSettingsHeaders[i], SW_HIDE);
+        WINDOWPLACEMENT wp;
+        ZeroMemory(&wp, sizeof(wp));
+        wp.length = sizeof(wp);
+        if (GetWindowPlacement(hMainWindow, &wp))
         {
-            HWND hBtnCfg = GetDlgItem(hMainWindow, ID_CONFIG_OVERLAY);
-            if (hBtnCfg)
-                ShowWindow(hBtnCfg, SW_HIDE);
+            g_normalRect = wp.rcNormalPosition;
+            g_normalWasMaximized = (wp.showCmd == SW_SHOWMAXIMIZED) ? 1 : 0;
+        }
+        else
+        {
+            GetWindowRect(hMainWindow, &g_normalRect);
+            g_normalWasMaximized = IsZoomed(hMainWindow) ? 1 : 0;
         }
 
-        SetWindowLongPtr(hMainWindow, GWL_STYLE,
-                         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX);
-        SetWindowLongPtr(hMainWindow, GWL_EXSTYLE,
-                         g_normalExStyle | WS_EX_TOPMOST | WS_EX_TOOLWINDOW);
+        /* Validate saved normal rect so it is never collapsed or off-screen */
+        if ((g_normalRect.right - g_normalRect.left) < 880 ||
+            (g_normalRect.bottom - g_normalRect.top) < 580)
+        {
+            SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0);
+            g_normalRect.left   = wa.left + 80;
+            g_normalRect.top    = wa.top + 60;
+            g_normalRect.right  = g_normalRect.left + 1140;
+            g_normalRect.bottom = g_normalRect.top + 740;
+        }
+
+        g_normalStyle = (GetWindowLongPtr(hMainWindow, GWL_STYLE) | WS_OVERLAPPEDWINDOW | WS_VISIBLE) &
+                        ~(LONG_PTR)(WS_MINIMIZE | WS_MAXIMIZE);
+        g_normalExStyle = GetWindowLongPtr(hMainWindow, GWL_EXSTYLE) &
+                          ~(LONG_PTR)(WS_EX_TOPMOST | WS_EX_TOOLWINDOW);
+
+        /* Must set g_compactMode = 1 BEFORE SetWindowPos so WM_GETMINMAXINFO allows compact size */
+        g_compactMode = 1;
+        EnumChildWindows(hMainWindow, CompactHideChildProc, (LPARAM)hCompact);
+
+        /* Restore from maximized/minimized before switching to frameless compact popup */
+        if (IsZoomed(hMainWindow) || IsIconic(hMainWindow))
+            ShowWindow(hMainWindow, SW_RESTORE);
+
+        SetWindowLongPtr(hMainWindow, GWL_STYLE, WS_POPUP | WS_CLIPCHILDREN | WS_VISIBLE);
+        SetWindowLongPtr(hMainWindow, GWL_EXSTYLE, g_normalExStyle | WS_EX_TOPMOST | WS_EX_TOOLWINDOW);
+
         SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0);
         SetWindowPos(hMainWindow, HWND_TOPMOST,
-                     wa.right - COMPACT_WIDTH - 12,
-                     wa.bottom - COMPACT_HEIGHT - 12,
+                     wa.right - COMPACT_WIDTH - 14,
+                     wa.bottom - COMPACT_HEIGHT - 14,
                      COMPACT_WIDTH, COMPACT_HEIGHT,
                      SWP_FRAMECHANGED | SWP_SHOWWINDOW);
         if (hCompact)
+        {
+            MoveWindow(hCompact, 0, 0, COMPACT_WIDTH, COMPACT_HEIGHT, TRUE);
             ShowWindow(hCompact, SW_SHOW);
-        SetWindowTextA(hMainWindow, alertaGlobalAtivo ? "WinMon — Compact  [!]" : "WinMon — Compact");
+        }
+        SetForegroundWindow(hMainWindow);
+        SetWindowTextA(hMainWindow, alertaGlobalAtivo ? "WinMon — Compact [!]" : "WinMon — Compact");
         AtualizarCompacto();
     }
     else
     {
+        int nw = g_normalRect.right - g_normalRect.left;
+        int nh = g_normalRect.bottom - g_normalRect.top;
+        if (nw < 880) nw = 1140;
+        if (nh < 580) nh = 740;
+
         g_compactMode = 0;
         if (hCompact)
             ShowWindow(hCompact, SW_HIDE);
-        SetWindowLongPtr(hMainWindow, GWL_STYLE, g_normalStyle);
+
+        /* Remove tray icon if we exited compact mode from tray */
+        if (trayIconAtivo)
+        {
+            Shell_NotifyIconA(NIM_DELETE, &nid);
+            trayIconAtivo = 0;
+        }
+
+        SetWindowLongPtr(hMainWindow, GWL_STYLE, g_normalStyle | WS_VISIBLE);
         SetWindowLongPtr(hMainWindow, GWL_EXSTYLE, g_normalExStyle);
-        SetWindowPos(hMainWindow, NULL,
-                     g_normalRect.left, g_normalRect.top,
-                     g_normalRect.right - g_normalRect.left,
-                     g_normalRect.bottom - g_normalRect.top,
-                     SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOZORDER);
+        SetWindowPos(hMainWindow, HWND_NOTOPMOST,
+                     g_normalRect.left, g_normalRect.top, nw, nh,
+                     SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        if (g_normalWasMaximized)
+            ShowWindow(hMainWindow, SW_MAXIMIZE);
+
+        UiApplyWindowFrame(hMainWindow);
         AplicarVisibilidadeModoNormal();
-        if (hAppTitle)
-            ShowWindow(hAppTitle, SW_SHOW);
-        if (hAppSubtitle)
-            ShowWindow(hAppSubtitle, SW_SHOW);
-        if (hAppStatus)
-            ShowWindow(hAppStatus, SW_SHOW);
-        SetWindowTextA(hMainWindow,
-                       alertaGlobalAtivo ? "WinMon — System Monitor  [!] ALERT" : "WinMon — System Monitor");
         MostrarAba(abaAtual);
         RedimensionarConteudo(hMainWindow);
+        AtualizarTituloJanela();
+        SetForegroundWindow(hMainWindow);
+        RedrawWindow(hMainWindow, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
     }
 }
 
@@ -1316,14 +1216,152 @@ void AtualizarCompacto(void)
         InvalidateRect(hCompact, NULL, FALSE);
 }
 
+static int g_cmpHoverCard = -1;
+static int g_cmpHoverBtn  = -1; /* 0 = Cmd, 1 = Expand */
+static int g_cmpTracking  = 0;
+static RECT g_cmpCardRc[6] = {{0}};
+static RECT g_cmpBtnCmdRc = {0, 0, 0, 0};
+static RECT g_cmpBtnExpRc = {0, 0, 0, 0};
+
+static void CompactDrawMiniSpark(HDC hdc, RECT sr, const double *data, double maxScale, COLORREF col, COLORREF bg)
+{
+    int total = historico.count;
+    int show = total < 24 ? total : 24;
+    int start, i, n = 0;
+    POINT pts[26];
+    double scale = maxScale;
+
+    if (show < 2 || !data || (sr.right - sr.left) < 16 || (sr.bottom - sr.top) < 8)
+        return;
+
+    start = total - show;
+    if (scale <= 0.0)
+    {
+        scale = 1.0;
+        for (i = 0; i < show; i++)
+        {
+            double v = data[HistoricoIndex(start + i)];
+            if (!isnan(v) && v > scale) scale = v;
+        }
+        scale *= 1.15;
+    }
+
+    for (i = 0; i < show; i++)
+    {
+        double v = data[HistoricoIndex(start + i)];
+        if (isnan(v) || v < 0.0) v = 0.0;
+        if (v > scale) v = scale;
+        pts[n].x = sr.left + (int)(((double)i / (double)(show - 1)) * (sr.right - sr.left));
+        pts[n].y = sr.bottom - (int)((v / scale) * (sr.bottom - sr.top));
+        n++;
+    }
+    if (n >= 2)
+    {
+        HPEN pen = CreatePen(PS_SOLID, 1, UiBlendColor(col, bg, 220));
+        HPEN op = (HPEN)SelectObject(hdc, pen);
+        Polyline(hdc, pts, n);
+        SelectObject(hdc, op);
+        DeleteObject(pen);
+    }
+}
+
 LRESULT CALLBACK CompactProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     (void)wParam;
-    (void)lParam;
     switch (msg)
     {
     case WM_ERASEBKGND:
         return 1;
+
+    case WM_MOUSEMOVE:
+    {
+        POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        int hc = -1, hb = -1, i;
+        if (PtInRect(&g_cmpBtnCmdRc, pt)) hb = 0;
+        else if (PtInRect(&g_cmpBtnExpRc, pt)) hb = 1;
+        else
+        {
+            for (i = 0; i < 6; i++)
+                if (PtInRect(&g_cmpCardRc[i], pt)) { hc = i; break; }
+        }
+        if (hc != g_cmpHoverCard || hb != g_cmpHoverBtn)
+        {
+            g_cmpHoverCard = hc;
+            g_cmpHoverBtn = hb;
+            InvalidateRect(hwnd, NULL, FALSE);
+        }
+        if (!g_cmpTracking)
+        {
+            TRACKMOUSEEVENT tme;
+            g_cmpTracking = 1;
+            tme.cbSize = sizeof(tme);
+            tme.dwFlags = TME_LEAVE;
+            tme.hwndTrack = hwnd;
+            tme.dwHoverTime = 0;
+            TrackMouseEvent(&tme);
+        }
+        return 0;
+    }
+
+    case WM_MOUSELEAVE:
+        g_cmpTracking = 0;
+        if (g_cmpHoverCard != -1 || g_cmpHoverBtn != -1)
+        {
+            g_cmpHoverCard = -1;
+            g_cmpHoverBtn = -1;
+            InvalidateRect(hwnd, NULL, FALSE);
+        }
+        return 0;
+
+    case WM_SETCURSOR:
+        if (g_cmpHoverCard >= 0 || g_cmpHoverBtn >= 0)
+        {
+            SetCursor(LoadCursor(NULL, IDC_HAND));
+            return TRUE;
+        }
+        break;
+
+    case WM_LBUTTONDOWN:
+    {
+        POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        /* Drag anywhere on the top header bar (outside buttons) to move the compact widget */
+        if (pt.y < 34 && !PtInRect(&g_cmpBtnCmdRc, pt) && !PtInRect(&g_cmpBtnExpRc, pt))
+        {
+            ReleaseCapture();
+            SendMessageA(hMainWindow, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+            return 0;
+        }
+        return 0;
+    }
+
+    case WM_LBUTTONUP:
+    {
+        POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        static const int kCardTabs[6] = {1, 2, 3, 6, 4, 5}; /* CPU, RAM, Temp, GPU, Disk, Net */
+        int i;
+
+        if (PtInRect(&g_cmpBtnExpRc, pt))
+        {
+            ToggleCompactMode();
+            return 0;
+        }
+        if (PtInRect(&g_cmpBtnCmdRc, pt))
+        {
+            CommandPalette_Open(hMainWindow);
+            return 0;
+        }
+        for (i = 0; i < 6; i++)
+        {
+            if (PtInRect(&g_cmpCardRc[i], pt))
+            {
+                abaAtual = kCardTabs[i];
+                ToggleCompactMode();
+                return 0;
+            }
+        }
+        return 0;
+    }
+
     case WM_PAINT:
     {
         PAINTSTRUCT ps;
@@ -1331,8 +1369,12 @@ LRESULT CALLBACK CompactProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         RECT rc;
         HDC hdc;
         HBITMAP bmp, oldBmp;
-        HBRUSH bg;
         HFONT oldFont;
+        HFONT fSmall = g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+        HFONT fSub   = g_fontSubheading ? g_fontSubheading : fSmall;
+        SystemHealthSnapshot hs;
+        PingEstado pe;
+        WifiEstado we;
         int i, cw, ch;
         const char *lab[6] = {"CPU", "RAM", "TEMP", "GPU", "DISK", "NET"};
         COLORREF accents[6] = {
@@ -1342,7 +1384,12 @@ LRESULT CALLBACK CompactProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             g_mainConfig.corGraficoGpu,
             g_mainConfig.corGraficoDiscoRead,
             g_mainConfig.corGraficoNetDown};
-        char val[6][64];
+        const double *series[6] = {
+            historico.cpu, historico.ram, historico.temp,
+            historico.gpu, historico.diskRead, historico.netDown};
+        double scales[6] = {100.0, 100.0, 100.0, 100.0, 0.0, 0.0};
+        double pcts[6];
+        char val[6][48];
 
         GetClientRect(hwnd, &rc);
         hdc = CreateCompatibleDC(paint);
@@ -1356,59 +1403,135 @@ LRESULT CALLBACK CompactProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         }
         oldBmp = (HBITMAP)SelectObject(hdc, bmp);
 
-        bg = CreateSolidBrush(alertaGlobalAtivo ? g_ui.alertBg : g_ui.bgWindow);
-        FillRect(hdc, &rc, bg);
-        DeleteObject(bg);
+        /* Crisp floating rounded widget background with accent/alert border */
+        UiDrawRoundedRect(hdc, rc, 10,
+                          alertaGlobalAtivo ? g_ui.alertBg : g_ui.bgWindow,
+                          alertaGlobalAtivo ? g_ui.alertText : g_ui.accent, 2);
 
-        snprintf(val[0], 64, "%.1f%%", ultimoCpuPercent);
-        snprintf(val[1], 64, "%.0f%%", ultimoRamPercent);
-        snprintf(val[2], 64, "%.1f C", ObterTemperaturaMaxima());
-        snprintf(val[3], 64, "%.1f%%", ultimoGpuPercent);
-        snprintf(val[4], 64, "%.1f MB/s", (ultimoDiskRead + ultimoDiskWrite) / 1048576.0);
-        snprintf(val[5], 64, "%.1f MB/s", (ultimoNetDown + ultimoNetUp) / 1048576.0);
+        HealthEngine_GetSnapshot(&hs);
+        PingWifiObter(&pe, &we);
+
+        pcts[0] = ultimoCpuPercent / 100.0;
+        pcts[1] = ultimoRamPercent / 100.0;
+        pcts[2] = ObterTemperaturaMaxima() / 100.0;
+        pcts[3] = ultimoGpuPercent / 100.0;
+        pcts[4] = ((ultimoDiskRead + ultimoDiskWrite) / 1048576.0) / 300.0;
+        pcts[5] = ((ultimoNetDown + ultimoNetUp) / 1048576.0) / 50.0;
+
+        snprintf(val[0], sizeof(val[0]), "%.1f%%", ultimoCpuPercent);
+        snprintf(val[1], sizeof(val[1]), "%.0f%%", ultimoRamPercent);
+        snprintf(val[2], sizeof(val[2]), "%.0f C", ObterTemperaturaMaxima());
+        snprintf(val[3], sizeof(val[3]), "%.0f%%", ultimoGpuPercent);
+        snprintf(val[4], sizeof(val[4]), "%.1f MB/s", (ultimoDiskRead + ultimoDiskWrite) / 1048576.0);
+        snprintf(val[5], sizeof(val[5]), "%.1f MB/s", (ultimoNetDown + ultimoNetUp) / 1048576.0);
 
         SetBkMode(hdc, TRANSPARENT);
-        oldFont = (HFONT)SelectObject(hdc, g_fontSubheading ? g_fontSubheading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
-        SetTextColor(hdc, alertaGlobalAtivo ? g_ui.alertText : g_ui.textPrimary);
+        oldFont = (HFONT)SelectObject(hdc, fSub);
+
+        /* Header strip: Status dot + WinMon + Health Badge + [Cmd] [Expand] buttons */
         {
-            RECT t = {12, 8, rc.right - 120, 28};
-            DrawTextA(hdc, alertaGlobalAtivo ? "WinMon  |  ALERT" : "WinMon  |  Compact", -1, &t,
-                      DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        }
-        SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
-        SetTextColor(hdc, g_ui.textMuted);
-        {
-            RECT t = {rc.right - 140, 8, rc.right - 12, 28};
-            DrawTextA(hdc, "Double-click: open", -1, &t, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+            COLORREF stCol = alertaGlobalAtivo ? g_ui.alertText : g_ui.okText;
+            HBRUSH db = CreateSolidBrush(stCol);
+            HBRUSH ob = (HBRUSH)SelectObject(hdc, db);
+            HPEN op = (HPEN)SelectObject(hdc, GetStockObject(NULL_PEN));
+            Ellipse(hdc, 12, 13, 20, 21);
+            SelectObject(hdc, op);
+            SelectObject(hdc, ob);
+            DeleteObject(db);
+
+            {
+                RECT tr = {25, 7, 135, 27};
+                SetTextColor(hdc, alertaGlobalAtivo ? g_ui.alertText : g_ui.textPrimary);
+                DrawTextA(hdc, alertaGlobalAtivo ? "WinMon ALERT" : "WinMon Mini", -1, &tr,
+                          DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            }
+
+            /* Health grade pill */
+            {
+                char hTxt[32];
+                COLORREF hCol = (hs.overallScore >= 85) ? g_ui.okText : (hs.overallScore >= 65 ? g_ui.warnText : g_ui.alertText);
+                RECT hr = {126, 8, 218, 26};
+                snprintf(hTxt, sizeof(hTxt), "Health %s (%d)", hs.grade, hs.overallScore);
+                UiDrawRoundedRect(hdc, hr, 5, UiBlendColor(hCol, g_ui.bgWindow, 34), hCol, 1);
+                SelectObject(hdc, fSmall);
+                SetTextColor(hdc, hCol);
+                DrawTextA(hdc, hTxt, -1, &hr, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+            }
+
+            /* Header action pills: [Cmd] and [Expand] */
+            SetRect(&g_cmpBtnExpRc, rc.right - 66, 7, rc.right - 10, 27);
+            SetRect(&g_cmpBtnCmdRc, rc.right - 116, 7, rc.right - 70, 27);
+
+            UiDrawRoundedRect(hdc, g_cmpBtnCmdRc, 5,
+                              g_cmpHoverBtn == 0 ? g_ui.accent : g_ui.bgCard,
+                              g_cmpHoverBtn == 0 ? g_ui.accent : g_ui.border, 1);
+            SetTextColor(hdc, g_cmpHoverBtn == 0 ? RGB(255, 255, 255) : g_ui.textSecondary);
+            DrawTextA(hdc, "Cmd", -1, &g_cmpBtnCmdRc, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+            UiDrawRoundedRect(hdc, g_cmpBtnExpRc, 5,
+                              g_cmpHoverBtn == 1 ? g_ui.accent : UiBlendColor(g_ui.accent, g_ui.bgWindow, 45),
+                              g_ui.accent, 1);
+            SetTextColor(hdc, g_cmpHoverBtn == 1 ? RGB(255, 255, 255) : g_ui.textPrimary);
+            DrawTextA(hdc, "Expand", -1, &g_cmpBtnExpRc, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
         }
 
-        cw = (rc.right - 24 - 12) / 3;
-        ch = (rc.bottom - 44 - 8) / 2;
-        if (cw < 60) cw = 60;
-        if (ch < 38) ch = 38;
+        /* 6 Sleek Interactive Metric Cards (3x2) */
+        cw = (rc.right - 20 - 12) / 3;
+        ch = (rc.bottom - 34 - 28 - 6) / 2;
+        if (cw < 70) cw = 70;
+        if (ch < 46) ch = 46;
 
         for (i = 0; i < 6; i++)
         {
             int col = i % 3, row = i / 3;
+            int hov = (g_cmpHoverCard == i);
+            COLORREF cardBg = hov ? g_ui.bgCardHover : g_ui.bgCard;
+            COLORREF cardBd = hov ? accents[i] : g_ui.border;
             RECT card = {
-                12 + col * (cw + 6),
+                10 + col * (cw + 6),
                 34 + row * (ch + 6),
-                12 + col * (cw + 6) + cw,
+                10 + col * (cw + 6) + cw,
                 34 + row * (ch + 6) + ch};
-            RECT a = {card.left + 10, card.top + 6, card.right - 8, card.top + 22};
-            RECT b = {card.left + 10, card.top + 20, card.right - 8, card.bottom - 6};
-            RECT bar = {card.left + 8, card.bottom - 4, card.right - 8, card.bottom - 2};
+            RECT a = {card.left + 8, card.top + 5, card.right - 8, card.top + 19};
+            RECT b = {card.left + 8, card.top + 20, card.right - 8, card.bottom - 9};
+            RECT sp = {card.left + (cw * 48) / 100, card.top + 6, card.right - 8, card.top + 24};
+            RECT barTrk = {card.left + 8, card.bottom - 6, card.right - 8, card.bottom - 3};
+            RECT barFil = barTrk;
+            double p = pcts[i];
+            if (p < 0.04) p = 0.04;
+            if (p > 1.0) p = 1.0;
 
-            UiDrawRoundedRect(hdc, card, 8, g_ui.bgCard, g_ui.border, 1);
-            UiDrawRoundedRect(hdc, bar, 2, accents[i], accents[i], 0);
+            g_cmpCardRc[i] = card;
+            UiDrawRoundedRect(hdc, card, 8, cardBg, cardBd, 1);
+            CompactDrawMiniSpark(hdc, sp, series[i], scales[i], accents[i], cardBg);
 
-            SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+            UiDrawRoundedRect(hdc, barTrk, 2, UiBlendColor(g_ui.border, cardBg, 130), g_ui.border, 0);
+            barFil.right = barTrk.left + (int)((barTrk.right - barTrk.left) * p);
+            if (barFil.right < barFil.left + 3) barFil.right = barFil.left + 3;
+            UiDrawRoundedRect(hdc, barFil, 2, accents[i], accents[i], 0);
+
+            SelectObject(hdc, fSmall);
             SetTextColor(hdc, g_ui.textSecondary);
             DrawTextA(hdc, lab[i], -1, &a, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
 
-            SelectObject(hdc, g_fontSubheading ? g_fontSubheading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+            SelectObject(hdc, fSub);
             SetTextColor(hdc, g_ui.textPrimary);
-            DrawTextA(hdc, val[i], -1, &b, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            DrawTextA(hdc, val[i], -1, &b, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+        }
+
+        /* Live Footer Strip: Top Process + Gateway Ping + Hint */
+        {
+            char foot[160], pingTxt[24];
+            RECT fr = {12, rc.bottom - 24, rc.right - 12, rc.bottom - 5};
+            if (pe.ativo && !pe.semGateway && pe.ultimoMs >= 0.0)
+                snprintf(pingTxt, sizeof(pingTxt), "%.0f ms", pe.ultimoMs);
+            else
+                strcpy_s(pingTxt, sizeof(pingTxt), "-");
+            snprintf(foot, sizeof(foot), "Top: %s (%.1f%%)   |   Ping: %s   |   Drag header to move",
+                     g_topCpuName[0] ? g_topCpuName : "Idle", g_topCpuVal, pingTxt);
+            SelectObject(hdc, fSmall);
+            SetTextColor(hdc, g_ui.textMuted);
+            DrawTextA(hdc, foot, -1, &fr, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         }
 
         SelectObject(hdc, oldFont);

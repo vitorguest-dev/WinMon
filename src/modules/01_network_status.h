@@ -55,8 +55,8 @@ extern char g_processDetailName[MAX_PATH];
 extern HWND hProcessDetail;
 extern HWND hBtnGraphPNG;
 extern HWND hCompact;
-#define COMPACT_WIDTH 360
-#define COMPACT_HEIGHT 160
+#define COMPACT_WIDTH 430
+#define COMPACT_HEIGHT 224
 extern int g_compactMode;
 extern LONG_PTR g_normalStyle;
 extern LONG_PTR g_normalExStyle;
