@@ -22,7 +22,11 @@ enum
     UI_THEME_LIGHT = 1,
     UI_THEME_SYSTEM = 2,
     UI_THEME_OLED = 3,
-    UI_THEME_COUNT = 4
+    UI_THEME_CYBERPUNK = 4,
+    UI_THEME_NORD = 5,
+    UI_THEME_EMERALD = 6,
+    UI_THEME_SOLARIZED = 7,
+    UI_THEME_COUNT = 8
 };
 typedef struct
 {

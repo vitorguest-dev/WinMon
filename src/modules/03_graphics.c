@@ -1735,7 +1735,7 @@ static int g_dashProcSort = 0; /* 0 = CPU, 1 = RAM, 2 = NET */
 static RECT g_dashRawLogRect = {0, 0, 0, 0};
 static RECT g_dashProcSortRc[3] = {{0}};
 static RECT g_dashAllProcsRc = {0, 0, 0, 0};
-static RECT g_dashQuickActRc[4] = {{0}};
+static RECT g_dashQuickActRc[8] = {{0}};
 static RECT g_dashProcRowRc[12] = {{0}};
 static DWORD g_dashProcRowPid[12] = {0};
 static char g_dashProcRowName[12][MAX_PATH];
@@ -1828,7 +1828,7 @@ LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
 
         for (i = 0; i < g_dashProcRowCount; i++)
             if (PtInRect(&g_dashProcRowRc[i], pt)) { hovRow = i; break; }
-        for (i = 0; i < 4; i++)
+        for (i = 0; i < 8; i++)
             if (PtInRect(&g_dashQuickActRc[i], pt)) { hovQuick = i; break; }
         for (i = 0; i < 3; i++)
             if (PtInRect(&g_dashProcSortRc[i], pt)) { hovSort = i; break; }
@@ -1927,14 +1927,18 @@ LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
                 return 0;
             }
         }
-        for (i = 0; i < 4; i++)
+        for (i = 0; i < 8; i++)
         {
             if (PtInRect(&g_dashQuickActRc[i], pt))
             {
-                if (i == 0) GeoRadar_PaletteAction(0);
-                else if (i == 1) SendMessageA(GetParent(hwnd), WM_COMMAND, MAKEWPARAM(ID_AUTOPILOT_SUITE, BN_CLICKED), 0);
-                else if (i == 2) NetPro_Open(GetParent(hwnd), 0);
-                else if (i == 3) CommandPalette_Open(GetParent(hwnd));
+                if (i == 0) Dvr_Open(GetParent(hwnd));
+                else if (i == 1) ControlCenter_Open(GetParent(hwnd), 0);
+                else if (i == 2) ProfilesLab_Open(GetParent(hwnd));
+                else if (i == 3) StorageLab_Open(GetParent(hwnd), 0);
+                else if (i == 4) GeoRadar_PaletteAction(0);
+                else if (i == 5) SendMessageA(GetParent(hwnd), WM_COMMAND, MAKEWPARAM(ID_AUTOPILOT_SUITE, BN_CLICKED), 0);
+                else if (i == 6) NetPro_Open(GetParent(hwnd), 0);
+                else if (i == 7) CommandPalette_Open(GetParent(hwnd));
                 return 0;
             }
         }
@@ -2429,7 +2433,7 @@ LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
                 SetTextColor(mem, g_ui.textPrimary);
                 {
                     RECT hdr = {x0, y, x1, y + 20};
-                    DrawTextA(mem, "Storage, Connectivity & Quick Actions", -1, &hdr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+                    DrawTextA(mem, "Storage, Connectivity, Quick Actions", -1, &hdr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
                 }
                 y += 26;
 
@@ -2461,36 +2465,47 @@ LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
                     y += 25;
                 }
 
-                /* Connectivity & Privacy live telemetry strip */
+                /* Connectivity, DVR & Bottleneck live telemetry strip */
                 PingWifiObter(&pe, &we);
-                if (y + 18 <= infraCard.bottom - 38)
+                if (y + 18 <= infraCard.bottom - 66)
                 {
-                    char connTxt[160], pingStr[24];
-                    RECT cr = {x0, infraCard.bottom - 56, x1, infraCard.bottom - 38};
+                    char connTxt[200], pingStr[24], profName[32], bnTxt[48];
+                    int bnSev = 0;
+                    RECT cr = {x0, infraCard.bottom - 84, x1, infraCard.bottom - 66};
                     if (pe.ativo && !pe.semGateway && pe.ultimoMs >= 0.0)
                         snprintf(pingStr, sizeof(pingStr), "%.0f ms", pe.ultimoMs);
                     else
                         strcpy_s(pingStr, sizeof(pingStr), "-");
+                    ProfilesLab_GetActiveProfileName(profName, sizeof(profName));
+                    ProfilesLab_GetBottleneckSummary(bnTxt, sizeof(bnTxt), &bnSev);
                     snprintf(connTxt, sizeof(connTxt),
-                             "Ping: %s   |   Sockets: %d   |   Cam/Mic: %s   |   Plan: %s",
-                             pingStr, g_conexoesTotal,
-                             (g_secCamActiveCount > 0 || g_secMicActiveCount > 0) ? "ACTIVE" : "Idle",
-                             AutoPilot_GetActivePowerPlanName());
-                    SetTextColor(mem, (g_secCamActiveCount > 0 || g_secMicActiveCount > 0) ? g_ui.warnText : g_ui.textMuted);
+                             "DVR: %s (%df)  |  %s  |  %s  |  Ping %s",
+                             Dvr_IsRecording() ? "REC" : "PAUSED", Dvr_GetFrameCount(),
+                             profName, bnTxt, pingStr);
+                    SetTextColor(mem, (bnSev >= 2) ? g_ui.alertText : ((bnSev == 1) ? g_ui.warnText : g_ui.textMuted));
                     DrawTextA(mem, connTxt, -1, &cr, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
                 }
 
-                /* 4 Clickable Quick Action Buttons */
+                /* 8 Clickable Quick Action Buttons (2 rows x 4 suites) */
                 {
-                    static const char *kQaLbl[4] = {"3D Globe", "AutoPilot", "NetPro", "Cmd (Ctrl+P)"};
-                    COLORREF kQaCol[4] = {RGB(14, 165, 233), RGB(16, 185, 129), RGB(99, 102, 241), g_ui.accent};
+                    static const char *kQaLbl[8] = {
+                        "DVR (Ctrl+T)", "Internals (U)", "Bottleneck (B)", "Storage (H)",
+                        "3D Globe", "AutoPilot", "NetPro", "Cmd (Ctrl+P)"
+                    };
+                    COLORREF kQaCol[8] = {
+                        RGB(239, 68, 68), RGB(245, 158, 11), RGB(236, 72, 153), RGB(6, 182, 212),
+                        RGB(14, 165, 233), RGB(16, 185, 129), RGB(99, 102, 241), g_ui.accent
+                    };
                     int qGap = 6;
                     int qW = ((x1 - x0) - qGap * 3) / 4;
-                    int qTop = infraCard.bottom - 34;
-                    int qBot = infraCard.bottom - 10;
-                    for (i = 0; i < 4 && qW > 40; i++)
+                    int rowH = 24;
+                    int row1Top = infraCard.bottom - 60;
+                    int row2Top = infraCard.bottom - 32;
+                    for (i = 0; i < 8 && qW > 40; i++)
                     {
-                        RECT qr = {x0 + i * (qW + qGap), qTop, x0 + i * (qW + qGap) + qW, qBot};
+                        int col = i % 4;
+                        int top = (i < 4) ? row1Top : row2Top;
+                        RECT qr = {x0 + col * (qW + qGap), top, x0 + col * (qW + qGap) + qW, top + rowH};
                         int hov = (g_dashHoverQuick == i);
                         g_dashQuickActRc[i] = qr;
                         UiDrawRoundedRect(mem, qr, 6,

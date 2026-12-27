@@ -316,14 +316,14 @@ void HealthEngine_Tick(void)
 
     if (overall >= 88)
         snprintf(g_healthSnap.summary, sizeof(g_healthSnap.summary),
-                 "Optimal posture — all subsystems nominal (%d anomalies recorded)", g_anomalyCount);
+                 "Optimal posture, all subsystems nominal (%d anomalies recorded)", g_anomalyCount);
     else if (overall >= 70)
         snprintf(g_healthSnap.summary, sizeof(g_healthSnap.summary),
-                 "Moderate load — watch %s (CPU %.0f%%, RAM %.0f%%)",
+                 "Moderate load, watch %s (CPU %.0f%%, RAM %.0f%%)",
                  (sCpu <= sRam) ? "CPU" : "Memory", ultimoCpuPercent, ultimoRamPercent);
     else
         snprintf(g_healthSnap.summary, sizeof(g_healthSnap.summary),
-                 "Degraded health — high pressure detected (CPU %.0f%%, RAM %.0f%%, Temp %.0fC)",
+                 "Degraded health, high pressure detected (CPU %.0f%%, RAM %.0f%%, Temp %.0fC)",
                  ultimoCpuPercent, ultimoRamPercent, temp);
 }
 
@@ -1136,6 +1136,52 @@ static void CpRebuildList(const char *rawQuery)
                  CP_ACT_CMD, ID_SETTINGS_HELP, 0, NULL);
 
     /* ===================================================================== */
+    /* 8B. ADVANCED SUITES, CREDITS & EXTRA THEMES                           */
+    /* ===================================================================== */
+    CpAddIfMatch(query, "Suite: Time-Travel DVR & Black-Box Recorder",
+                 "Interactive 4-lane flight recorder, scrubber, A/B diff, HTML incident report", "SUITE", "Ctrl+T",
+                 CP_ACT_CMD, ID_TIMETRAVEL_DVR, 0, NULL);
+    CpAddIfMatch(query, "DVR: Drop Manual Bookmark on Timeline Now",
+                 "Mark current telemetry frame in Time-Travel DVR ring buffer", "SUITE", "",
+                 CP_ACT_SYSTEM_UTIL, 70, 0, NULL);
+    CpAddIfMatch(query, "Suite: Windows Internals Control Center",
+                 "Kernel Drivers, Scheduled Tasks, USB/PnP Monitor, Security & Hosts Audit", "SUITE", "Ctrl+U",
+                 CP_ACT_CMD, ID_CONTROL_CENTER, 0, NULL);
+    CpAddIfMatch(query, "Suite: Kernel Drivers & Loaded Modules",
+                 "Enumerate loaded kernel drivers, base addresses, 3rd-party paths", "SUITE", "",
+                 CP_ACT_SYSTEM_UTIL, 71, 0, NULL);
+    CpAddIfMatch(query, "Suite: Scheduled Tasks & Persistence Audit",
+                 "Scan Windows Task Scheduler XML for encoded scripts and risky persistence", "SUITE", "",
+                 CP_ACT_SYSTEM_UTIL, 72, 0, NULL);
+    CpAddIfMatch(query, "Suite: USB, PnP & Live Hardware Monitor",
+                 "Live hotplug event log, USB, PCI, Display hardware tree", "SUITE", "",
+                 CP_ACT_SYSTEM_UTIL, 73, 0, NULL);
+    CpAddIfMatch(query, "Suite: Security Posture, Hosts & Environment",
+                 "Audit Secure Boot, VBS, UAC, Firewall, Defender, hosts file, env vars", "SUITE", "",
+                 CP_ACT_SYSTEM_UTIL, 74, 0, NULL);
+    CpAddIfMatch(query, "Suite: Smart Workload Profiles & Bottleneck Lab",
+                 "5-axis GDI radar chart, Game/Creator/Silent profiles, Per-App Profiler", "SUITE", "Ctrl+B",
+                 CP_ACT_CMD, ID_PROFILES_LAB, 0, NULL);
+    CpAddIfMatch(query, "Suite: Live File Watcher & Storage Cleanup Lab",
+                 "Real-time ReadDirectoryChangesW monitor, safe reclaimable cache cleaner", "SUITE", "Ctrl+H",
+                 CP_ACT_CMD, ID_STORAGE_LAB, 0, NULL);
+    CpAddIfMatch(query, "Theme: Cyberpunk Neon",
+                 "Switch UI palette to high-contrast Cyberpunk Neon", "THEME", "",
+                 CP_ACT_SYSTEM_UTIL, 75, 0, NULL);
+    CpAddIfMatch(query, "Theme: Nord Frost",
+                 "Switch UI palette to Arctic Nord Frost", "THEME", "",
+                 CP_ACT_SYSTEM_UTIL, 76, 0, NULL);
+    CpAddIfMatch(query, "Theme: Emerald Terminal",
+                 "Switch UI palette to Emerald Terminal dark green", "THEME", "",
+                 CP_ACT_SYSTEM_UTIL, 77, 0, NULL);
+    CpAddIfMatch(query, "Theme: Solarized Slate",
+                 "Switch UI palette to Solarized Dark Slate", "THEME", "",
+                 CP_ACT_SYSTEM_UTIL, 78, 0, NULL);
+    CpAddIfMatch(query, "About: Credits & Acknowledgements",
+                 "View contributors, family and friends dedications", "THEME", "",
+                 CP_ACT_CMD, IDC_SETTINGS_CREDITS, 0, NULL);
+
+    /* ===================================================================== */
     /* 9. VOICE ASSISTANT / TTS (5)                                          */
     /* ===================================================================== */
     CpAddIfMatch(query, "Voice: Toggle SAPI 5 Voice Assistant (TTS)",
@@ -1425,7 +1471,7 @@ static void CpExecuteItem(int idx)
             if (MessageBoxA(parent,
                             "Trim unused working-set memory from idle background processes?\n"
                             "(Critical OS processes and the active window are never touched.)",
-                            "WinMon — Confirm RAM Optimization",
+                            "WinMon, Confirm RAM Optimization",
                             MB_YESNO | MB_ICONQUESTION) == IDYES)
             {
                 double freed = AutoPilot_TrimIdleWorkingSets();
@@ -1437,7 +1483,7 @@ static void CpExecuteItem(int idx)
         case 2:
             if (MessageBoxA(parent,
                             "Flush the Windows DNS resolver cache (ipconfig /flushdns)?",
-                            "WinMon — Confirm DNS Flush",
+                            "WinMon, Confirm DNS Flush",
                             MB_YESNO | MB_ICONQUESTION) == IDYES)
             {
                 ShellExecuteA(parent, "open", "ipconfig.exe", "/flushdns", NULL, SW_HIDE);
@@ -1450,7 +1496,7 @@ static void CpExecuteItem(int idx)
                             "Enable Smart ProBalance (Anti-Stutter)?\n"
                             "Background non-critical processes exceeding 28% CPU will be gently lowered to Below Normal "
                             "and automatically restored when calm or when WinMon exits.",
-                            "WinMon — Confirm ProBalance",
+                            "WinMon, Confirm ProBalance",
                             MB_YESNO | MB_ICONQUESTION) == IDYES)
             {
                 AutoPilot_ToggleProBalance();
@@ -1493,6 +1539,28 @@ static void CpExecuteItem(int idx)
             HealthEngine_ClearAnomalies();
             EnviarBalloon("WinMon Health", "Recorded anomaly history cleared.");
             break;
+        case 70: /* DVR Bookmark */
+            Dvr_AddBookmark("Command Palette Bookmark");
+            EnviarBalloon("Time-Travel DVR", "Manual bookmark recorded on DVR timeline.");
+            break;
+        case 71: ControlCenter_Open(parent, 0); break;
+        case 72: ControlCenter_Open(parent, 1); break;
+        case 73: ControlCenter_Open(parent, 2); break;
+        case 74: ControlCenter_Open(parent, 3); break;
+        case 75:
+        case 76:
+        case 77:
+        case 78:
+        {
+            static const int Themes[4] = {
+                UI_THEME_CYBERPUNK, UI_THEME_NORD, UI_THEME_EMERALD, UI_THEME_SOLARIZED
+            };
+            UiSetPaletteFromMode(Themes[it.param1 - 75], 1);
+            GravarConfigVisual();
+            AplicarEstiloJanelaPrincipal();
+            AtualizarDefinicoesVisibilidade();
+            break;
+        }
         case 13: /* Deep inspect top CPU */
         case 14: /* Deep inspect top RAM */
         {
@@ -1544,7 +1612,7 @@ static void CpExecuteItem(int idx)
         case 24: /* Safe %TEMP% cleanup */
         {
             if (MessageBoxA(parent, "Delete unlocked temporary files from your user %TEMP% folder?",
-                            "WinMon — Clean %TEMP%", MB_YESNO | MB_ICONQUESTION) == IDYES)
+                            "WinMon, Clean %TEMP%", MB_YESNO | MB_ICONQUESTION) == IDYES)
             {
                 char tmpDir[MAX_PATH], pat[MAX_PATH + 8];
                 WIN32_FIND_DATAA fd;
@@ -1583,7 +1651,7 @@ static void CpExecuteItem(int idx)
         }
         case 25: /* Empty Recycle Bin */
             if (MessageBoxA(parent, "Permanently empty the Windows Recycle Bin?",
-                            "WinMon — Empty Recycle Bin", MB_YESNO | MB_ICONWARNING) == IDYES)
+                            "WinMon, Empty Recycle Bin", MB_YESNO | MB_ICONWARNING) == IDYES)
             {
                 SHEmptyRecycleBinA(parent, NULL, SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND);
                 EnviarBalloon("WinMon Maintenance", "Recycle Bin emptied.");
@@ -1641,7 +1709,7 @@ static void CpExecuteItem(int idx)
         }
         case 31: /* DHCP Release/Renew */
             if (MessageBoxA(parent, "Release and renew your DHCP IP address? (Brief network disconnect)",
-                            "WinMon — DHCP Renew", MB_YESNO | MB_ICONWARNING) == IDYES)
+                            "WinMon DHCP Renew", MB_YESNO | MB_ICONWARNING) == IDYES)
             {
                 ShellExecuteA(parent, "open", "cmd.exe", "/c ipconfig /release & ipconfig /renew", NULL, SW_HIDE);
                 EnviarBalloon("WinMon Network", "Renewing DHCP IP lease...");

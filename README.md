@@ -3,7 +3,7 @@
 **Native Windows Hardware, Network, Security, Automation, and Forensics Workstation written in C11 (Win32)**
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6)
-![Version](https://img.shields.io/badge/version-9.0.0-10b981)
+![Version](https://img.shields.io/badge/edition-Definitive-10b981)
 ![Language](https://img.shields.io/badge/language-C11-555555)
 ![API](https://img.shields.io/badge/API-Win32-blue)
 ![Binary](https://img.shields.io/badge/binary-~1.3%20MB-3b82f6)
@@ -53,6 +53,11 @@ The main window is organized into 15 primary tabs (**Overview, CPU, Memory, Temp
 | **WinMon AutoPilot (`Ctrl+G`)** | Persistent rule engine (`winmon_rules.ini`) with sustain duration and cooldown, Smart ProBalance background CPU hog tamer, RAM Working Set Optimizer (`EmptyWorkingSet`), Windows Power Plan switcher (`powrprof.dll`), and live audit log — protected by **Safe Mode ON by default** |
 | **WinMon SysLab (`Ctrl+F`)** | 5-tab forensics and benchmarking workstation: **Health and Anomalies** (GDI circular gauge + HTML diagnostic report), **Startup Manager / Autoruns** (HKCU/HKLM/Startup folders with reversible HKCU toggle and Authenticode check), **Event Log and Crash Forensics** (native `OpenEventLogA`/`ReadEventLogA` with BSOD/crash filter + CSV), **Interactive Disk Space Treemap** (async scanner + GDI treemap with drill-down), and **Hardware Benchmark Lab** (low-priority cancellable CPU 1T/MT, RAM GB/s, and Disk Seq/4K IOPS) |
 | **Latency Monitor (`Ctrl+J`)** | Non-invasive real-time micro-stutter and OS scheduler jitter monitor using `QueryPerformanceCounter` (P95/P99 latency, audio/gaming readiness verdict, live color-coded bar chart, >5 ms stutter correlation log with top culprit process, and CSV export) |
+| **Time-Travel DVR & Flight Recorder (`Ctrl+T`)** | Always-on 3,600-frame ring buffer (1 hour at 1s), interactive 4-lane GDI timeline scrubber with 1x–10x playback, anomaly/bookmark jump navigation, side-by-side Frame A vs. Frame B forensic delta diff, `.wmdvr.csv` export/import, and HTML Incident Bundle generator |
+| **Windows Internals Control Center (`Ctrl+U`)** | 4-tab read-only system auditing suite: Kernel Drivers (`EnumDeviceDrivers`), Scheduled Tasks & Persistence XML heuristic auditor, USB/PnP & Live `WM_DEVICECHANGE` monitor, and Security Posture / `hosts` / Environment auditor (Secure Boot, VBS, UAC, Firewall, Defender) |
+| **Smart Workload Profiles & Bottleneck Lab (`Ctrl+B`)** | Foreground app and fullscreen auto-detection (`Balanced`, `Game Mode`, `Creator`, `Silent / Eco`, safe opt-in), live 5-axis GDI Bottleneck Radar Chart (CPU/RAM/GPU/Disk/Net) with verdict and advice, and Per-App Session Profiler with TXT Scorecard export |
+| **File Watcher & Safe Storage Cleanup Lab (`Ctrl+H`)** | Real-time overlapped `ReadDirectoryChangesW` folder activity monitor with CSV export, paired with a read-only reclaimable space scanner (Temp, Crash Dumps, Browser Caches, Recycle Bin) and explicit per-category cleanup confirmation |
+| **8 Themes, Credits & Headless CLI Mode** | 8 full UI themes (**Dark, Light, OLED, System, Cyberpunk, Nord, Emerald, Solarized**), dedicated **Credits** window in Settings for contributors, family and friends, upgraded Overview Quick Suite Dock, and headless CLI automation (`--version`, `--help`, `--health`, `--audit <file.html>`) |
 | **WinMon NetPro Suite (`Ctrl+N`)** | 9-tab network engineering suite: Live MTR (ECMP + CSV), Raw Socket Packet Sniffer (`SIO_RCVALL` + dissector + `.pcap` Wireshark export), Wi-Fi Spectrum Analyzer (2.4/5 GHz GDI channel map), DNS Pro (RFC 1035 wire `dig`, propagation, DoH/Leak test), HTTP/TLS Waterfall (headers + X.509), Bufferbloat (A+-F) + Mini-iPerf LAN, ARP Guard (MITM/spoofing detection), Recon and Audit (RDAP/WHOIS + Banner Grab + Listening Ports), and VLSM / IPv6 Subnetter |
 | **Security and Privacy Inspector** | Real-time camera/microphone usage radar, Authenticode signature verifier (`WinVerifyTrust`), SHA-256 (CNG) + VirusTotal lookup, and Restart Manager locked-file finder |
 | **Remote Mobile Dashboard** | Embedded Winsock2 HTTP/SSE server + pure-C ISO 18004 QR Code renderer for real-time phone monitoring and PIN-protected remote actions |
@@ -231,6 +236,10 @@ WinMon/
 | `26_autopilot_rules.{c,h}` | AutoPilot rules engine (`Ctrl+G`), Safe Mode, Smart ProBalance, RAM Working Set Optimizer, Windows Power Plan switcher, and audit log |
 | `27_syslab_forensics.{c,h}` | SysLab 5-tab workstation (`Ctrl+F`): Health Radar, Startup Manager, Event Log Forensics, Disk Space Treemap, and Hardware Benchmark Lab |
 | `28_latency_and_proc_inspector.{c,h}` | Real-time Micro-Stutter / Scheduler Latency Monitor (`Ctrl+J`) and 4-tab Deep Process Inspector (Mitigations, DLLs, Threads, Sockets) |
+| `29_timetravel_dvr.{c,h}` | Time-Travel DVR & Black-Box Flight Recorder (`Ctrl+T`): 3600-frame ring buffer, 4-lane scrubber, playback, A/B forensic diff, CSV & HTML Incident Bundle |
+| `30_control_center.{c,h}` | Windows Internals Control Center (`Ctrl+U`): Kernel Drivers, Scheduled Tasks XML Auditor, USB/PnP Live Monitor, and Security Posture / Hosts / Env Audit |
+| `31_profiles_bottleneck.{c,h}` | Smart Workload Profiles & Bottleneck Lab (`Ctrl+B`): Game/Creator/Silent profiles, 5-axis GDI radar chart, bottleneck verdict, and Per-App Session Profiler |
+| `32_filewatcher_storage.{c,h}` | Live File Watcher (`ReadDirectoryChangesW`) & Safe Storage Cleanup Lab (`Ctrl+H`) with read-only scan and explicit confirmation |
 
 ---
 
@@ -242,6 +251,10 @@ WinMon/
 | `Ctrl+F` | Open WinMon SysLab (Health, Startup, Events, Disk Treemap, Benchmarks) |
 | `Ctrl+G` | Open WinMon AutoPilot (Rules, Safe Mode, ProBalance, RAM Optimizer) |
 | `Ctrl+J` | Open Latency Monitor (Real-time Micro-Stutter and Scheduler Jitter) |
+| `Ctrl+T` | Open Time-Travel DVR & Black-Box Flight Recorder |
+| `Ctrl+U` | Open Windows Internals Control Center (Drivers, Tasks, USB, Security Audit) |
+| `Ctrl+B` | Open Smart Workload Profiles & Bottleneck Radar Lab |
+| `Ctrl+H` | Open Live File Watcher & Safe Storage Cleanup Lab |
 | `Ctrl+N` | Open WinMon NetPro Suite (9 network engineering tools) |
 | `Ctrl+S` | Export system text snapshot |
 | `Ctrl+L` | Start / stop continuous CSV telemetry log |

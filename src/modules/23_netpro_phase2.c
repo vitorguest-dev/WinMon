@@ -1158,12 +1158,12 @@ void NpP2_RunBufferbloat(const char *pingTarget, volatile LONG *cancelFlag,
     if (deltaMs < 0.0) deltaMs = 0.0;
 
     if (loadCnt == 0 || loadLoss >= 25.0) { grade = "F"; verdict = "Severe packet loss under load"; }
-    else if (deltaMs < 5.0)   { grade = "A+"; verdict = "Zero bufferbloat — ideal for gaming & VoIP"; }
-    else if (deltaMs < 30.0)  { grade = "A";  verdict = "Minimal bufferbloat — low latency under load"; }
-    else if (deltaMs < 60.0)  { grade = "B";  verdict = "Mild bufferbloat — acceptable for most workloads"; }
-    else if (deltaMs < 200.0) { grade = "C";  verdict = "Moderate bufferbloat — consider enabling SQM/QoS"; }
-    else if (deltaMs < 400.0) { grade = "D";  verdict = "High bufferbloat — noticeable lag spikes under load"; }
-    else                      { grade = "F";  verdict = "Severe bufferbloat — enable CAKE/fq_codel SQM on router"; }
+    else if (deltaMs < 5.0)   { grade = "A+"; verdict = "Zero bufferbloatl, ideal for gaming & VoIP"; }
+    else if (deltaMs < 30.0)  { grade = "A";  verdict = "Minimal bufferbloat, low latency under load"; }
+    else if (deltaMs < 60.0)  { grade = "B";  verdict = "Mild bufferbloat, acceptable for most workloads"; }
+    else if (deltaMs < 200.0) { grade = "C";  verdict = "Moderate bufferbloat, consider enabling SQM/QoS"; }
+    else if (deltaMs < 400.0) { grade = "D";  verdict = "High bufferbloat, noticeable lag spikes under load"; }
+    else                      { grade = "F";  verdict = "Severe bufferbloat, enable CAKE/fq_codel SQM on router"; }
 
     if (gradeOut) strncpy_s(gradeOut, gradeCap, grade, _TRUNCATE);
     if (summaryOut)

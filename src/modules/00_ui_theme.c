@@ -96,10 +96,14 @@ static const char *UiThemeName(int mode)
 {
     switch (mode)
     {
-    case UI_THEME_LIGHT:  return "Light";
-    case UI_THEME_SYSTEM: return "System";
-    case UI_THEME_OLED:   return "OLED";
-    default:              return "Dark";
+    case UI_THEME_LIGHT:     return "Light";
+    case UI_THEME_SYSTEM:    return "System";
+    case UI_THEME_OLED:      return "OLED";
+    case UI_THEME_CYBERPUNK: return "Cyberpunk";
+    case UI_THEME_NORD:      return "Nord";
+    case UI_THEME_EMERALD:   return "Emerald";
+    case UI_THEME_SOLARIZED: return "Solarized";
+    default:                 return "Dark";
     }
 }
 
@@ -273,6 +277,210 @@ void UiSetPaletteFromMode(int mode, int syncVisualDefaults)
             g_mainConfig.corGraficoNetUp      = RGB(248, 113, 113);
             g_mainConfig.corGraficoGpu        = RGB(192, 132, 252);
             g_mainConfig.corGraficoCore       = RGB(96, 165, 250);
+        }
+    }
+    else if (effective == UI_THEME_CYBERPUNK)
+    {
+        g_ui.isDark        = 1;
+        g_ui.bgWindow      = RGB(13, 10, 24);
+        g_ui.bgSidebar     = RGB(18, 14, 34);
+        g_ui.bgHeader      = RGB(18, 14, 34);
+        g_ui.bgCard        = RGB(26, 20, 46);
+        g_ui.bgCardHover   = RGB(36, 27, 64);
+        g_ui.bgInput       = RGB(22, 17, 39);
+        g_ui.bgNavHover    = RGB(38, 25, 68);
+        g_ui.bgNavActive   = RGB(64, 24, 96);
+        g_ui.bgBtn         = RGB(35, 25, 62);
+        g_ui.bgBtnHover    = RGB(52, 34, 88);
+        g_ui.bgBtnPress    = RGB(72, 42, 114);
+        g_ui.border        = RGB(76, 44, 126);
+        g_ui.borderHover   = RGB(236, 72, 153);
+        g_ui.textPrimary   = RGB(248, 244, 255);
+        g_ui.textSecondary = RGB(192, 178, 224);
+        g_ui.textMuted     = RGB(136, 120, 176);
+        g_ui.navText       = RGB(204, 192, 236);
+        g_ui.navTextActive = RGB(255, 255, 255);
+        g_ui.accent        = RGB(236, 72, 153);
+        g_ui.accentHover   = RGB(244, 114, 182);
+        g_ui.accentText    = RGB(255, 255, 255);
+        g_ui.okBg          = RGB(14, 48, 46);
+        g_ui.okText        = RGB(45, 212, 191);
+        g_ui.warnText      = RGB(250, 204, 21);
+        g_ui.alertBg       = RGB(78, 18, 44);
+        g_ui.alertText     = RGB(251, 113, 133);
+        g_ui.tooltipBg     = RGB(28, 20, 52);
+        g_ui.tooltipBorder = RGB(236, 72, 153);
+        g_ui.tooltipText   = RGB(248, 244, 255);
+
+        if (syncVisualDefaults)
+        {
+            g_mainConfig.corFundoEdit    = RGB(18, 14, 34);
+            g_mainConfig.corTextoEdit    = RGB(240, 235, 255);
+            g_mainConfig.corFundoGrafico = RGB(20, 15, 36);
+            g_mainConfig.corGrelhaGrafico = RGB(48, 34, 82);
+            g_mainConfig.corEixoGrafico  = RGB(96, 56, 148);
+            g_mainConfig.corTextoGrafico = RGB(248, 244, 255);
+            g_mainConfig.corGraficoCpu   = RGB(236, 72, 153);
+            g_mainConfig.corGraficoRam   = RGB(34, 211, 238);
+            g_mainConfig.corGraficoDiscoRead  = RGB(168, 85, 247);
+            g_mainConfig.corGraficoDiscoWrite = RGB(250, 204, 21);
+            g_mainConfig.corGraficoNetDown    = RGB(45, 212, 191);
+            g_mainConfig.corGraficoNetUp      = RGB(251, 113, 133);
+            g_mainConfig.corGraficoGpu        = RGB(192, 132, 252);
+            g_mainConfig.corGraficoCore       = RGB(244, 114, 182);
+        }
+    }
+    else if (effective == UI_THEME_NORD)
+    {
+        g_ui.isDark        = 1;
+        g_ui.bgWindow      = RGB(46, 52, 64);
+        g_ui.bgSidebar     = RGB(52, 59, 73);
+        g_ui.bgHeader      = RGB(52, 59, 73);
+        g_ui.bgCard        = RGB(59, 66, 82);
+        g_ui.bgCardHover   = RGB(67, 76, 94);
+        g_ui.bgInput       = RGB(46, 52, 64);
+        g_ui.bgNavHover    = RGB(67, 76, 94);
+        g_ui.bgNavActive   = RGB(76, 86, 106);
+        g_ui.bgBtn         = RGB(67, 76, 94);
+        g_ui.bgBtnHover    = RGB(76, 86, 106);
+        g_ui.bgBtnPress    = RGB(94, 129, 172);
+        g_ui.border        = RGB(76, 86, 106);
+        g_ui.borderHover   = RGB(136, 192, 208);
+        g_ui.textPrimary   = RGB(236, 239, 244);
+        g_ui.textSecondary = RGB(216, 222, 233);
+        g_ui.textMuted     = RGB(148, 160, 180);
+        g_ui.navText       = RGB(216, 222, 233);
+        g_ui.navTextActive = RGB(236, 239, 244);
+        g_ui.accent        = RGB(136, 192, 208);
+        g_ui.accentHover   = RGB(143, 188, 187);
+        g_ui.accentText    = RGB(46, 52, 64);
+        g_ui.okBg          = RGB(54, 76, 66);
+        g_ui.okText        = RGB(163, 190, 140);
+        g_ui.warnText      = RGB(235, 203, 139);
+        g_ui.alertBg       = RGB(86, 52, 58);
+        g_ui.alertText     = RGB(191, 97, 106);
+        g_ui.tooltipBg     = RGB(59, 66, 82);
+        g_ui.tooltipBorder = RGB(136, 192, 208);
+        g_ui.tooltipText   = RGB(236, 239, 244);
+
+        if (syncVisualDefaults)
+        {
+            g_mainConfig.corFundoEdit    = RGB(46, 52, 64);
+            g_mainConfig.corTextoEdit    = RGB(236, 239, 244);
+            g_mainConfig.corFundoGrafico = RGB(52, 59, 73);
+            g_mainConfig.corGrelhaGrafico = RGB(67, 76, 94);
+            g_mainConfig.corEixoGrafico  = RGB(94, 106, 128);
+            g_mainConfig.corTextoGrafico = RGB(236, 239, 244);
+            g_mainConfig.corGraficoCpu   = RGB(136, 192, 208);
+            g_mainConfig.corGraficoRam   = RGB(180, 142, 173);
+            g_mainConfig.corGraficoDiscoRead  = RGB(129, 161, 193);
+            g_mainConfig.corGraficoDiscoWrite = RGB(208, 135, 112);
+            g_mainConfig.corGraficoNetDown    = RGB(163, 190, 140);
+            g_mainConfig.corGraficoNetUp      = RGB(191, 97, 106);
+            g_mainConfig.corGraficoGpu        = RGB(235, 203, 139);
+            g_mainConfig.corGraficoCore       = RGB(143, 188, 187);
+        }
+    }
+    else if (effective == UI_THEME_EMERALD)
+    {
+        g_ui.isDark        = 1;
+        g_ui.bgWindow      = RGB(10, 20, 17);
+        g_ui.bgSidebar     = RGB(14, 27, 23);
+        g_ui.bgHeader      = RGB(14, 27, 23);
+        g_ui.bgCard        = RGB(18, 35, 30);
+        g_ui.bgCardHover   = RGB(24, 46, 39);
+        g_ui.bgInput       = RGB(12, 24, 20);
+        g_ui.bgNavHover    = RGB(22, 44, 37);
+        g_ui.bgNavActive   = RGB(18, 66, 52);
+        g_ui.bgBtn         = RGB(22, 44, 37);
+        g_ui.bgBtnHover    = RGB(28, 58, 48);
+        g_ui.bgBtnPress    = RGB(34, 72, 58);
+        g_ui.border        = RGB(34, 68, 56);
+        g_ui.borderHover   = RGB(16, 185, 129);
+        g_ui.textPrimary   = RGB(232, 250, 243);
+        g_ui.textSecondary = RGB(154, 198, 182);
+        g_ui.textMuted     = RGB(102, 144, 128);
+        g_ui.navText       = RGB(174, 214, 198);
+        g_ui.navTextActive = RGB(255, 255, 255);
+        g_ui.accent        = RGB(16, 185, 129);
+        g_ui.accentHover   = RGB(52, 211, 153);
+        g_ui.accentText    = RGB(10, 20, 17);
+        g_ui.okBg          = RGB(14, 58, 42);
+        g_ui.okText        = RGB(52, 211, 153);
+        g_ui.warnText      = RGB(251, 191, 36);
+        g_ui.alertBg       = RGB(68, 24, 28);
+        g_ui.alertText     = RGB(248, 113, 113);
+        g_ui.tooltipBg     = RGB(18, 35, 30);
+        g_ui.tooltipBorder = RGB(16, 185, 129);
+        g_ui.tooltipText   = RGB(232, 250, 243);
+
+        if (syncVisualDefaults)
+        {
+            g_mainConfig.corFundoEdit    = RGB(12, 24, 20);
+            g_mainConfig.corTextoEdit    = RGB(214, 245, 232);
+            g_mainConfig.corFundoGrafico = RGB(14, 27, 23);
+            g_mainConfig.corGrelhaGrafico = RGB(28, 52, 44);
+            g_mainConfig.corEixoGrafico  = RGB(42, 80, 66);
+            g_mainConfig.corTextoGrafico = RGB(232, 250, 243);
+            g_mainConfig.corGraficoCpu   = RGB(16, 185, 129);
+            g_mainConfig.corGraficoRam   = RGB(56, 189, 248);
+            g_mainConfig.corGraficoDiscoRead  = RGB(52, 211, 153);
+            g_mainConfig.corGraficoDiscoWrite = RGB(251, 191, 36);
+            g_mainConfig.corGraficoNetDown    = RGB(45, 212, 191);
+            g_mainConfig.corGraficoNetUp      = RGB(248, 113, 113);
+            g_mainConfig.corGraficoGpu        = RGB(167, 139, 250);
+            g_mainConfig.corGraficoCore       = RGB(52, 211, 153);
+        }
+    }
+    else if (effective == UI_THEME_SOLARIZED)
+    {
+        g_ui.isDark        = 1;
+        g_ui.bgWindow      = RGB(0, 43, 54);
+        g_ui.bgSidebar     = RGB(7, 54, 66);
+        g_ui.bgHeader      = RGB(7, 54, 66);
+        g_ui.bgCard        = RGB(12, 62, 75);
+        g_ui.bgCardHover   = RGB(18, 72, 86);
+        g_ui.bgInput       = RGB(0, 43, 54);
+        g_ui.bgNavHover    = RGB(18, 72, 86);
+        g_ui.bgNavActive   = RGB(26, 86, 102);
+        g_ui.bgBtn         = RGB(16, 68, 82);
+        g_ui.bgBtnHover    = RGB(24, 82, 98);
+        g_ui.bgBtnPress    = RGB(34, 96, 114);
+        g_ui.border        = RGB(32, 86, 100);
+        g_ui.borderHover   = RGB(38, 139, 210);
+        g_ui.textPrimary   = RGB(238, 232, 213);
+        g_ui.textSecondary = RGB(147, 161, 161);
+        g_ui.textMuted     = RGB(101, 123, 131);
+        g_ui.navText       = RGB(186, 198, 194);
+        g_ui.navTextActive = RGB(253, 246, 227);
+        g_ui.accent        = RGB(38, 139, 210);
+        g_ui.accentHover   = RGB(42, 161, 152);
+        g_ui.accentText    = RGB(253, 246, 227);
+        g_ui.okBg          = RGB(18, 66, 56);
+        g_ui.okText        = RGB(133, 153, 0);
+        g_ui.warnText      = RGB(181, 137, 0);
+        g_ui.alertBg       = RGB(76, 30, 34);
+        g_ui.alertText     = RGB(220, 50, 47);
+        g_ui.tooltipBg     = RGB(7, 54, 66);
+        g_ui.tooltipBorder = RGB(42, 161, 152);
+        g_ui.tooltipText   = RGB(238, 232, 213);
+
+        if (syncVisualDefaults)
+        {
+            g_mainConfig.corFundoEdit    = RGB(0, 43, 54);
+            g_mainConfig.corTextoEdit    = RGB(238, 232, 213);
+            g_mainConfig.corFundoGrafico = RGB(7, 54, 66);
+            g_mainConfig.corGrelhaGrafico = RGB(20, 72, 86);
+            g_mainConfig.corEixoGrafico  = RGB(42, 96, 110);
+            g_mainConfig.corTextoGrafico = RGB(238, 232, 213);
+            g_mainConfig.corGraficoCpu   = RGB(38, 139, 210);
+            g_mainConfig.corGraficoRam   = RGB(108, 113, 196);
+            g_mainConfig.corGraficoDiscoRead  = RGB(42, 161, 152);
+            g_mainConfig.corGraficoDiscoWrite = RGB(203, 75, 22);
+            g_mainConfig.corGraficoNetDown    = RGB(133, 153, 0);
+            g_mainConfig.corGraficoNetUp      = RGB(220, 50, 47);
+            g_mainConfig.corGraficoGpu        = RGB(211, 54, 130);
+            g_mainConfig.corGraficoCore       = RGB(38, 139, 210);
         }
     }
     else /* UI_THEME_DARK (Fluent Dark Slate) */

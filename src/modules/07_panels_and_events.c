@@ -522,6 +522,11 @@ void AtualizarDefinicoesVisibilidade(void)
     if (hSettingsActions[5][1]) SetWindowTextA(hSettingsActions[5][1], "Read summary now [Ctrl+R]");
     if (hSettingsActions[5][2]) SetWindowTextA(hSettingsActions[5][2], "Switch voice (next)");
     if (hSettingsActions[5][3]) SetWindowTextA(hSettingsActions[5][3], "Voice settings...");
+    if (hBtnSettingsCredits)
+    {
+        ShowWindow(hBtnSettingsCredits, (abaAtual == 9) ? SW_SHOW : SW_HIDE);
+        InvalidateRect(hBtnSettingsCredits, NULL, FALSE);
+    }
 }
 
 void RedimensionarDefinicoes(const RECT *content)
@@ -537,7 +542,9 @@ void RedimensionarDefinicoes(const RECT *content)
         w = 240;
 
     if (hSettingsTitle)
-        MoveWindow(hSettingsTitle, x, content->top + 14, w, 30, TRUE);
+        MoveWindow(hSettingsTitle, x, content->top + 14, w - 120, 30, TRUE);
+    if (hBtnSettingsCredits)
+        MoveWindow(hBtnSettingsCredits, x + w - 110, content->top + 14, 110, 28, TRUE);
 
     y = content->top + 52;
     for (i = 0; i < SETTINGS_SECTIONS; i++)
@@ -621,6 +628,13 @@ void CriarPainelDefinicoes(HWND hwndPai)
         (HMENU)(UINT_PTR)IDC_SETTINGS_TITLE, hInst, NULL);
     if (hSettingsTitle && g_fontHeading)
         SendMessage(hSettingsTitle, WM_SETFONT, (WPARAM)g_fontHeading, TRUE);
+
+    hBtnSettingsCredits = CreateWindowExA(
+        0, "BUTTON", "Credits",
+        WS_CHILD | BS_PUSHBUTTON | BS_OWNERDRAW,
+        0, 0, 110, 28, hwndPai,
+        (HMENU)(UINT_PTR)IDC_SETTINGS_CREDITS, hInst, NULL);
+    UiEnableHoverButton(hBtnSettingsCredits);
 
     for (i = 0; i < 4; i++)
     {

@@ -339,6 +339,7 @@ extern HWND hLabelProcCount;
 #define IDC_SETTINGS_HDR_TRAY 8004
 #define IDC_SETTINGS_HDR_DADOS 8005
 #define IDC_SETTINGS_HELP 8021
+#define IDC_SETTINGS_CREDITS 8022
 #define IDC_SETTINGS_ALERT 8011
 #define IDC_SETTINGS_APAR 8012
 #define IDC_SETTINGS_OV_CFG 8013
@@ -357,6 +358,7 @@ extern HWND hLabelProcCount;
 #define IDC_SERVICES_DETAILS    6104
 #define IDC_SERVICES_FILTER     6105
 extern HWND hSettingsTitle;
+extern HWND hBtnSettingsCredits;
 extern HWND hSettingsHeaders[SETTINGS_SECTIONS];
 extern HWND hSettingsActions[SETTINGS_SECTIONS][4];
 extern int g_settingsOpen[SETTINGS_SECTIONS];
@@ -560,5 +562,9 @@ extern HWND hOverlayToast;
 #include "modules/26_autopilot_rules.h"
 #include "modules/27_syslab_forensics.h"
 #include "modules/28_latency_and_proc_inspector.h"
+#include "modules/29_timetravel_dvr.h"
+#include "modules/30_control_center.h"
+#include "modules/31_profiles_bottleneck.h"
+#include "modules/32_filewatcher_storage.h"
 
 #endif /* WINMON_MAIN_H */

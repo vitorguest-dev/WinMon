@@ -1260,7 +1260,7 @@ static LRESULT CALLBACK ApWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                                 "When Safe Mode is OFF, enabled AutoPilot rules and ProBalance may automatically "
                                 "adjust non-critical process priorities, trim RAM, or switch Windows power plans.\n"
                                 "Critical Windows processes are always protected.",
-                                "WinMon AutoPilot — Permission Required",
+                                "WinMon AutoPilot, Permission Required",
                                 MB_YESNO | MB_ICONWARNING) == IDYES)
                 {
                     g_apSafeMode = 0;
@@ -1288,7 +1288,7 @@ static LRESULT CALLBACK ApWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                                 "Background non-critical processes using >28% CPU will be gently lowered to Below Normal "
                                 "and automatically restored when idle or on exit.\n"
                                 "(Note: Safe Mode must also be OFF for automatic priority changes.)",
-                                "WinMon AutoPilot — Confirm ProBalance",
+                                "WinMon AutoPilot, Confirm ProBalance",
                                 MB_YESNO | MB_ICONQUESTION) != IDYES)
                     return 0;
             }

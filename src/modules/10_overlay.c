@@ -1648,6 +1648,8 @@ void AtualizarMonitor()
     SecurityInspector_Tick();
     HealthEngine_Tick();
     AutoPilot_Tick();
+    Dvr_Tick();
+    ProfilesLab_Tick();
     if (alertaGlobalAtivo != alertaGlobalAnterior && hMainWindow)
     {
         RECT badge = {NAV_LARGURA + 12, 0, NAV_LARGURA + 170, HEADER_ALTURA};

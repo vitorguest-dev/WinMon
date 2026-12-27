@@ -1645,7 +1645,7 @@ static void nx_tool_subnet(HWND w, const char *arg)
 #define NX_IPSTR(v,out) do { struct in_addr _x; _x.s_addr=htonl((v)); inet_ntop(AF_INET,&_x,(out),INET_ADDRSTRLEN); } while(0)
     NX_IPSTR(ip,a); NX_IPSTR(mask,m); NX_IPSTR(network,n); NX_IPSTR(broadcast,b);
     NX_IPSTR(first,f); NX_IPSTR(last,l);
-    nx_post(w, "IPv4 Subnet Calculator — %s/%u", a, prefix);
+    nx_post(w, "IPv4 Subnet Calculator %s/%u", a, prefix);
     nx_post(w, "Subnet mask     : %s", m);
     nx_post(w, "Network address : %s", n);
     nx_post(w, "Broadcast       : %s", b);

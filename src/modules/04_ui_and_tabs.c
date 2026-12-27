@@ -113,6 +113,7 @@ void AplicarEstiloJanelaPrincipal(void)
     if (hBtnGeoToggle)  InvalidateRect(hBtnGeoToggle, NULL, FALSE);
     if (hGeoRadarPanel) InvalidateRect(hGeoRadarPanel, NULL, FALSE);
     if (hBtnGraphPNG)   InvalidateRect(hBtnGraphPNG, NULL, FALSE);
+    if (hBtnSettingsCredits) InvalidateRect(hBtnSettingsCredits, NULL, FALSE);
 
     if (hGraphCPU)       InvalidateRect(hGraphCPU, NULL, FALSE);
     if (hGraphRAM)       InvalidateRect(hGraphRAM, NULL, FALSE);

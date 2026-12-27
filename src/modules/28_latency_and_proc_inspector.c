@@ -326,22 +326,22 @@ static LRESULT CALLBACK LmCanvasProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             RECT vr = {0, 70, w, 98};
             if (p99Us < 1500.0 && stutters == 0)
             {
-                verdict = "OPTIMAL — Real-time audio & competitive gaming scheduling is rock-solid (< 1.5 ms jitter)";
+                verdict = "OPTIMAL, Real-time audio & competitive gaming scheduling is rock-solid (< 1.5 ms jitter)";
                 vCol = g_ui.okText;
             }
             else if (p99Us < 4500.0)
             {
-                verdict = "GOOD — Minor OS scheduling jitter observed; normal for desktop multitasking";
+                verdict = "GOOD, Minor OS scheduling jitter observed; normal for desktop multitasking";
                 vCol = RGB(56, 189, 248);
             }
             else if (p99Us < 10000.0)
             {
-                verdict = "ELEVATED — Periodic micro-stutters detected (> 5 ms); check background disk/driver activity below";
+                verdict = "ELEVATED, Periodic micro-stutters detected (> 5 ms); check background disk/driver activity below";
                 vCol = g_ui.warnText;
             }
             else
             {
-                verdict = "STUTTERING — High scheduling latency spikes detected; inspect culprit processes below";
+                verdict = "STUTTERING, High scheduling latency spikes detected; inspect culprit processes below";
                 vCol = g_ui.alertText;
             }
             UiDrawRoundedRect(dc, vr, 7, UiBlendColor(vCol, g_ui.bgCard, 30), vCol, 1);

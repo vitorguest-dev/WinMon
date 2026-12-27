@@ -367,11 +367,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             }
             if ((dis->CtlID >= IDC_SETTINGS_ALERT && dis->CtlID <= IDC_SETTINGS_ALERT_HISTORY) ||
                 (dis->CtlID >= IDC_SETTINGS_VOZ_TOGGLE && dis->CtlID <= IDC_SETTINGS_VOZ_NEXT) ||
-                dis->CtlID == ID_SETTINGS_HELP)
+                dis->CtlID == ID_SETTINGS_HELP || dis->CtlID == IDC_SETTINGS_CREDITS)
             {
                 int isAccent = (dis->CtlID == IDC_SETTINGS_OV_TOGGLE && overlayAtivo) ||
                                (dis->CtlID == IDC_SETTINGS_LOG && logAtivo) ||
-                               (dis->CtlID == IDC_SETTINGS_VOZ_TOGGLE && TtsEstaAtivo());
+                               (dis->CtlID == IDC_SETTINGS_VOZ_TOGGLE && TtsEstaAtivo()) ||
+                               (dis->CtlID == IDC_SETTINGS_CREDITS);
                 UiDrawToolbarButton(dis, isAccent);
                 return TRUE;
             }
@@ -658,6 +659,26 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             LatencyMonitor_Open(hwnd);
             return 0;
         }
+        if (LOWORD(wParam) == ID_TIMETRAVEL_DVR)
+        {
+            Dvr_Open(hwnd);
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_CONTROL_CENTER)
+        {
+            ControlCenter_Open(hwnd, 0);
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_PROFILES_LAB)
+        {
+            ProfilesLab_Open(hwnd);
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_STORAGE_LAB)
+        {
+            StorageLab_Open(hwnd, 0);
+            return 0;
+        }
         if (LOWORD(wParam) == IDC_EDIT_PESQUISA_CX &&
             HIWORD(wParam) == EN_CHANGE)
         {
@@ -773,6 +794,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         if (LOWORD(wParam) == ID_SETTINGS_HELP)
         {
             MostrarAjudaAtalhos(hwnd);
+            return 0;
+        }
+        if (LOWORD(wParam) == IDC_SETTINGS_CREDITS)
+        {
+            MostrarDialogoCreditos(hwnd);
             return 0;
         }
         if (LOWORD(wParam) == IDC_SETTINGS_COMPACT)
@@ -968,6 +994,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         return 0;
 
     case WM_DEVICECHANGE:
+        ControlCenter_OnDeviceChange(wParam, lParam);
         if ((wParam == DBT_DEVICEARRIVAL || wParam == DBT_DEVICEREMOVECOMPLETE) && lParam != 0)
         {
             PDEV_BROADCAST_HDR hdr = (PDEV_BROADCAST_HDR)lParam;
@@ -1012,6 +1039,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         SysLab_Cleanup();
         LatencyMonitor_Cleanup();
         DeepProcInspector_Cleanup();
+        Dvr_Cleanup();
+        ControlCenter_Cleanup();
+        ProfilesLab_Cleanup();
+        StorageLab_Cleanup();
         KillTimer(hwnd, TIMER_ID);
         /* Nao destruir a lock nem finalizar Winsock enquanto um DNS inverso
            assíncrono ainda estiver em curso. */
@@ -1171,7 +1202,7 @@ void ToggleCompactMode(void)
             ShowWindow(hCompact, SW_SHOW);
         }
         SetForegroundWindow(hMainWindow);
-        SetWindowTextA(hMainWindow, alertaGlobalAtivo ? "WinMon — Compact [!]" : "WinMon — Compact");
+        SetWindowTextA(hMainWindow, alertaGlobalAtivo ? "WinMon Compact [!]" : "WinMon Compact");
         AtualizarCompacto();
     }
     else
@@ -1630,7 +1661,7 @@ void MostrarDialogoHistoricoAlertas(HWND hwndPai)
         return;
     }
     hAlertHistory = CreateWindowExA(WS_EX_DLGMODALFRAME, "WinMonAlertHistoryClass",
-                                    "WinMon — Alert History",
+                                    "WinMon Alert History",
                                     WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
                                     CW_USEDEFAULT, CW_USEDEFAULT, 575, 390,
                                     hwndPai, NULL, GetModuleHandle(NULL), NULL);
@@ -1641,6 +1672,347 @@ void MostrarDialogoHistoricoAlertas(HWND hwndPai)
 /* ------------------------------------------------------------------------- */
 /* WinMain                                                                   */
 /* ------------------------------------------------------------------------- */
+
+/* ------------------------------------------------------------------------- */
+/* WinMon Headless CLI & Automation Engine                         */
+/*   Supports: --version, --help, --health, --audit [out.html]               */
+/* ------------------------------------------------------------------------- */
+
+/* ------------------------------------------------------------------------- */
+/* Credits & Acknowledgements Window                                         */
+/* ------------------------------------------------------------------------- */
+
+static HWND g_hCreditsWnd = NULL;
+
+static LRESULT CALLBACK CreditsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    (void)wParam;
+    (void)lParam;
+    switch (msg)
+    {
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT:
+    {
+        PAINTSTRUCT ps;
+        RECT rc;
+        HDC hdc = BeginPaint(hwnd, &ps);
+        HBRUSH bg;
+        int pad = 18;
+        int y = 18;
+        int w;
+
+        GetClientRect(hwnd, &rc);
+        w = rc.right - rc.left;
+        bg = CreateSolidBrush(g_ui.bgWindow);
+        FillRect(hdc, &rc, bg);
+        DeleteObject(bg);
+        SetBkMode(hdc, TRANSPARENT);
+
+        /* Header */
+        {
+            RECT tr = {pad, y, w - pad, y + 28};
+            RECT sr = {pad, y + 30, w - pad, y + 50};
+            SelectObject(hdc, g_fontBrand ? g_fontBrand : g_fontHeading);
+            SetTextColor(hdc, g_ui.textPrimary);
+            DrawTextA(hdc, "WinMon: Credits & Acknowledgements", -1, &tr, DT_LEFT | DT_SINGLELINE);
+
+            SelectObject(hdc, g_fontSmall ? g_fontSmall : g_fontBody);
+            SetTextColor(hdc, g_ui.textMuted);
+            DrawTextA(hdc, "A tribute to everyone who helped shape this project, in code and in life.",
+                      -1, &sr, DT_LEFT | DT_SINGLELINE);
+        }
+        y += 62;
+
+        /* Card 1: Contributors */
+        {
+            RECT card = {pad, y, w - pad, y + 96};
+            RECT h = {card.left + 16, card.top + 12, card.right - 16, card.top + 32};
+            RECT b = {card.left + 16, card.top + 38, card.right - 16, card.bottom - 12};
+            UiDrawElevatedCard(hdc, card, 10, g_ui.bgCard, g_ui.border, 1);
+            SelectObject(hdc, g_fontSubheading ? g_fontSubheading : g_fontBody);
+            SetTextColor(hdc, g_ui.accent);
+            DrawTextW(hdc, L"Contributors", -1, &h, DT_LEFT | DT_SINGLELINE);
+            SelectObject(hdc, g_fontBody ? g_fontBody : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+            SetTextColor(hdc, g_ui.textSecondary);
+            DrawTextW(hdc,
+                      L"V\x00EDtor Cunha (Founder)\r\n"
+                      L"Open to future community contributors, testers, and reviewers.",
+                      -1, &b, DT_LEFT | DT_WORDBREAK);
+            y = card.bottom + 14;
+        }
+
+        /* Card 2: Family & Friends */
+        {
+            RECT card = {pad, y, w - pad, y + 158};
+            RECT h = {card.left + 16, card.top + 12, card.right - 16, card.top + 32};
+            RECT b = {card.left + 16, card.top + 38, card.right - 16, card.bottom - 12};
+            UiDrawElevatedCard(hdc, card, 10, g_ui.bgCard, g_ui.border, 1);
+            SelectObject(hdc, g_fontSubheading ? g_fontSubheading : g_fontBody);
+            SetTextColor(hdc, g_ui.okText);
+            DrawTextW(hdc, L"Family & Friends", -1, &h, DT_LEFT | DT_SINGLELINE);
+            SelectObject(hdc, g_fontBody ? g_fontBody : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+            SetTextColor(hdc, g_ui.textSecondary);
+            DrawTextW(hdc,
+                      L"Dedicated to family and close friends for their constant encouragement, patience, "
+                      L"and support:\r\n\r\n"
+                      L"F\x00E1tima Gomes, Diogo Cunha, "
+                      L"Daniela Mendes, Henrique Noronha, Lucas Fernandes, Friends from ESTG, "
+                      L"Friends and researchers from INESC TEC.",
+                      -1, &b, DT_LEFT | DT_WORDBREAK);
+            y = card.bottom + 14;
+        }
+
+        /* Card 3: Special Thanks */
+        {
+            RECT card = {pad, y, w - pad, rc.bottom - pad};
+            RECT h = {card.left + 16, card.top + 12, card.right - 16, card.top + 32};
+            RECT b = {card.left + 16, card.top + 38, card.right - 16, card.bottom - 12};
+            UiDrawElevatedCard(hdc, card, 10, g_ui.bgCard, g_ui.border, 1);
+            SelectObject(hdc, g_fontSubheading ? g_fontSubheading : g_fontBody);
+            SetTextColor(hdc, g_ui.warnText);
+            DrawTextA(hdc, "Special Thanks", -1, &h, DT_LEFT | DT_SINGLELINE);
+            SelectObject(hdc, g_fontBody ? g_fontBody : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+            SetTextColor(hdc, g_ui.textSecondary);
+            DrawTextA(hdc,
+                      "Thank you to everyone who shared feedback, tested builds, and inspired "
+                      "WinMon to grow into a complete native Windows workstation.",
+                      -1, &b, DT_LEFT | DT_WORDBREAK);
+        }
+
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    case WM_KEYDOWN:
+        if (wParam == VK_ESCAPE)
+        {
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        break;
+    case WM_CLOSE:
+        DestroyWindow(hwnd);
+        return 0;
+    case WM_DESTROY:
+        g_hCreditsWnd = NULL;
+        return 0;
+    }
+    return DefWindowProcA(hwnd, msg, wParam, lParam);
+}
+
+void MostrarDialogoCreditos(HWND hwndPai)
+{
+    WNDCLASSA wc;
+    if (g_hCreditsWnd && IsWindow(g_hCreditsWnd))
+    {
+        ShowWindow(g_hCreditsWnd, SW_RESTORE);
+        SetForegroundWindow(g_hCreditsWnd);
+        return;
+    }
+    if (!GetClassInfoA(GetModuleHandleA(NULL), "WinMonCreditsClass", &wc))
+    {
+        ZeroMemory(&wc, sizeof(wc));
+        wc.lpfnWndProc = CreditsWndProc;
+        wc.hInstance = GetModuleHandleA(NULL);
+        wc.lpszClassName = "WinMonCreditsClass";
+        wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+        wc.hbrBackground = NULL;
+        RegisterClassA(&wc);
+    }
+    g_hCreditsWnd = CreateWindowExA(WS_EX_DLGMODALFRAME, "WinMonCreditsClass",
+                                    "WinMon: Credits",
+                                    WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+                                    CW_USEDEFAULT, CW_USEDEFAULT, 580, 500,
+                                    hwndPai, NULL, GetModuleHandleA(NULL), NULL);
+    if (g_hCreditsWnd)
+        UiApplyWindowFrame(g_hCreditsWnd);
+}
+
+static int WinMonHandleCliIfRequested(const char *cmdLine)
+{
+    int isHelp, isVer, isHealth, isAudit;
+    if (!cmdLine || !cmdLine[0])
+        return 0;
+
+    isHelp   = (strstr(cmdLine, "--help") != NULL || strstr(cmdLine, "-h") != NULL);
+    isVer    = (strstr(cmdLine, "--version") != NULL || strstr(cmdLine, "-v") != NULL);
+    isHealth = (strstr(cmdLine, "--health") != NULL);
+    isAudit  = (strstr(cmdLine, "--audit") != NULL);
+
+    if (!isHelp && !isVer && !isHealth && !isAudit)
+        return 0;
+
+    if (AttachConsole(ATTACH_PARENT_PROCESS))
+    {
+        FILE *dummy = NULL;
+        freopen_s(&dummy, "CONOUT$", "w", stdout);
+        freopen_s(&dummy, "CONOUT$", "w", stderr);
+    }
+
+    if (isVer && !isHelp && !isHealth && !isAudit)
+    {
+        printf("WinMon Native C11/Win32 System Workstation\n");
+        return 1;
+    }
+
+    if (isHelp)
+    {
+        printf("WinMon CLI\n");
+        printf("Usage:\n");
+        printf("  WinMon.exe                     Launch interactive desktop workstation\n");
+        printf("  WinMon.exe --overlay           Launch with HUD Overlay enabled\n");
+        printf("  WinMon.exe --version           Print version information and exit\n");
+        printf("  WinMon.exe --health            Print instant JSON hardware health snapshot\n");
+        printf("  WinMon.exe --audit [file.html] Generate self-contained HTML system audit report\n");
+        return 1;
+    }
+
+    if (isHealth)
+    {
+        MEMORYSTATUSEX ms;
+        SYSTEM_INFO si;
+        ULONGLONG upSec = GetTickCount64() / 1000ULL;
+        LPVOID drv[512];
+        DWORD drvBytes = 0, drvCnt = 0;
+
+        ZeroMemory(&ms, sizeof(ms));
+        ms.dwLength = sizeof(ms);
+        GlobalMemoryStatusEx(&ms);
+        GetSystemInfo(&si);
+        if (EnumDeviceDrivers(drv, sizeof(drv), &drvBytes))
+            drvCnt = drvBytes / sizeof(LPVOID);
+
+        printf("{\n"
+               "  \"product\": \"WinMon\",\n"
+               "  \"edition\": \"Definitive\",\n"
+               "  \"logical_cpus\": %lu,\n"
+               "  \"ram_load_pct\": %lu,\n"
+               "  \"ram_total_mb\": %llu,\n"
+               "  \"ram_avail_mb\": %llu,\n"
+               "  \"uptime_seconds\": %llu,\n"
+               "  \"kernel_drivers_loaded\": %lu\n"
+               "}\n",
+               (unsigned long)si.dwNumberOfProcessors,
+               (unsigned long)ms.dwMemoryLoad,
+               (unsigned long long)(ms.ullTotalPhys / 1048576ULL),
+               (unsigned long long)(ms.ullAvailPhys / 1048576ULL),
+               (unsigned long long)upSec,
+               (unsigned long)drvCnt);
+        return 1;
+    }
+
+    if (isAudit)
+    {
+        char outPath[MAX_PATH] = "winmon_audit.html";
+        const char *p = strstr(cmdLine, "--audit");
+        FILE *fp = NULL;
+        MEMORYSTATUSEX ms;
+        SYSTEM_INFO si;
+        SYSTEMTIME st;
+        LPVOID drv[512];
+        DWORD drvBytes = 0, drvCnt = 0, v = 0, cb;
+        HKEY hk = NULL;
+        const char *secBoot = "Unavailable";
+        const char *uacSt = "Unknown";
+
+        if (p)
+        {
+            p += 7;
+            while (*p == ' ' || *p == '\t') p++;
+            if (*p && *p != '-')
+            {
+                size_t k = 0;
+                int quoted = (*p == '"');
+                if (quoted) p++;
+                while (*p && k < sizeof(outPath) - 1)
+                {
+                    if (quoted && *p == '"') break;
+                    if (!quoted && (*p == ' ' || *p == '\t')) break;
+                    outPath[k++] = *p++;
+                }
+                outPath[k] = '\0';
+            }
+        }
+
+        ZeroMemory(&ms, sizeof(ms));
+        ms.dwLength = sizeof(ms);
+        GlobalMemoryStatusEx(&ms);
+        GetSystemInfo(&si);
+        GetLocalTime(&st);
+        if (EnumDeviceDrivers(drv, sizeof(drv), &drvBytes))
+            drvCnt = drvBytes / sizeof(LPVOID);
+
+        if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\State", 0, KEY_READ, &hk) == ERROR_SUCCESS)
+        {
+            cb = sizeof(v);
+            if (RegQueryValueExA(hk, "UEFISecureBootEnabled", NULL, NULL, (LPBYTE)&v, &cb) == ERROR_SUCCESS)
+                secBoot = v ? "ENABLED" : "DISABLED";
+            RegCloseKey(hk);
+        }
+        if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", 0, KEY_READ, &hk) == ERROR_SUCCESS)
+        {
+            cb = sizeof(v);
+            if (RegQueryValueExA(hk, "EnableLUA", NULL, NULL, (LPBYTE)&v, &cb) == ERROR_SUCCESS)
+                uacSt = v ? "ENABLED" : "DISABLED";
+            RegCloseKey(hk);
+        }
+
+        if (fopen_s(&fp, outPath, "wb") == 0 && fp)
+        {
+            DWORD mask = GetLogicalDrives();
+            int i;
+            fprintf(fp,
+                "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+                "<title>WinMon System Audit Report</title>"
+                "<style>body{font-family:'Segoe UI',sans-serif;background:#0f141c;color:#e2e8f0;margin:28px;}"
+                "h1{color:#38bdf8;} .card{background:#18202c;border:1px solid #2b3648;border-radius:10px;padding:16px;margin-bottom:16px;}"
+                "table{width:100%%;border-collapse:collapse;} th,td{padding:8px;border-bottom:1px solid #263040;text-align:left;}"
+                "th{color:#93c5fd;}</style></head><body>"
+                "<h1>WinMon Definitive Edition System Audit</h1>"
+                "<p>Generated %04d-%02d-%02d %02d:%02d:%02d</p>"
+                "<div class='card'><h2>Hardware &amp; Security Posture</h2><table>"
+                "<tr><th>Logical CPUs</th><td>%lu</td></tr>"
+                "<tr><th>RAM Usage</th><td>%lu%% (%llu MB avail / %llu MB total)</td></tr>"
+                "<tr><th>Kernel Drivers Loaded</th><td>%lu</td></tr>"
+                "<tr><th>UEFI Secure Boot</th><td>%s</td></tr>"
+                "<tr><th>UAC Protection</th><td>%s</td></tr>"
+                "</table></div>"
+                "<div class='card'><h2>Fixed Drives</h2><table><tr><th>Drive</th><th>Free GB</th><th>Total GB</th><th>Used %%</th></tr>",
+                st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond,
+                (unsigned long)si.dwNumberOfProcessors,
+                (unsigned long)ms.dwMemoryLoad,
+                (unsigned long long)(ms.ullAvailPhys / 1048576ULL),
+                (unsigned long long)(ms.ullTotalPhys / 1048576ULL),
+                (unsigned long)drvCnt, secBoot, uacSt);
+
+            for (i = 0; i < 26; i++)
+            {
+                if (mask & (1u << i))
+                {
+                    char root[4] = {(char)('A' + i), ':', '\\', '\0'};
+                    if (GetDriveTypeA(root) == DRIVE_FIXED)
+                    {
+                        ULARGE_INTEGER av, tot, fr;
+                        if (GetDiskFreeSpaceExA(root, &av, &tot, &fr) && tot.QuadPart > 0)
+                        {
+                            double totG = (double)tot.QuadPart / 1073741824.0;
+                            double frG  = (double)fr.QuadPart / 1073741824.0;
+                            double pct  = ((double)(tot.QuadPart - fr.QuadPart) / (double)tot.QuadPart) * 100.0;
+                            fprintf(fp, "<tr><td>%c:\\</td><td>%.1f GB</td><td>%.1f GB</td><td>%.1f%%</td></tr>",
+                                    (char)('A' + i), frG, totG, pct);
+                        }
+                    }
+                }
+            }
+            fprintf(fp, "</table></div></body></html>");
+            fclose(fp);
+            printf("WinMon audit report written to: %s\n", outPath);
+        }
+        return 1;
+    }
+
+    return 0;
+}
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                    LPSTR lpCmdLine, int nCmdShow)
@@ -1661,7 +2033,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         {FVIRTKEY | FCONTROL, 'P', ID_COMMAND_PALETTE},
         {FVIRTKEY | FCONTROL, 'G', ID_AUTOPILOT_SUITE},
         {FVIRTKEY | FCONTROL, 'F', ID_SYSLAB_SUITE},
-        {FVIRTKEY | FCONTROL, 'J', ID_LATENCY_MONITOR}};
+        {FVIRTKEY | FCONTROL, 'J', ID_LATENCY_MONITOR},
+        {FVIRTKEY | FCONTROL, 'T', ID_TIMETRAVEL_DVR},
+        {FVIRTKEY | FCONTROL, 'U', ID_CONTROL_CENTER},
+        {FVIRTKEY | FCONTROL, 'B', ID_PROFILES_LAB},
+        {FVIRTKEY | FCONTROL, 'H', ID_STORAGE_LAB}};
     HACCEL hAccel;
     MSG msg;
 
@@ -1669,6 +2045,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     HANDLE hInstanceMutex = NULL;
 
     (void)hPrevInstance;
+
+    if (WinMonHandleCliIfRequested(lpCmdLine))
+        return 0;
 
     /* Restrict DLL search order to System32 to prevent local DLL hijacking */
     {
@@ -1773,7 +2152,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
     hwnd = CreateWindowExA(
         0, CLASS_NAME,
-        "Hardware & System Monitor (Win32) v6",
+        "WinMon Definitive Edition",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU |
             WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT,
