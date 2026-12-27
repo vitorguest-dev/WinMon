@@ -1730,6 +1730,86 @@ static int DashboardHitTestCard(HWND hwnd, POINT pt)
     return row * 3 + col;
 }
 
+int g_dashShowRawLog = 0;
+static int g_dashProcSort = 0; /* 0 = CPU, 1 = RAM, 2 = NET */
+static RECT g_dashRawLogRect = {0, 0, 0, 0};
+static RECT g_dashProcSortRc[3] = {{0}};
+static RECT g_dashAllProcsRc = {0, 0, 0, 0};
+static RECT g_dashQuickActRc[4] = {{0}};
+static RECT g_dashProcRowRc[12] = {{0}};
+static DWORD g_dashProcRowPid[12] = {0};
+static char g_dashProcRowName[12][MAX_PATH];
+static int g_dashProcRowCount = 0;
+static int g_dashHoverProcRow = -1;
+static int g_dashHoverRawLog = 0;
+static int g_dashHoverQuick = -1;
+static int g_dashHoverSort = -1;
+static int g_dashHoverAllProcs = 0;
+
+typedef struct
+{
+    char letter;
+    double pctUsed;
+    double freeGB;
+    double totalGB;
+} DashDriveInfo;
+
+static DashDriveInfo g_dashDrives[4];
+static int g_dashDriveCount = 0;
+static ULONGLONG g_dashDriveLastTick = 0;
+
+static void DashRefreshDrives(void)
+{
+    ULONGLONG now = GetTickCount64();
+    DWORD mask;
+    int i;
+    if (g_dashDriveLastTick != 0 && (now - g_dashDriveLastTick) < 5000ULL)
+        return;
+    g_dashDriveLastTick = now;
+    g_dashDriveCount = 0;
+    mask = GetLogicalDrives();
+    for (i = 0; i < 26 && g_dashDriveCount < 3; i++)
+    {
+        if (mask & (1u << i))
+        {
+            char root[4] = {(char)('A' + i), ':', '\\', '\0'};
+            if (GetDriveTypeA(root) == DRIVE_FIXED)
+            {
+                ULARGE_INTEGER avail, total, freeB;
+                if (GetDiskFreeSpaceExA(root, &avail, &total, &freeB) && total.QuadPart > 0)
+                {
+                    DashDriveInfo *d = &g_dashDrives[g_dashDriveCount++];
+                    d->letter = (char)('A' + i);
+                    d->totalGB = (double)total.QuadPart / 1073741824.0;
+                    d->freeGB  = (double)freeB.QuadPart / 1073741824.0;
+                    d->pctUsed = ((double)(total.QuadPart - freeB.QuadPart) / (double)total.QuadPart) * 100.0;
+                }
+            }
+        }
+    }
+}
+
+static int DashCmpProcCpu(const void *a, const void *b)
+{
+    const ProcessoInfo *pa = *(const ProcessoInfo *const *)a;
+    const ProcessoInfo *pb = *(const ProcessoInfo *const *)b;
+    return (pb->cpuPercent > pa->cpuPercent) - (pb->cpuPercent < pa->cpuPercent);
+}
+static int DashCmpProcRam(const void *a, const void *b)
+{
+    const ProcessoInfo *pa = *(const ProcessoInfo *const *)a;
+    const ProcessoInfo *pb = *(const ProcessoInfo *const *)b;
+    return (pb->memUsageMB > pa->memUsageMB) - (pb->memUsageMB < pa->memUsageMB);
+}
+static int DashCmpProcNet(const void *a, const void *b)
+{
+    const ProcessoInfo *pa = *(const ProcessoInfo *const *)a;
+    const ProcessoInfo *pb = *(const ProcessoInfo *const *)b;
+    double na = pa->netDownBps + pa->netUpBps;
+    double nb = pb->netDownBps + pb->netUpBps;
+    return (nb > na) - (nb < na);
+}
+
 LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     (void)wParam;
@@ -1742,10 +1822,29 @@ LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
         int hit = DashboardHitTestCard(hwnd, pt);
         int overHealth = (!IsRectEmpty(&g_dashHealthRect) && PtInRect(&g_dashHealthRect, pt)) ? 1 : 0;
-        if (hit != g_dashHoverCard || overHealth != g_dashHealthHover)
+        int overRaw    = (!IsRectEmpty(&g_dashRawLogRect) && PtInRect(&g_dashRawLogRect, pt)) ? 1 : 0;
+        int overAllP   = (!IsRectEmpty(&g_dashAllProcsRc) && PtInRect(&g_dashAllProcsRc, pt)) ? 1 : 0;
+        int hovRow = -1, hovQuick = -1, hovSort = -1, i;
+
+        for (i = 0; i < g_dashProcRowCount; i++)
+            if (PtInRect(&g_dashProcRowRc[i], pt)) { hovRow = i; break; }
+        for (i = 0; i < 4; i++)
+            if (PtInRect(&g_dashQuickActRc[i], pt)) { hovQuick = i; break; }
+        for (i = 0; i < 3; i++)
+            if (PtInRect(&g_dashProcSortRc[i], pt)) { hovSort = i; break; }
+
+        if (hit != g_dashHoverCard || overHealth != g_dashHealthHover ||
+            overRaw != g_dashHoverRawLog || hovRow != g_dashHoverProcRow ||
+            hovQuick != g_dashHoverQuick || hovSort != g_dashHoverSort ||
+            overAllP != g_dashHoverAllProcs)
         {
             g_dashHoverCard = hit;
             g_dashHealthHover = overHealth;
+            g_dashHoverRawLog = overRaw;
+            g_dashHoverProcRow = hovRow;
+            g_dashHoverQuick = hovQuick;
+            g_dashHoverSort = hovSort;
+            g_dashHoverAllProcs = overAllP;
             InvalidateRect(hwnd, NULL, FALSE);
         }
         if (!g_dashTracking)
@@ -1762,15 +1861,24 @@ LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
     }
     case WM_MOUSELEAVE:
         g_dashTracking = 0;
-        if (g_dashHoverCard != -1 || g_dashHealthHover != 0)
+        if (g_dashHoverCard != -1 || g_dashHealthHover != 0 || g_dashHoverRawLog != 0 ||
+            g_dashHoverProcRow != -1 || g_dashHoverQuick != -1 || g_dashHoverSort != -1 ||
+            g_dashHoverAllProcs != 0)
         {
             g_dashHoverCard = -1;
             g_dashHealthHover = 0;
+            g_dashHoverRawLog = 0;
+            g_dashHoverProcRow = -1;
+            g_dashHoverQuick = -1;
+            g_dashHoverSort = -1;
+            g_dashHoverAllProcs = 0;
             InvalidateRect(hwnd, NULL, FALSE);
         }
         return 0;
     case WM_SETCURSOR:
-        if (g_dashHoverCard >= 0 || g_dashHealthHover)
+        if (g_dashHoverCard >= 0 || g_dashHealthHover || g_dashHoverRawLog ||
+            g_dashHoverProcRow >= 0 || g_dashHoverQuick >= 0 || g_dashHoverSort >= 0 ||
+            g_dashHoverAllProcs)
         {
             SetCursor(LoadCursor(NULL, IDC_HAND));
             return TRUE;
@@ -1780,12 +1888,55 @@ LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
     {
         POINT pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
         int hit = DashboardHitTestCard(hwnd, pt);
+        int i;
         static const int targets[6] = {
             TAB_CPU, TAB_MEMORIA, TAB_DISCO, TAB_REDE, TAB_GPU, TAB_TEMPERATURA};
+
+        if (!IsRectEmpty(&g_dashRawLogRect) && PtInRect(&g_dashRawLogRect, pt))
+        {
+            g_dashShowRawLog = !g_dashShowRawLog;
+            MostrarAba(0);
+            RedimensionarConteudo(hMainWindow);
+            InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
+        }
         if (!IsRectEmpty(&g_dashHealthRect) && PtInRect(&g_dashHealthRect, pt))
         {
             SysLab_Open(GetParent(hwnd), 0);
             return 0;
+        }
+        if (!IsRectEmpty(&g_dashAllProcsRc) && PtInRect(&g_dashAllProcsRc, pt))
+        {
+            SendMessageA(GetParent(hwnd), WM_COMMAND, MAKEWPARAM(TAB_PROCESSOS, BN_CLICKED), 0);
+            return 0;
+        }
+        for (i = 0; i < 3; i++)
+        {
+            if (PtInRect(&g_dashProcSortRc[i], pt))
+            {
+                g_dashProcSort = i;
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
+        }
+        for (i = 0; i < g_dashProcRowCount; i++)
+        {
+            if (PtInRect(&g_dashProcRowRc[i], pt) && g_dashProcRowPid[i] > 4)
+            {
+                AbrirDetalheProcesso(g_dashProcRowPid[i], g_dashProcRowName[i]);
+                return 0;
+            }
+        }
+        for (i = 0; i < 4; i++)
+        {
+            if (PtInRect(&g_dashQuickActRc[i], pt))
+            {
+                if (i == 0) GeoRadar_PaletteAction(0);
+                else if (i == 1) SendMessageA(GetParent(hwnd), WM_COMMAND, MAKEWPARAM(ID_AUTOPILOT_SUITE, BN_CLICKED), 0);
+                else if (i == 2) NetPro_Open(GetParent(hwnd), 0);
+                else if (i == 3) CommandPalette_Open(GetParent(hwnd));
+                return 0;
+            }
         }
         if (hit >= 0 && hit < 6)
             SendMessageA(GetParent(hwnd), WM_COMMAND, MAKEWPARAM(targets[hit], BN_CLICKED), 0);
@@ -1799,6 +1950,9 @@ LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         HDC mem;
         HBRUSH bg;
         HFONT oldFont;
+        HFONT fSmall = g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+        HFONT fSub   = g_fontSubheading ? g_fontSubheading : fSmall;
+        HFONT fHead  = g_fontHeading ? g_fontHeading : fSub;
         int gap = 12, cw, i;
         char value[64];
 
@@ -1815,30 +1969,71 @@ LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         DeleteObject(bg);
 
         SetBkMode(mem, TRANSPARENT);
-        oldFont = (HFONT)SelectObject(mem, g_fontHeading ? g_fontHeading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+        oldFont = (HFONT)SelectObject(mem, fHead);
         SetTextColor(mem, g_ui.textPrimary);
         {
-            RECT t = {16, 12, client.right - 220, 38};
+            RECT t = {16, 12, 200, 38};
             DrawTextA(mem, "System Overview", -1, &t, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
         }
 
-        /* Clickable live System Health Score pill in Overview header */
+        /* Live Status + Uptime badge next to title */
+        {
+            ULONGLONG upSec = GetTickCount64() / 1000ULL;
+            unsigned upD = (unsigned)(upSec / 86400ULL);
+            unsigned upH = (unsigned)((upSec % 86400ULL) / 3600ULL);
+            unsigned upM = (unsigned)((upSec % 3600ULL) / 60ULL);
+            char stTxt[96];
+            COLORREF sCol = alertaGlobalAtivo ? g_ui.alertText : g_ui.okText;
+            COLORREF sBg  = UiBlendColor(sCol, g_ui.bgWindow, 30);
+            COLORREF sBd  = UiBlendColor(sCol, g_ui.border, 95);
+            SIZE ssz = {0, 0};
+            if (upD > 0)
+                snprintf(stTxt, sizeof(stTxt), "%s  |  Up %ud %uh %um  |  %d procs",
+                         alertaGlobalAtivo ? "ALERT" : "NOMINAL", upD, upH, upM, totalListaProcessos);
+            else
+                snprintf(stTxt, sizeof(stTxt), "%s  |  Up %uh %um  |  %d procs",
+                         alertaGlobalAtivo ? "ALERT" : "NOMINAL", upH, upM, totalListaProcessos);
+            SelectObject(mem, fSmall);
+            GetTextExtentPoint32A(mem, stTxt, (int)strlen(stTxt), &ssz);
+            if (196 + ssz.cx + 28 < client.right - 290)
+            {
+                RECT sr = {196, 14, 196 + ssz.cx + 26, 36};
+                GraphDrawPill(mem, sr, sBg, sBd, sCol, stTxt, fSmall, 1, sCol);
+            }
+        }
+
+        /* Right-aligned Header Pills: Raw Log toggle + Health Score | SysLab */
         {
             SystemHealthSnapshot hs;
             char hTxt[64];
             COLORREF hCol, hBg, hBd;
-            SIZE hsz = {0, 0};
-            HFONT sf = g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+            SIZE hsz = {0, 0}, rsz = {0, 0};
+            const char *rawTxt = g_dashShowRawLog ? "Visual View" : "Raw Log";
+            int rx = client.right - 16;
+
+            SelectObject(mem, fSmall);
+            GetTextExtentPoint32A(mem, rawTxt, (int)strlen(rawTxt), &rsz);
+            g_dashRawLogRect = (RECT){rx - rsz.cx - 20, 13, rx, 37};
+            if (g_dashRawLogRect.left > 220)
+            {
+                COLORREF rBg = g_dashShowRawLog ? g_ui.bgNavActive : (g_dashHoverRawLog ? g_ui.bgBtnHover : g_ui.bgCard);
+                COLORREF rBd = (g_dashShowRawLog || g_dashHoverRawLog) ? g_ui.accent : g_ui.border;
+                COLORREF rFg = g_dashShowRawLog ? g_ui.accentHover : g_ui.textSecondary;
+                GraphDrawPill(mem, g_dashRawLogRect, rBg, rBd, rFg, rawTxt, fSmall, 0, 0);
+                rx = g_dashRawLogRect.left - 8;
+            }
+            else
+                SetRectEmpty(&g_dashRawLogRect);
+
             HealthEngine_GetSnapshot(&hs);
             hCol = (hs.overallScore >= 85) ? g_ui.okText : (hs.overallScore >= 65 ? g_ui.warnText : g_ui.alertText);
             hBg  = UiBlendColor(hCol, g_ui.bgWindow, g_dashHealthHover ? 54 : 32);
             hBd  = g_dashHealthHover ? hCol : UiBlendColor(hCol, g_ui.border, 110);
             snprintf(hTxt, sizeof(hTxt), "Health %d/100 (%s)  |  SysLab", hs.overallScore, hs.grade);
-            SelectObject(mem, sf);
             GetTextExtentPoint32A(mem, hTxt, (int)strlen(hTxt), &hsz);
-            g_dashHealthRect = (RECT){client.right - 16 - hsz.cx - 28, 13, client.right - 16, 37};
-            if (g_dashHealthRect.left > 170)
-                GraphDrawPill(mem, g_dashHealthRect, hBg, hBd, hCol, hTxt, sf, 1, hCol);
+            g_dashHealthRect = (RECT){rx - hsz.cx - 28, 13, rx, 37};
+            if (g_dashHealthRect.left > 190)
+                GraphDrawPill(mem, g_dashHealthRect, hBg, hBd, hCol, hTxt, fSmall, 1, hCol);
             else
                 SetRectEmpty(&g_dashHealthRect);
         }
@@ -1846,6 +2041,7 @@ LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         cw = (client.right - 32 - gap * 2) / 3;
         if (cw < 100) cw = 100;
 
+        /* Row 1 & 2: 6 Live Sparkline KPI Cards */
         for (i = 0; i < 6; i++)
         {
             RECT card = {
@@ -1867,11 +2063,21 @@ LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
                                         limiteCpuPercent, 100.0, hov);
                 break;
             case 1:
+            {
+                MEMORYSTATUSEX msx;
+                msx.dwLength = sizeof(msx);
+                if (GlobalMemoryStatusEx(&msx) && msx.ullTotalPhys > 0)
+                {
+                    double totG = (double)msx.ullTotalPhys / 1073741824.0;
+                    double usdG = (double)(msx.ullTotalPhys - msx.ullAvailPhys) / 1073741824.0;
+                    snprintf(g_cardSubTxt, sizeof(g_cardSubTxt), "%.1f / %.0f GB", usdG, totG);
+                }
                 snprintf(value, sizeof(value), "%.0f%%", ultimoRamPercent);
                 DrawDashboardCardLively(mem, card, "Memory RAM", value,
                                         g_mainConfig.corGraficoRam, historico.ram,
                                         limiteRamPercent, 100.0, hov);
                 break;
+            }
             case 2:
                 snprintf(value, sizeof(value), "%.1f MB/s", (ultimoDiskRead + ultimoDiskWrite) / 1048576.0);
                 snprintf(g_cardSubTxt, sizeof(g_cardSubTxt), "R %.1f  W %.1f",
@@ -1902,6 +2108,8 @@ LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
                 break;
             default:
                 snprintf(value, sizeof(value), "%.1f C", ObterTemperaturaMaxima());
+                if (numZonasTemp > 0)
+                    snprintf(g_cardSubTxt, sizeof(g_cardSubTxt), "%d sensor%s", numZonasTemp, numZonasTemp == 1 ? "" : "s");
                 DrawDashboardCardLively(mem, card, "Temperature", value,
                                         RGB(245, 158, 11), historico.temp,
                                         85.0, 100.0, hov);
@@ -1909,13 +2117,399 @@ LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
             }
         }
 
+        /* Reset bottom-panel hit rects */
+        g_dashProcRowCount = 0;
+        SetRectEmpty(&g_dashAllProcsRc);
+        for (i = 0; i < 3; i++) SetRectEmpty(&g_dashProcSortRc[i]);
+        for (i = 0; i < 4; i++) SetRectEmpty(&g_dashQuickActRc[i]);
+
+        /* Bottom Half: Polished Visual Bento Grid (replaces plain-text RichEdit) */
+        if (!g_dashShowRawLog && client.bottom >= 340)
+        {
+            int topY = 230;
+            int botY = client.bottom - 14;
+            int availW = client.right - 32;
+            int availH = botY - topY;
+            int leftW = (availW * 53) / 100;
+            int rightX = 16 + leftW + gap;
+            int rightW = (client.right - 16) - rightX;
+            RECT leftCard = {16, topY, 16 + leftW, botY};
+            int healthH = (availH * 52) / 100;
+            RECT healthCard = {rightX, topY, rightX + rightW, topY + healthH};
+            RECT infraCard  = {rightX, topY + healthH + gap, rightX + rightW, botY};
+
+            /* ----------------------------------------------------------- */
+            /* LEFT CARD: Live Interactive Top Consumers Leaderboard       */
+            /* ----------------------------------------------------------- */
+            UiDrawElevatedCard(mem, leftCard, 12, g_ui.bgCard, g_ui.border, 0);
+            {
+                RECT hdr = {leftCard.left + 16, leftCard.top + 10, leftCard.left + 170, leftCard.top + 32};
+                static const char *kSortLbl[3] = {"CPU", "RAM", "NET"};
+                int sx = leftCard.right - 16;
+
+                SelectObject(mem, fSub);
+                SetTextColor(mem, g_ui.textPrimary);
+                DrawTextA(mem, "Top Consumers", -1, &hdr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+                /* "All ->" link */
+                SelectObject(mem, fSmall);
+                SetRect(&g_dashAllProcsRc, sx - 52, leftCard.top + 11, sx, leftCard.top + 31);
+                SetTextColor(mem, g_dashHoverAllProcs ? g_ui.accentHover : g_ui.accent);
+                DrawTextA(mem, "All ->", -1, &g_dashAllProcsRc, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+                sx -= 62;
+
+                /* Sort toggle pills (NET, RAM, CPU right-to-left) */
+                for (i = 2; i >= 0; i--)
+                {
+                    int act = (g_dashProcSort == i);
+                    int hov = (g_dashHoverSort == i);
+                    RECT pr = {sx - 42, leftCard.top + 11, sx, leftCard.top + 31};
+                    g_dashProcSortRc[i] = pr;
+                    UiDrawRoundedRect(mem, pr, 6,
+                                      act ? g_ui.accent : (hov ? g_ui.bgBtnHover : g_ui.bgWindow),
+                                      act ? g_ui.accent : (hov ? g_ui.accent : g_ui.border), 1);
+                    SetTextColor(mem, act ? RGB(255, 255, 255) : g_ui.textSecondary);
+                    DrawTextA(mem, kSortLbl[i], -1, &pr, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                    sx -= 46;
+                }
+
+                /* Subtle divider */
+                {
+                    HPEN dp = CreatePen(PS_SOLID, 1, UiBlendColor(g_ui.border, g_ui.bgCard, 140));
+                    HPEN op = (HPEN)SelectObject(mem, dp);
+                    MoveToEx(mem, leftCard.left + 12, leftCard.top + 39, NULL);
+                    LineTo(mem, leftCard.right - 12, leftCard.top + 39);
+                    SelectObject(mem, op);
+                    DeleteObject(dp);
+                }
+
+                /* Sort top processes snapshot */
+                {
+                    const ProcessoInfo *ptrs[MAX_PROCESSES];
+                    int nP = 0, rowH = 30, y = leftCard.top + 46;
+                    int maxRows = (leftCard.bottom - 10 - y) / rowH;
+                    double maxVal = 1.0;
+
+                    if (maxRows > 12) maxRows = 12;
+                    for (i = 0; i < totalListaProcessos && nP < MAX_PROCESSES; i++)
+                        if (listaProcessos[i].pid > 4)
+                            ptrs[nP++] = &listaProcessos[i];
+
+                    if (nP > 1)
+                        qsort(ptrs, (size_t)nP, sizeof(ptrs[0]),
+                              g_dashProcSort == 0 ? DashCmpProcCpu : (g_dashProcSort == 1 ? DashCmpProcRam : DashCmpProcNet));
+
+                    if (nP > 0)
+                    {
+                        maxVal = (g_dashProcSort == 0) ? ptrs[0]->cpuPercent
+                               : (g_dashProcSort == 1) ? (double)ptrs[0]->memUsageMB
+                                                       : (ptrs[0]->netDownBps + ptrs[0]->netUpBps);
+                        if (maxVal < 1.0) maxVal = 1.0;
+                    }
+
+                    for (i = 0; i < nP && i < maxRows; i++)
+                    {
+                        const ProcessoInfo *p = ptrs[i];
+                        RECT rRow = {leftCard.left + 10, y, leftCard.right - 10, y + rowH - 3};
+                        int isHov = (g_dashHoverProcRow == i);
+                        double v = (g_dashProcSort == 0) ? p->cpuPercent
+                                 : (g_dashProcSort == 1) ? (double)p->memUsageMB
+                                                         : (p->netDownBps + p->netUpBps);
+                        double frac = (maxVal > 0.0) ? (v / maxVal) : 0.0;
+                        COLORREF barCol = (g_dashProcSort == 0) ? g_mainConfig.corGraficoCpu
+                                        : (g_dashProcSort == 1) ? g_mainConfig.corGraficoRam
+                                                                : g_mainConfig.corGraficoNetDown;
+                        char valTxt[40], rankTxt[8];
+
+                        g_dashProcRowRc[g_dashProcRowCount] = rRow;
+                        g_dashProcRowPid[g_dashProcRowCount] = p->pid;
+                        strncpy_s(g_dashProcRowName[g_dashProcRowCount], MAX_PATH, p->exeFile, _TRUNCATE);
+                        g_dashProcRowCount++;
+
+                        if (isHov)
+                            UiDrawRoundedRect(mem, rRow, 6, g_ui.bgNavHover, g_ui.accent, 1);
+
+                        /* Rank pill */
+                        {
+                            RECT rk = {rRow.left + 6, rRow.top + 5, rRow.left + 24, rRow.bottom - 5};
+                            UiDrawRoundedRect(mem, rk, 4,
+                                              i == 0 ? UiBlendColor(barCol, g_ui.bgCard, 65) : g_ui.bgWindow,
+                                              i == 0 ? barCol : g_ui.border, 1);
+                            snprintf(rankTxt, sizeof(rankTxt), "%d", i + 1);
+                            SetTextColor(mem, i == 0 ? barCol : g_ui.textMuted);
+                            DrawTextA(mem, rankTxt, -1, &rk, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                        }
+
+                        /* Process name + PID */
+                        {
+                            char nm[288];
+                            int nameEnd = rRow.left + ((rRow.right - rRow.left) * 52) / 100;
+                            RECT nr = {rRow.left + 32, rRow.top, nameEnd, rRow.bottom};
+                            snprintf(nm, sizeof(nm), "%s  (%lu)", p->exeFile, (unsigned long)p->pid);
+                            SetTextColor(mem, g_ui.textPrimary);
+                            DrawTextA(mem, nm, -1, &nr, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+
+                            /* Proportional bar */
+                            {
+                                int barL = nameEnd + 8;
+                                int barR = rRow.right - 84;
+                                if (barR > barL + 24)
+                                {
+                                    RECT bTrk = {barL, rRow.top + 10, barR, rRow.bottom - 10};
+                                    RECT bFil = bTrk;
+                                    COLORREF trkCol = UiBlendColor(g_ui.border, g_ui.bgCard, 130);
+                                    if (frac < 0.04 && v > 0.0) frac = 0.04;
+                                    if (frac > 1.0) frac = 1.0;
+                                    bFil.right = bTrk.left + (int)((bTrk.right - bTrk.left) * frac);
+                                    UiDrawRoundedRect(mem, bTrk, 3, trkCol, trkCol, 0);
+                                    if (v > 0.0)
+                                        UiDrawRoundedRect(mem, bFil, 3, barCol, barCol, 0);
+                                }
+                            }
+                        }
+
+                        /* Right-aligned metric value */
+                        if (g_dashProcSort == 0)
+                            snprintf(valTxt, sizeof(valTxt), "%.1f%%", p->cpuPercent);
+                        else if (g_dashProcSort == 1)
+                            snprintf(valTxt, sizeof(valTxt), "%lu MB", (unsigned long)p->memUsageMB);
+                        else if (v >= 1048576.0)
+                            snprintf(valTxt, sizeof(valTxt), "%.1f MB/s", v / 1048576.0);
+                        else
+                            snprintf(valTxt, sizeof(valTxt), "%.0f KB/s", v / 1024.0);
+                        {
+                            RECT vr = {rRow.right - 80, rRow.top, rRow.right - 8, rRow.bottom};
+                            SetTextColor(mem, g_ui.textPrimary);
+                            DrawTextA(mem, valTxt, -1, &vr, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+                        }
+
+                        y += rowH;
+                    }
+                }
+            }
+
+            /* ----------------------------------------------------------- */
+            /* TOP-RIGHT CARD: System Health Subsystems & Live CPU Cores   */
+            /* ----------------------------------------------------------- */
+            UiDrawElevatedCard(mem, healthCard, 12, g_ui.bgCard, g_ui.border, 0);
+            {
+                SystemHealthSnapshot hs;
+                COLORREF hCol;
+                int subVals[6];
+                static const char *subNames[6] = {"CPU", "RAM", "Thermal", "Disk", "Net", "Security"};
+                int hasCores = (numNucleosMonitorizados > 0 && (healthCard.bottom - healthCard.top) >= 135);
+                int subAreaBot = hasCores ? (healthCard.bottom - 48) : (healthCard.bottom - 10);
+
+                HealthEngine_GetSnapshot(&hs);
+                hCol = (hs.overallScore >= 85) ? g_ui.okText : (hs.overallScore >= 65 ? g_ui.warnText : g_ui.alertText);
+                subVals[0] = hs.cpuScore;
+                subVals[1] = hs.ramScore;
+                subVals[2] = hs.thermalScore;
+                subVals[3] = hs.diskScore;
+                subVals[4] = hs.netScore;
+                subVals[5] = hs.securityScore;
+
+                {
+                    RECT hdr = {healthCard.left + 16, healthCard.top + 10, healthCard.right - 16, healthCard.top + 30};
+                    SelectObject(mem, fSub);
+                    SetTextColor(mem, g_ui.textPrimary);
+                    DrawTextA(mem, "System Health & Subsystems", -1, &hdr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+                }
+
+                /* Left Grade Badge */
+                {
+                    RECT gb = {healthCard.left + 16, healthCard.top + 38, healthCard.left + 96, subAreaBot - 6};
+                    if (gb.bottom - gb.top > 74) gb.bottom = gb.top + 74;
+                    UiDrawRoundedRect(mem, gb, 10, UiBlendColor(hCol, g_ui.bgCard, 34), hCol, 1);
+                    SelectObject(mem, g_fontMetric ? g_fontMetric : fHead);
+                    SetTextColor(mem, hCol);
+                    {
+                        RECT gr = {gb.left, gb.top + 6, gb.right, gb.bottom - 20};
+                        DrawTextA(mem, hs.grade, -1, &gr, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                    }
+                    SelectObject(mem, fSmall);
+                    SetTextColor(mem, g_ui.textSecondary);
+                    {
+                        char scTxt[24];
+                        RECT sr = {gb.left, gb.bottom - 22, gb.right, gb.bottom - 4};
+                        snprintf(scTxt, sizeof(scTxt), "%d / 100", hs.overallScore);
+                        DrawTextA(mem, scTxt, -1, &sr, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                    }
+                }
+
+                /* 6 Subsystem Mini Bars (2 columns x 3 rows) */
+                SelectObject(mem, fSmall);
+                {
+                    int bx0 = healthCard.left + 110;
+                    int bwTotal = healthCard.right - 16 - bx0;
+                    int colW = (bwTotal - 12) / 2;
+                    for (i = 0; i < 6 && colW > 60; i++)
+                    {
+                        int c = i % 2, r = i / 2;
+                        int x0 = bx0 + c * (colW + 12);
+                        int y0 = healthCard.top + 38 + r * 25;
+                        int sc = subVals[i];
+                        COLORREF sCol = (sc >= 85) ? g_ui.okText : (sc >= 65 ? g_ui.warnText : g_ui.alertText);
+                        char sTxt[12];
+                        RECT lr = {x0, y0, x0 + colW - 28, y0 + 14};
+                        RECT vr = {x0 + colW - 28, y0, x0 + colW, y0 + 14};
+                        RECT trk = {x0, y0 + 16, x0 + colW, y0 + 21};
+                        RECT fil = trk;
+                        if (y0 + 22 > subAreaBot) break;
+
+                        SetTextColor(mem, g_ui.textSecondary);
+                        DrawTextA(mem, subNames[i], -1, &lr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+                        snprintf(sTxt, sizeof(sTxt), "%d", sc);
+                        SetTextColor(mem, sCol);
+                        DrawTextA(mem, sTxt, -1, &vr, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+
+                        UiDrawRoundedRect(mem, trk, 2, UiBlendColor(g_ui.border, g_ui.bgCard, 130), g_ui.border, 0);
+                        fil.right = trk.left + ((trk.right - trk.left) * sc) / 100;
+                        if (fil.right > fil.left + 2)
+                            UiDrawRoundedRect(mem, fil, 2, sCol, sCol, 0);
+                    }
+                }
+
+                /* Live Per-Core CPU Activity Mini-Bars across bottom of Health Card */
+                if (hasCores)
+                {
+                    int nCores = numNucleosMonitorizados > 32 ? 32 : numNucleosMonitorizados;
+                    int cx0 = healthCard.left + 16;
+                    int cwAll = healthCard.right - 32 - cx0 + 16;
+                    int barGap = (nCores > 16) ? 2 : 3;
+                    int bW = (cwAll - (nCores - 1) * barGap) / nCores;
+                    int barTop = healthCard.bottom - 34;
+                    int barBot = healthCard.bottom - 10;
+                    int barH = barBot - barTop;
+
+                    if (bW >= 3 && barH >= 12)
+                    {
+                        RECT cl = {cx0, barTop - 14, healthCard.right - 16, barTop - 1};
+                        char cLbl[48];
+                        snprintf(cLbl, sizeof(cLbl), "Per-Core CPU Activity (%d logical cores)", numNucleosMonitorizados);
+                        SetTextColor(mem, g_ui.textMuted);
+                        DrawTextA(mem, cLbl, -1, &cl, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+                        for (i = 0; i < nCores; i++)
+                        {
+                            double cv = coresCpuAtuais[i];
+                            int x = cx0 + i * (bW + barGap);
+                            int fh;
+                            RECT trk = {x, barTop, x + bW, barBot};
+                            COLORREF cCol;
+                            if (cv < 0.0) cv = 0.0;
+                            if (cv > 100.0) cv = 100.0;
+                            cCol = (cv >= 85.0) ? g_ui.alertText : (cv >= 60.0 ? g_ui.warnText : g_mainConfig.corGraficoCpu);
+                            fh = (int)((cv / 100.0) * barH);
+                            if (fh < 2 && cv > 0.5) fh = 2;
+                            UiDrawRoundedRect(mem, trk, 2, UiBlendColor(g_ui.border, g_ui.bgCard, 110), g_ui.border, 0);
+                            if (fh > 0)
+                            {
+                                RECT fil = {x, barBot - fh, x + bW, barBot};
+                                UiDrawRoundedRect(mem, fil, 2, cCol, cCol, 0);
+                            }
+                        }
+                    }
+                }
+            }
+
+            /* ----------------------------------------------------------- */
+            /* BOTTOM-RIGHT CARD: Storage, Connectivity & Quick Actions    */
+            /* ----------------------------------------------------------- */
+            UiDrawElevatedCard(mem, infraCard, 12, g_ui.bgCard, g_ui.border, 0);
+            DashRefreshDrives();
+            {
+                int y = infraCard.top + 10;
+                int x0 = infraCard.left + 16;
+                int x1 = infraCard.right - 16;
+                PingEstado pe;
+                WifiEstado we;
+
+                SelectObject(mem, fSub);
+                SetTextColor(mem, g_ui.textPrimary);
+                {
+                    RECT hdr = {x0, y, x1, y + 20};
+                    DrawTextA(mem, "Storage, Connectivity & Quick Actions", -1, &hdr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+                }
+                y += 26;
+
+                /* Mounted Fixed Drives with sleek usage bars */
+                SelectObject(mem, fSmall);
+                for (i = 0; i < g_dashDriveCount && (y + 22 < infraCard.bottom - 58); i++)
+                {
+                    const DashDriveInfo *d = &g_dashDrives[i];
+                    char dLbl[64], dPct[24];
+                    COLORREF dCol = (d->pctUsed >= 90.0) ? g_ui.alertText
+                                  : (d->pctUsed >= 78.0) ? g_ui.warnText
+                                                         : g_mainConfig.corGraficoDiscoRead;
+                    RECT lr = {x0, y, x1 - 46, y + 13};
+                    RECT pr = {x1 - 46, y, x1, y + 13};
+                    RECT trk = {x0, y + 15, x1, y + 20};
+                    RECT fil = trk;
+
+                    snprintf(dLbl, sizeof(dLbl), "Drive %c:   %.0f GB free of %.0f GB", d->letter, d->freeGB, d->totalGB);
+                    snprintf(dPct, sizeof(dPct), "%.0f%%", d->pctUsed);
+                    SetTextColor(mem, g_ui.textSecondary);
+                    DrawTextA(mem, dLbl, -1, &lr, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                    SetTextColor(mem, dCol);
+                    DrawTextA(mem, dPct, -1, &pr, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+
+                    UiDrawRoundedRect(mem, trk, 2, UiBlendColor(g_ui.border, g_ui.bgCard, 130), g_ui.border, 0);
+                    fil.right = trk.left + (int)(((double)(trk.right - trk.left) * d->pctUsed) / 100.0);
+                    if (fil.right > fil.left + 2)
+                        UiDrawRoundedRect(mem, fil, 2, dCol, dCol, 0);
+                    y += 25;
+                }
+
+                /* Connectivity & Privacy live telemetry strip */
+                PingWifiObter(&pe, &we);
+                if (y + 18 <= infraCard.bottom - 38)
+                {
+                    char connTxt[160], pingStr[24];
+                    RECT cr = {x0, infraCard.bottom - 56, x1, infraCard.bottom - 38};
+                    if (pe.ativo && !pe.semGateway && pe.ultimoMs >= 0.0)
+                        snprintf(pingStr, sizeof(pingStr), "%.0f ms", pe.ultimoMs);
+                    else
+                        strcpy_s(pingStr, sizeof(pingStr), "-");
+                    snprintf(connTxt, sizeof(connTxt),
+                             "Ping: %s   |   Sockets: %d   |   Cam/Mic: %s   |   Plan: %s",
+                             pingStr, g_conexoesTotal,
+                             (g_secCamActiveCount > 0 || g_secMicActiveCount > 0) ? "ACTIVE" : "Idle",
+                             AutoPilot_GetActivePowerPlanName());
+                    SetTextColor(mem, (g_secCamActiveCount > 0 || g_secMicActiveCount > 0) ? g_ui.warnText : g_ui.textMuted);
+                    DrawTextA(mem, connTxt, -1, &cr, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+                }
+
+                /* 4 Clickable Quick Action Buttons */
+                {
+                    static const char *kQaLbl[4] = {"3D Globe", "AutoPilot", "NetPro", "Cmd (Ctrl+P)"};
+                    COLORREF kQaCol[4] = {RGB(14, 165, 233), RGB(16, 185, 129), RGB(99, 102, 241), g_ui.accent};
+                    int qGap = 6;
+                    int qW = ((x1 - x0) - qGap * 3) / 4;
+                    int qTop = infraCard.bottom - 34;
+                    int qBot = infraCard.bottom - 10;
+                    for (i = 0; i < 4 && qW > 40; i++)
+                    {
+                        RECT qr = {x0 + i * (qW + qGap), qTop, x0 + i * (qW + qGap) + qW, qBot};
+                        int hov = (g_dashHoverQuick == i);
+                        g_dashQuickActRc[i] = qr;
+                        UiDrawRoundedRect(mem, qr, 6,
+                                          hov ? kQaCol[i] : UiBlendColor(kQaCol[i], g_ui.bgCard, g_ui.isDark ? 42 : 24),
+                                          kQaCol[i], 1);
+                        SetTextColor(mem, hov ? RGB(255, 255, 255) : g_ui.textPrimary);
+                        DrawTextA(mem, kQaLbl[i], -1, &qr, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                    }
+                }
+            }
+        }
+        else
         {
             RECT st = {16, 224, client.right - 16, 256};
             char txt[256];
             snprintf(txt, sizeof(txt),
-                     "Top process: %.1f%% CPU   |   Samples: %d   |   Click a card to open the detailed chart",
+                     "Top process: %.1f%% CPU   |   Samples: %d   |   Click a card to open the detailed chart   |   Raw Log mode active",
                      processoCpuAtual, historico.count);
-            SelectObject(mem, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+            SelectObject(mem, fSmall);
             SetTextColor(mem, alertaGlobalAtivo ? g_ui.alertText : g_ui.textMuted);
             DrawTextA(mem, txt, -1, &st, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         }

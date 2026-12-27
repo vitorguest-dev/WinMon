@@ -15,6 +15,7 @@ void ObterFaixaGrafico(GraphType type, int *start, int *count);
 void ResetGraphView(GraphType type);
 void ZoomGraph(GraphType type, int delta, int anchorX, int graphWidth);
 extern HFONT g_hValueFont;
+extern int g_dashShowRawLog;
 LRESULT CALLBACK DashboardProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 void PaintGraph(HWND hwnd, HDC hdc, GraphType type);
 LRESULT CALLBACK GraphProc(HWND hwnd, UINT msg,

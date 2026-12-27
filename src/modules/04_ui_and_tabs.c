@@ -462,7 +462,7 @@ void MostrarAba(int indice)
     }
 
     if (hEdit)
-        ShowWindow(hEdit, indice == 0 ? SW_SHOW : SW_HIDE);
+        ShowWindow(hEdit, (indice == 0 && g_dashShowRawLog) ? SW_SHOW : SW_HIDE);
 
     if (hDashboard)
         ShowWindow(hDashboard, indice == 0 ? SW_SHOW : SW_HIDE);
@@ -608,15 +608,16 @@ void RedimensionarConteudo(HWND hwnd)
     rc = content;
 
     {
-        int dashH = 266;
+        int dashH = g_dashShowRawLog ? 266 : (rc.bottom - rc.top);
+        if (dashH < 266) dashH = 266;
         if (hDashboard)
             MoveWindow(hDashboard, rc.left, rc.top,
                        rc.right - rc.left, dashH, TRUE);
 
         if (hEdit)
-            MoveWindow(hEdit, rc.left + 16, rc.top + dashH + 6,
+            MoveWindow(hEdit, rc.left + 16, rc.top + 266 + 6,
                        (rc.right - rc.left) - 32 > 40 ? (rc.right - rc.left) - 32 : 40,
-                       (rc.bottom - rc.top) - dashH - 20 > 40 ? (rc.bottom - rc.top) - dashH - 20 : 40,
+                       (rc.bottom - rc.top) - 266 - 20 > 40 ? (rc.bottom - rc.top) - 266 - 20 : 40,
                        TRUE);
     }
 
