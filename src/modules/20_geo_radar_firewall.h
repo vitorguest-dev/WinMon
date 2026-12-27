@@ -19,6 +19,7 @@ void GeoRadar_CreateControls(HWND hwndPai);
 void GeoRadar_SetVisible(int tabVisible);
 void GeoRadar_ToggleMode(void);
 void GeoRadar_Layout(int cx, int cy, int cw, int ch, int barH, int xBtn);
+void GeoRadar_PaletteAction(int action);
 void GeoRadar_Cleanup(void);
 
 #endif /* WINMON_20_GEO_RADAR_FIREWALL_H */
