@@ -3,7 +3,7 @@
 ;   iscc installer\WinMon.iss
 
 #define MyAppName "WinMon"
-#define MyAppVersion "9.2.0"
+#define MyAppVersion "9.3.0"
 #define MyAppPublisher "WinMon Project"
 #define MyAppExeName "WinMon.exe"
 

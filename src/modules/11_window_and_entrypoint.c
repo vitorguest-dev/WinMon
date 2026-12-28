@@ -1757,7 +1757,7 @@ static LRESULT CALLBACK CreditsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
                       L"Dedicated to family and close friends for their constant encouragement, patience, "
                       L"and support:\r\n\r\n"
                       L"F\x00E1tima Gomes, Diogo Cunha, "
-                      L"Daniela Mendes, Henrique Noronha, Lucas Fernandes, Friends from ESTG, "
+                      L"Daniela Mendes, Gustavo Guimarães, Henrique Noronha, Lucas Fernandes, Friends from ESTG, "
                       L"Friends and researchers from INESC TEC.",
                       -1, &b, DT_LEFT | DT_WORDBREAK);
             y = card.bottom + 14;
