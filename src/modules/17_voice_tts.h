@@ -27,5 +27,10 @@ void TtsTickMonitor(void);
 void MostrarDialogoConfigVoz(HWND hwndPai);
 void TtsAbrirCommsConsole(HWND hwndPai);
 void TtsCommsCleanup(void);
+void TtsTriggerPtt(void);
+void TtsOnPttResult(void);
+int TtsIsPttListening(void);
+int TtsHasActiveHudCaption(void);
+int TtsGetHudCaption(char *outBuf, size_t outSize, int *isListeningOut, int *isAlertOut);
 
 #endif /* WINMON_17_VOICE_TTS_H */

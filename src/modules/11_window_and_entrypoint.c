@@ -191,6 +191,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         RegisterHotKey(hwnd, HOTKEY_ID_MARKER, HOTKEY_MOD_MARKER, HOTKEY_VK_MARKER);
         /* Ctrl+Shift+V ativa/desativa a sintese por voz. */
         RegisterHotKey(hwnd, HOTKEY_ID_VOICE, HOTKEY_MOD_VOICE, HOTKEY_VK_VOICE);
+        /* Ctrl+Shift+Space ativa o Push-to-Talk de comandos por voz (quando ativado). */
+        RegisterHotKey(hwnd, HOTKEY_ID_PTT, HOTKEY_MOD_PTT, HOTKEY_VK_PTT);
 
         return 0;
     }
@@ -1011,6 +1013,22 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             TtsToggle();
             AtualizarDefinicoesVisibilidade();
         }
+        else if ((int)wParam == HOTKEY_ID_PTT)
+        {
+            TtsTriggerPtt();
+        }
+        return 0;
+
+    case WM_TTS_PTT_RESULT:
+        TtsOnPttResult();
+        return 0;
+
+    case WM_TTS_CAPTION_CHANGED:
+        if (overlayAtivo && hOverlay)
+        {
+            RecalcOverlaySize();
+            InvalidateRect(hOverlay, NULL, FALSE);
+        }
         return 0;
 
     case WM_DEVICECHANGE:
@@ -1049,6 +1067,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         UnregisterHotKey(hwnd, HOTKEY_ID_COMPACT);
         UnregisterHotKey(hwnd, HOTKEY_ID_MARKER);
         UnregisterHotKey(hwnd, HOTKEY_ID_VOICE);
+        UnregisterHotKey(hwnd, HOTKEY_ID_PTT);
         TtsTerminar();
         RemoteDash_Cleanup();
         GeoRadar_Cleanup();

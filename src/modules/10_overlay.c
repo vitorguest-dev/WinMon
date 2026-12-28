@@ -520,7 +520,8 @@ void RecalcOverlaySize(void)
     nlinhas = 3;
 
     ovTotalW = OV_PAD + ncols * ovColW + OV_PAD;
-    ovTotalH = OV_PAD + nlinhas * ovRowH + OV_BAR_H + OV_PAD * 2;
+    ovTotalH = OV_PAD + nlinhas * ovRowH + OV_BAR_H + OV_PAD * 2 +
+               (TtsHasActiveHudCaption() ? (ovRowH + 8) : 0);
 
     if (hOverlay && overlayAtivo)
     {
@@ -661,6 +662,10 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
 
         int cx = OV_PAD;
         int cy = OV_PAD;
+        char ovCapText[256] = "";
+        int ovCapListen = 0, ovCapAlert = 0;
+        int ovCapActive = TtsGetHudCaption(ovCapText, sizeof(ovCapText), &ovCapListen, &ovCapAlert);
+        int sepBottom = ovCapActive ? (rc.bottom - (ovRowH + 8) - 2) : (rc.bottom - OV_PAD);
         OvColuna col;
         char vBuf[64], sBuf[64], dBuf[32], uBuf[32];
         HPEN penSep = CreatePen(PS_SOLID, 1, ovPerfis[ovPerfilActivo].corSeparador);
@@ -691,7 +696,7 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
             {
                 SelectObject(hdc, penSep);
                 MoveToEx(hdc, cx, cy, NULL);
-                LineTo(hdc, cx, rc.bottom - OV_PAD);
+                LineTo(hdc, cx, sepBottom);
             }
 
             if (ultimoCpuFreqMHz > 0.0)
@@ -712,7 +717,7 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
 
         SelectObject(hdc, penSep);
         MoveToEx(hdc, cx, cy, NULL);
-        LineTo(hdc, cx, rc.bottom - OV_PAD);
+        LineTo(hdc, cx, sepBottom);
 
         {
             MEMORYSTATUSEX ms;
@@ -738,7 +743,7 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
             {
                 SelectObject(hdc, penSep);
                 MoveToEx(hdc, cx, cy, NULL);
-                LineTo(hdc, cx, rc.bottom - OV_PAD);
+                LineTo(hdc, cx, sepBottom);
             }
 
             if (numGpuCounters[GPU_ENG_3D] > 0)
@@ -777,7 +782,7 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
             {
                 SelectObject(hdc, penSep);
                 MoveToEx(hdc, cx, cy, NULL);
-                LineTo(hdc, cx, rc.bottom - OV_PAD);
+                LineTo(hdc, cx, sepBottom);
             }
 
             if (ultimaVramUsadaMB >= 0.0)
@@ -811,7 +816,7 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
             {
                 SelectObject(hdc, penSep);
                 MoveToEx(hdc, cx, cy, NULL);
-                LineTo(hdc, cx, rc.bottom - OV_PAD);
+                LineTo(hdc, cx, sepBottom);
             }
 
             FormatarBytes(ultimoNetDown, dBuf, sizeof(dBuf));
@@ -834,7 +839,7 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
             {
                 SelectObject(hdc, penSep);
                 MoveToEx(hdc, cx, cy, NULL);
-                LineTo(hdc, cx, rc.bottom - OV_PAD);
+                LineTo(hdc, cx, sepBottom);
             }
 
             PingWifiObter(&pe, &we);
@@ -885,7 +890,7 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
             {
                 SelectObject(hdc, penSep);
                 MoveToEx(hdc, cx, cy, NULL);
-                LineTo(hdc, cx, rc.bottom - OV_PAD);
+                LineTo(hdc, cx, sepBottom);
             }
 
             if (numZonasTemp > 0)
@@ -923,7 +928,7 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
             {
                 SelectObject(hdc, penSep);
                 MoveToEx(hdc, cx, cy, NULL);
-                LineTo(hdc, cx, rc.bottom - OV_PAD);
+                LineTo(hdc, cx, sepBottom);
             }
 
             FormatarBytes(ultimoDiskRead, dBuf, sizeof(dBuf));
@@ -943,7 +948,7 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
             {
                 SelectObject(hdc, penSep);
                 MoveToEx(hdc, cx, cy, NULL);
-                LineTo(hdc, cx, rc.bottom - OV_PAD);
+                LineTo(hdc, cx, sepBottom);
             }
             if (fs.fps > 0.1)
             {
@@ -961,6 +966,27 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
                 col = (OvColuna){"FPS", ovPerfis[ovPerfilActivo].corTextoLabel, vBuf, sBuf, fs.fps > 0.1 ? bPct : -1.0, cFps};
             }
             DrawOvColuna(hdc, cx, cy, fLabel, fValor, fSub, &col);
+        }
+
+        if (ovCapActive && ovCapText[0])
+        {
+            int capTop = rc.bottom - (ovRowH + 6);
+            COLORREF tagCol = ovCapListen ? RGB(16, 185, 129)
+                                          : (ovCapAlert ? RGB(239, 68, 68) : ovPerfis[ovPerfilActivo].corTextoLabel);
+            const char *tagStr = ovCapListen ? "[MIC]" : (ovCapAlert ? "[ALERT]" : "[COMMS]");
+            RECT rTag = {OV_PAD, capTop + 2, OV_PAD + 54, rc.bottom - 2};
+            RECT rTxt = {OV_PAD + 56, capTop + 2, rc.right - OV_PAD, rc.bottom - 2};
+
+            SelectObject(hdc, penSep);
+            MoveToEx(hdc, OV_PAD, capTop, NULL);
+            LineTo(hdc, rc.right - OV_PAD, capTop);
+
+            SelectObject(hdc, fSub);
+            SetTextColor(hdc, tagCol);
+            DrawTextA(hdc, tagStr, -1, &rTag, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+            SetTextColor(hdc, ovPerfis[ovPerfilActivo].corTextoValor);
+            DrawTextA(hdc, ovCapText, -1, &rTxt, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         }
 
         SelectObject(hdc, penVelho);
@@ -1683,11 +1709,14 @@ void AtualizarMonitor()
     ProfilesLab_Tick();
     {
         static int s_prevFpsOv = -1;
+        static int s_prevCapOv = -1;
         int curFpsOv = GamingPower_IsFpsActive();
+        int curCapOv = TtsHasActiveHudCaption();
         GamingPower_Tick();
-        if (curFpsOv != s_prevFpsOv)
+        if (curFpsOv != s_prevFpsOv || curCapOv != s_prevCapOv)
         {
             s_prevFpsOv = curFpsOv;
+            s_prevCapOv = curCapOv;
             if (overlayAtivo && hOverlay)
                 RecalcOverlaySize();
         }

@@ -24,6 +24,14 @@ static const CLSID LOCAL_CLSID_SpObjectTokenCategory =
     {0xa910187f, 0x0c7a, 0x45ac, {0x92, 0xcc, 0x59, 0xed, 0xaf, 0xb7, 0x7b, 0x53}};
 static const IID LOCAL_IID_ISpObjectTokenCategory =
     {0x2d3d3845, 0x39af, 0x4850, {0xbb, 0xf9, 0x40, 0xb4, 0x97, 0x80, 0x01, 0x1d}};
+static const CLSID LOCAL_CLSID_SpInprocRecognizer =
+    {0x41b89b6b, 0x9399, 0x11d2, {0x96, 0x23, 0x00, 0xc0, 0x4f, 0x8e, 0xe6, 0x28}};
+static const IID LOCAL_IID_ISpRecognizer =
+    {0xc2b5f241, 0xdaa0, 0x4507, {0x9e, 0x16, 0x5a, 0x1e, 0xaa, 0x2b, 0x7a, 0x5c}};
+static const CLSID LOCAL_CLSID_SpMMAudioIn =
+    {0xcf3d2e50, 0x53f2, 0x11d2, {0x96, 0x0c, 0x00, 0xc0, 0x4f, 0x8e, 0xe6, 0x28}};
+static const IID LOCAL_IID_ISpAudio =
+    {0xc05c768f, 0xfae8, 0x4ec2, {0x8e, 0x07, 0x33, 0x83, 0x21, 0xc1, 0x24, 0x52}};
 
 #define TTS_MAX_VOICES 48
 #define TTS_QUEUE_MAX  8
@@ -41,6 +49,13 @@ static const wchar_t *kTtsVoiceCategories[2] = {
     L"HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices"
 };
 
+enum
+{
+    TTS_ENGINE_SAPI   = 0, /* Native Windows SAPI 5 / OneCore (Default & Fallback) */
+    TTS_ENGINE_HTTP   = 1, /* Neural HTTP (Kokoro-FastAPI / OpenedAI / OpenAI-compatible) */
+    TTS_ENGINE_PIPER  = 2  /* Local Piper CLI executable (100% offline pipe) */
+};
+
 typedef struct
 {
     int ativo;
@@ -52,6 +67,12 @@ typedef struct
     int falarConexoesTodas;  /* verbose: announce all new deduplicated external connections */
     int falarPesquisas;      /* manual search result counts */
     int pausarFullscreen; /* suppress periodic chatter during fullscreen / gaming */
+    int pttAtivo;         /* Push-to-Talk voice commands (Ctrl+Shift+Space), OFF by default */
+    int hudCaptions;      /* Show live closed captions ticker on HUD Overlay */
+    int engineMode;       /* 0=SAPI5 (default), 1=Neural HTTP, 2=Local Piper CLI */
+    int radioFx;          /* 1=apply tactical bandpass radio DSP to PCM output */
+    int tacticalBeeps;    /* 1=play pure-C synthesized alert/roger beeps */
+    int audioDucking;     /* 1=temporarily lower other apps via WASAPI while speaking */
     int velocidade;       /* -5 to +5 */
     int tom;              /* -5 to +5 (pitch) */
     int volume;           /* 0 to 100 */
@@ -59,6 +80,12 @@ typedef struct
     char vozNome[128];    /* empty = auto English voice */
     char userName[64];    /* persisted username for greeting */
     int userNameAsked;    /* 1 once user has been prompted */
+    char neuralUrl[256];      /* e.g. http://127.0.0.1:8880/v1/audio/speech */
+    char neuralModel[64];     /* e.g. kokoro or tts-1 */
+    char neuralVoice[64];     /* e.g. am_michael or onyx */
+    char neuralApiKey[160];   /* optional BYOK key (DPAPI-encrypted in INI) */
+    char piperExePath[MAX_PATH];
+    char piperModelPath[MAX_PATH];
 } VoiceConfig;
 
 static VoiceConfig g_voiceConfig = {
@@ -71,13 +98,25 @@ static VoiceConfig g_voiceConfig = {
     0,  /* falarConexoesTodas (Option A: quiet by default) */
     1,  /* falarPesquisas */
     1,  /* pausarFullscreen */
+    0,  /* pttAtivo (Safety-by-Default: OFF until user opts in) */
+    1,  /* hudCaptions */
+    TTS_ENGINE_SAPI, /* engineMode (Native SAPI 5 default) */
+    0,  /* radioFx */
+    0,  /* tacticalBeeps */
+    0,  /* audioDucking (Safety-by-Default: OFF) */
     1,  /* velocidade */
     0,  /* tom (pitch) */
     85, /* volume */
     60, /* resumoIntervaloS */
     "", /* vozNome */
     "", /* userName */
-    0   /* userNameAsked */
+    0,  /* userNameAsked */
+    "http://127.0.0.1:8880/v1/audio/speech", /* neuralUrl */
+    "kokoro",     /* neuralModel */
+    "am_michael", /* neuralVoice */
+    "",           /* neuralApiKey */
+    "",           /* piperExePath */
+    ""            /* piperModelPath */
 };
 
 typedef struct
@@ -97,6 +136,26 @@ static TtsQueueItem g_ttsQueue[TTS_QUEUE_MAX];
 static int g_ttsQueueCount = 0;
 static int g_ttsPendingSilence = 0;
 static int g_ttsPendingInterrupt = 0;
+
+/* Live speaking telemetry, HUD Closed Captions & Push-to-Talk (Phase 3) */
+static volatile LONG g_ttsSpeakingNow = 0;
+static volatile LONG g_ttsSpeakWordPos = 0;
+static char g_ttsCaptionText[256] = "";
+static int g_ttsCaptionIsAlert = 0;
+static ULONGLONG g_ttsCaptionExpireTick = 0;
+
+static HANDLE g_ttsPttThread = NULL;
+static volatile LONG g_ttsPttListening = 0;
+static volatile LONG g_ttsPttSoundActive = 0;
+static volatile LONG g_ttsPttCancel = 0;
+static char g_ttsPttResultText[160] = "";
+static int g_ttsPttResultStatus = 0; /* 0=none, 1=ok, 2=timeout, 3=error */
+
+static void TtsNotifyCaptionChanged(void)
+{
+    if (hMainWindow && IsWindow(hMainWindow))
+        PostMessageA(hMainWindow, WM_TTS_CAPTION_CHANGED, 0, 0);
+}
 
 static ULONGLONG g_ttsLastSummaryTick = 0;
 static ULONGLONG g_ttsLastAlertTick = 0;
@@ -649,6 +708,939 @@ static int TtsEnumerarVozes(char nomes[][128], int maxVozes)
     return count;
 }
 
+/* ========================================================================= */
+/* Phase 1: DPAPI Key Protection, PCM Audio/DSP, WASAPI Ducking & Backends   */
+/* ========================================================================= */
+
+typedef struct {
+    DWORD cbData;
+    BYTE *pbData;
+} TtsCryptoBlob;
+
+typedef BOOL (WINAPI *PfnCryptProtectData)(TtsCryptoBlob *, LPCWSTR, TtsCryptoBlob *, PVOID, PVOID, DWORD, TtsCryptoBlob *);
+typedef BOOL (WINAPI *PfnCryptUnprotectData)(TtsCryptoBlob *, LPWSTR *, TtsCryptoBlob *, PVOID, PVOID, DWORD, TtsCryptoBlob *);
+
+static HMODULE TtsLoadCrypt32(void)
+{
+    static HMODULE s_hCrypt = NULL;
+    static int s_tried = 0;
+    if (!s_tried)
+    {
+        s_tried = 1;
+        s_hCrypt = LoadLibraryExA("crypt32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    }
+    return s_hCrypt;
+}
+
+static void TtsDpapiProtectToHex(const char *plain, char *hexOut, size_t hexOutSz)
+{
+    HMODULE hC;
+    PfnCryptProtectData pProt;
+    TtsCryptoBlob inB, outB;
+    DWORD i;
+    if (!hexOut || hexOutSz < 2)
+        return;
+    hexOut[0] = '\0';
+    if (!plain || !plain[0])
+        return;
+
+    hC = TtsLoadCrypt32();
+    if (!hC)
+        return;
+    pProt = (PfnCryptProtectData)(void *)GetProcAddress(hC, "CryptProtectData");
+    if (!pProt)
+        return;
+
+    inB.cbData = (DWORD)strlen(plain);
+    inB.pbData = (BYTE *)plain;
+    ZeroMemory(&outB, sizeof(outB));
+    if (pProt(&inB, L"WinMonTTS", NULL, NULL, NULL, 0, &outB) && outB.pbData)
+    {
+        size_t pos = 0;
+        for (i = 0; i < outB.cbData && pos + 3 <= hexOutSz; i++)
+            pos += (size_t)snprintf(hexOut + pos, hexOutSz - pos, "%02X", (unsigned)outB.pbData[i]);
+        LocalFree(outB.pbData);
+    }
+}
+
+static void TtsDpapiUnprotectFromHex(const char *hexIn, char *plainOut, size_t plainOutSz)
+{
+    HMODULE hC;
+    PfnCryptUnprotectData pUnprot;
+    size_t hexLen, byteLen, i;
+    BYTE *raw = NULL;
+    TtsCryptoBlob inB, outB;
+
+    if (!plainOut || plainOutSz == 0)
+        return;
+    plainOut[0] = '\0';
+    if (!hexIn || !hexIn[0])
+        return;
+
+    hexLen = strlen(hexIn);
+    if (hexLen < 2 || (hexLen & 1))
+        return;
+    byteLen = hexLen / 2;
+    if (byteLen > 4096)
+        return;
+
+    hC = TtsLoadCrypt32();
+    if (!hC)
+        return;
+    pUnprot = (PfnCryptUnprotectData)(void *)GetProcAddress(hC, "CryptUnprotectData");
+    if (!pUnprot)
+        return;
+
+    raw = (BYTE *)malloc(byteLen);
+    if (!raw)
+        return;
+    for (i = 0; i < byteLen; i++)
+    {
+        unsigned int b = 0;
+        if (sscanf(hexIn + i * 2, "%2x", &b) != 1)
+        {
+            free(raw);
+            return;
+        }
+        raw[i] = (BYTE)b;
+    }
+
+    inB.cbData = (DWORD)byteLen;
+    inB.pbData = raw;
+    ZeroMemory(&outB, sizeof(outB));
+    if (pUnprot(&inB, NULL, NULL, NULL, NULL, 0, &outB) && outB.pbData)
+    {
+        size_t cp = outB.cbData < (plainOutSz - 1) ? (size_t)outB.cbData : (plainOutSz - 1);
+        memcpy(plainOut, outB.pbData, cp);
+        plainOut[cp] = '\0';
+        LocalFree(outB.pbData);
+    }
+    free(raw);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Dynamic winmm.dll waveOut PCM Player + Tactical Radio DSP + Pure-C Beeps  */
+/* ------------------------------------------------------------------------- */
+
+typedef MMRESULT (WINAPI *PfnWaveOutOpen)(LPHWAVEOUT, UINT, LPCWAVEFORMATEX, DWORD_PTR, DWORD_PTR, DWORD);
+typedef MMRESULT (WINAPI *PfnWaveOutPrepareHeader)(HWAVEOUT, LPWAVEHDR, UINT);
+typedef MMRESULT (WINAPI *PfnWaveOutWrite)(HWAVEOUT, LPWAVEHDR, UINT);
+typedef MMRESULT (WINAPI *PfnWaveOutUnprepareHeader)(HWAVEOUT, LPWAVEHDR, UINT);
+typedef MMRESULT (WINAPI *PfnWaveOutReset)(HWAVEOUT);
+typedef MMRESULT (WINAPI *PfnWaveOutClose)(HWAVEOUT);
+
+static struct {
+    int ready;
+    HMODULE hMod;
+    PfnWaveOutOpen open;
+    PfnWaveOutPrepareHeader prep;
+    PfnWaveOutWrite write;
+    PfnWaveOutUnprepareHeader unprep;
+    PfnWaveOutReset reset;
+    PfnWaveOutClose close;
+} g_ttsWaveApi = {0};
+
+static int TtsEnsureWinmm(void)
+{
+    if (g_ttsWaveApi.ready)
+        return g_ttsWaveApi.open != NULL;
+    g_ttsWaveApi.ready = 1;
+    g_ttsWaveApi.hMod = LoadLibraryExA("winmm.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (g_ttsWaveApi.hMod)
+    {
+        g_ttsWaveApi.open   = (PfnWaveOutOpen)(void *)GetProcAddress(g_ttsWaveApi.hMod, "waveOutOpen");
+        g_ttsWaveApi.prep   = (PfnWaveOutPrepareHeader)(void *)GetProcAddress(g_ttsWaveApi.hMod, "waveOutPrepareHeader");
+        g_ttsWaveApi.write  = (PfnWaveOutWrite)(void *)GetProcAddress(g_ttsWaveApi.hMod, "waveOutWrite");
+        g_ttsWaveApi.unprep = (PfnWaveOutUnprepareHeader)(void *)GetProcAddress(g_ttsWaveApi.hMod, "waveOutUnprepareHeader");
+        g_ttsWaveApi.reset  = (PfnWaveOutReset)(void *)GetProcAddress(g_ttsWaveApi.hMod, "waveOutReset");
+        g_ttsWaveApi.close  = (PfnWaveOutClose)(void *)GetProcAddress(g_ttsWaveApi.hMod, "waveOutClose");
+    }
+    return (g_ttsWaveApi.open && g_ttsWaveApi.prep && g_ttsWaveApi.write &&
+            g_ttsWaveApi.unprep && g_ttsWaveApi.reset && g_ttsWaveApi.close) ? 1 : 0;
+}
+
+static int TtsShouldAbortAudio(void)
+{
+    int abortNow = 0;
+    if (InterlockedCompareExchange(&g_ttsStop, 0, 0))
+        return 1;
+    if (g_ttsLockReady)
+    {
+        EnterCriticalSection(&g_ttsLock);
+        if (g_ttsPendingSilence || g_ttsPendingInterrupt)
+            abortNow = 1;
+        LeaveCriticalSection(&g_ttsLock);
+    }
+    return abortNow;
+}
+
+/* Plays 16-bit signed PCM with optional Tactical Radio Bandpass DSP & interruptibility */
+static int TtsPlayPcm16(const short *samples, size_t numSamples, DWORD sampleRate, WORD channels,
+                        int applyRadioFx, int volumePct, int allowInterrupt)
+{
+    WAVEFORMATEX wfx;
+    HWAVEOUT hWo = NULL;
+    short *buf = NULL;
+    size_t i;
+    double volScale;
+    size_t chunkSamples, offset;
+
+    if (!samples || numSamples == 0 || sampleRate < 8000 || (channels != 1 && channels != 2))
+        return 0;
+    if (!TtsEnsureWinmm())
+        return 0;
+
+    buf = (short *)malloc(numSamples * sizeof(short));
+    if (!buf)
+        return 0;
+
+    if (volumePct < 0) volumePct = 0;
+    if (volumePct > 100) volumePct = 100;
+    volScale = (double)volumePct / 100.0;
+
+    if (applyRadioFx)
+    {
+        /* 1st-order IIR Bandpass (~320 Hz HPF + ~3200 Hz LPF) + soft saturation + subtle comms texture */
+        double dt = 1.0 / (double)sampleRate;
+        double rcHp = 1.0 / (2.0 * 3.14159265358979 * 320.0);
+        double aHp = rcHp / (rcHp + dt);
+        double rcLp = 1.0 / (2.0 * 3.14159265358979 * 3200.0);
+        double aLp = dt / (rcLp + dt);
+        double prevX = 0.0, prevHp = 0.0, prevLp = 0.0;
+        unsigned int rng = 0x51A7BEEFu;
+
+        for (i = 0; i < numSamples; i++)
+        {
+            double x = (double)samples[i] / 32768.0;
+            double hp = aHp * (prevHp + x - prevX);
+            double lp = prevLp + aLp * (hp - prevLp);
+            double sat;
+            prevX = x;
+            prevHp = hp;
+            prevLp = lp;
+
+            /* Soft drive + subtle radio hiss */
+            rng = rng * 1664525u + 1013904223u;
+            {
+                double hiss = (((double)(rng >> 16) / 65535.0) - 0.5) * 0.004;
+                double driven = lp * 1.65 + hiss;
+                sat = (driven / (1.0 + 0.45 * fabs(driven))) * volScale;
+            }
+            if (sat > 0.98) sat = 0.98;
+            if (sat < -0.98) sat = -0.98;
+            buf[i] = (short)(sat * 32767.0);
+        }
+    }
+    else
+    {
+        for (i = 0; i < numSamples; i++)
+        {
+            double v = (double)samples[i] * volScale;
+            if (v > 32767.0) v = 32767.0;
+            if (v < -32768.0) v = -32768.0;
+            buf[i] = (short)v;
+        }
+    }
+
+    ZeroMemory(&wfx, sizeof(wfx));
+    wfx.wFormatTag = WAVE_FORMAT_PCM;
+    wfx.nChannels = channels;
+    wfx.nSamplesPerSec = sampleRate;
+    wfx.wBitsPerSample = 16;
+    wfx.nBlockAlign = (WORD)(channels * 2);
+    wfx.nAvgBytesPerSec = sampleRate * (DWORD)wfx.nBlockAlign;
+
+    if (g_ttsWaveApi.open(&hWo, WAVE_MAPPER, &wfx, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR || !hWo)
+    {
+        free(buf);
+        return 0;
+    }
+
+    /* Stream in ~90ms chunks for fast interruptibility & live waveform updates */
+    chunkSamples = (size_t)(sampleRate / 11) * (size_t)channels;
+    if (chunkSamples < 512) chunkSamples = 512;
+
+    offset = 0;
+    while (offset < numSamples)
+    {
+        WAVEHDR hdr;
+        size_t n = numSamples - offset;
+        if (n > chunkSamples) n = chunkSamples;
+
+        if (allowInterrupt && TtsShouldAbortAudio())
+        {
+            g_ttsWaveApi.reset(hWo);
+            break;
+        }
+
+        ZeroMemory(&hdr, sizeof(hdr));
+        hdr.lpData = (LPSTR)(buf + offset);
+        hdr.dwBufferLength = (DWORD)(n * sizeof(short));
+        if (g_ttsWaveApi.prep(hWo, &hdr, sizeof(hdr)) == MMSYSERR_NOERROR)
+        {
+            g_ttsWaveApi.write(hWo, &hdr, sizeof(hdr));
+            while (!(hdr.dwFlags & WHDR_DONE))
+            {
+                if (allowInterrupt && TtsShouldAbortAudio())
+                {
+                    g_ttsWaveApi.reset(hWo);
+                    break;
+                }
+                Sleep(15);
+            }
+            g_ttsWaveApi.unprep(hWo, &hdr, sizeof(hdr));
+        }
+
+        InterlockedIncrement(&g_ttsSpeakWordPos);
+        offset += n;
+    }
+
+    g_ttsWaveApi.close(hWo);
+    free(buf);
+    return 1;
+}
+
+/* Pure-C synthesized tactical alert chime (isAlert=1) or subtle roger-beep (isAlert=0) */
+static void TtsPlayTacticalBeep(int isAlert, int volumePct)
+{
+    const DWORD sr = 22050;
+    short pcm[4200]; /* ~190ms max */
+    size_t n = 0, i;
+    int effVol = (volumePct * 55) / 100;
+    if (effVol < 10) effVol = 10;
+
+    if (isAlert)
+    {
+        /* Two crisp ascending tactical alert pulses: 880 Hz (55ms) + 25ms gap + 1175 Hz (75ms) */
+        size_t p1 = (sr * 55) / 1000;
+        size_t gap = (sr * 25) / 1000;
+        size_t p2 = (sr * 75) / 1000;
+        n = p1 + gap + p2;
+        if (n > sizeof(pcm) / sizeof(pcm[0])) n = sizeof(pcm) / sizeof(pcm[0]);
+        for (i = 0; i < n; i++)
+        {
+            double s = 0.0;
+            if (i < p1)
+            {
+                double env = sin(3.14159265 * (double)i / (double)p1);
+                s = env * sin(2.0 * 3.14159265 * 880.0 * (double)i / (double)sr);
+            }
+            else if (i >= p1 + gap)
+            {
+                size_t k = i - (p1 + gap);
+                double env = sin(3.14159265 * (double)k / (double)p2);
+                s = env * sin(2.0 * 3.14159265 * 1175.0 * (double)k / (double)sr);
+            }
+            pcm[i] = (short)(s * 22000.0);
+        }
+    }
+    else
+    {
+        /* Crisp short roger-beep: 1050 Hz -> 1400 Hz (65ms) */
+        n = (sr * 65) / 1000;
+        if (n > sizeof(pcm) / sizeof(pcm[0])) n = sizeof(pcm) / sizeof(pcm[0]);
+        for (i = 0; i < n; i++)
+        {
+            double t = (double)i / (double)n;
+            double freq = (t < 0.45) ? 1050.0 : 1400.0;
+            double env = sin(3.14159265 * t);
+            double s = env * sin(2.0 * 3.14159265 * freq * (double)i / (double)sr);
+            pcm[i] = (short)(s * 16500.0);
+        }
+    }
+    TtsPlayPcm16(pcm, n, sr, 1, 0, effVol, 0);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Smart WASAPI Audio Ducking (minimal pure-C COM, zero extra headers/libs)  */
+/* ------------------------------------------------------------------------- */
+
+static const CLSID TTS_CLSID_MMDeviceEnum =
+    {0xbcde0395, 0xe52f, 0x467c, {0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e}};
+static const IID TTS_IID_IMMDeviceEnum =
+    {0xa95664d2, 0x9614, 0x4f35, {0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6}};
+static const IID TTS_IID_IAudioSessionMgr2 =
+    {0x77aa99a0, 0x1bd6, 0x484f, {0x8b, 0xc7, 0x2c, 0x65, 0x4c, 0x9a, 0x9b, 0x6f}};
+static const IID TTS_IID_IAudioSessionCtrl2 =
+    {0xbfb7ff88, 0x7239, 0x4fc9, {0x8f, 0xa2, 0x07, 0xc9, 0x50, 0xbe, 0x9c, 0x6d}};
+static const IID TTS_IID_ISimpleAudioVolume =
+    {0x87ce5498, 0x68d6, 0x44e5, {0x92, 0x15, 0x6d, 0xa4, 0x7e, 0xf8, 0x83, 0xd8}};
+
+typedef struct _TtsImmDevEnum TtsImmDevEnum;
+typedef struct _TtsImmDev TtsImmDev;
+typedef struct _TtsAudMgr2 TtsAudMgr2;
+typedef struct _TtsAudEnum TtsAudEnum;
+typedef struct _TtsAudCtrl TtsAudCtrl;
+typedef struct _TtsAudCtrl2 TtsAudCtrl2;
+typedef struct _TtsSimpleVol TtsSimpleVol;
+
+typedef struct {
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(TtsImmDevEnum *, REFIID, void **);
+    ULONG   (STDMETHODCALLTYPE *AddRef)(TtsImmDevEnum *);
+    ULONG   (STDMETHODCALLTYPE *Release)(TtsImmDevEnum *);
+    HRESULT (STDMETHODCALLTYPE *EnumAudioEndpoints)(TtsImmDevEnum *, int, DWORD, void **);
+    HRESULT (STDMETHODCALLTYPE *GetDefaultAudioEndpoint)(TtsImmDevEnum *, int, int, TtsImmDev **);
+} TtsImmDevEnumVtbl;
+struct _TtsImmDevEnum { TtsImmDevEnumVtbl *lpVtbl; };
+
+typedef struct {
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(TtsImmDev *, REFIID, void **);
+    ULONG   (STDMETHODCALLTYPE *AddRef)(TtsImmDev *);
+    ULONG   (STDMETHODCALLTYPE *Release)(TtsImmDev *);
+    HRESULT (STDMETHODCALLTYPE *Activate)(TtsImmDev *, REFIID, DWORD, void *, void **);
+} TtsImmDevVtbl;
+struct _TtsImmDev { TtsImmDevVtbl *lpVtbl; };
+
+typedef struct {
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(TtsAudMgr2 *, REFIID, void **);
+    ULONG   (STDMETHODCALLTYPE *AddRef)(TtsAudMgr2 *);
+    ULONG   (STDMETHODCALLTYPE *Release)(TtsAudMgr2 *);
+    HRESULT (STDMETHODCALLTYPE *GetAudioSessionControl)(TtsAudMgr2 *, const GUID *, DWORD, void **);
+    HRESULT (STDMETHODCALLTYPE *GetSimpleAudioVolume)(TtsAudMgr2 *, const GUID *, DWORD, void **);
+    HRESULT (STDMETHODCALLTYPE *GetSessionEnumerator)(TtsAudMgr2 *, TtsAudEnum **);
+} TtsAudMgr2Vtbl;
+struct _TtsAudMgr2 { TtsAudMgr2Vtbl *lpVtbl; };
+
+typedef struct {
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(TtsAudEnum *, REFIID, void **);
+    ULONG   (STDMETHODCALLTYPE *AddRef)(TtsAudEnum *);
+    ULONG   (STDMETHODCALLTYPE *Release)(TtsAudEnum *);
+    HRESULT (STDMETHODCALLTYPE *GetCount)(TtsAudEnum *, int *);
+    HRESULT (STDMETHODCALLTYPE *GetSession)(TtsAudEnum *, int, TtsAudCtrl **);
+} TtsAudEnumVtbl;
+struct _TtsAudEnum { TtsAudEnumVtbl *lpVtbl; };
+
+typedef struct {
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(TtsAudCtrl *, REFIID, void **);
+    ULONG   (STDMETHODCALLTYPE *AddRef)(TtsAudCtrl *);
+    ULONG   (STDMETHODCALLTYPE *Release)(TtsAudCtrl *);
+    HRESULT (STDMETHODCALLTYPE *GetState)(TtsAudCtrl *, int *);
+} TtsAudCtrlVtbl;
+struct _TtsAudCtrl { TtsAudCtrlVtbl *lpVtbl; };
+
+typedef struct {
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(TtsAudCtrl2 *, REFIID, void **);
+    ULONG   (STDMETHODCALLTYPE *AddRef)(TtsAudCtrl2 *);
+    ULONG   (STDMETHODCALLTYPE *Release)(TtsAudCtrl2 *);
+    HRESULT (STDMETHODCALLTYPE *GetState)(TtsAudCtrl2 *, int *);
+    HRESULT (STDMETHODCALLTYPE *GetDisplayName)(TtsAudCtrl2 *, LPWSTR *);
+    HRESULT (STDMETHODCALLTYPE *SetDisplayName)(TtsAudCtrl2 *, LPCWSTR, LPCGUID);
+    HRESULT (STDMETHODCALLTYPE *GetIconPath)(TtsAudCtrl2 *, LPWSTR *);
+    HRESULT (STDMETHODCALLTYPE *SetIconPath)(TtsAudCtrl2 *, LPCWSTR, LPCGUID);
+    HRESULT (STDMETHODCALLTYPE *GetGroupingParam)(TtsAudCtrl2 *, GUID *);
+    HRESULT (STDMETHODCALLTYPE *SetGroupingParam)(TtsAudCtrl2 *, LPCGUID, LPCGUID);
+    HRESULT (STDMETHODCALLTYPE *RegisterAudioSessionNotification)(TtsAudCtrl2 *, void *);
+    HRESULT (STDMETHODCALLTYPE *UnregisterAudioSessionNotification)(TtsAudCtrl2 *, void *);
+    HRESULT (STDMETHODCALLTYPE *GetSessionIdentifier)(TtsAudCtrl2 *, LPWSTR *);
+    HRESULT (STDMETHODCALLTYPE *GetSessionInstanceIdentifier)(TtsAudCtrl2 *, LPWSTR *);
+    HRESULT (STDMETHODCALLTYPE *GetProcessId)(TtsAudCtrl2 *, DWORD *);
+} TtsAudCtrl2Vtbl;
+struct _TtsAudCtrl2 { TtsAudCtrl2Vtbl *lpVtbl; };
+
+typedef struct {
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(TtsSimpleVol *, REFIID, void **);
+    ULONG   (STDMETHODCALLTYPE *AddRef)(TtsSimpleVol *);
+    ULONG   (STDMETHODCALLTYPE *Release)(TtsSimpleVol *);
+    HRESULT (STDMETHODCALLTYPE *SetMasterVolume)(TtsSimpleVol *, float, LPCGUID);
+    HRESULT (STDMETHODCALLTYPE *GetMasterVolume)(TtsSimpleVol *, float *);
+    HRESULT (STDMETHODCALLTYPE *SetMute)(TtsSimpleVol *, BOOL, LPCGUID);
+    HRESULT (STDMETHODCALLTYPE *GetMute)(TtsSimpleVol *, BOOL *);
+} TtsSimpleVolVtbl;
+struct _TtsSimpleVol { TtsSimpleVolVtbl *lpVtbl; };
+
+#define TTS_DUCK_MAX 24
+typedef struct {
+    TtsSimpleVol *vol;
+    float origVol;
+} TtsDuckedSession;
+
+typedef struct {
+    TtsDuckedSession items[TTS_DUCK_MAX];
+    int count;
+} TtsDuckState;
+
+static void TtsDuckBegin(TtsDuckState *ds, float duckFactor)
+{
+    TtsImmDevEnum *pEnum = NULL;
+    TtsImmDev *pDev = NULL;
+    TtsAudMgr2 *pMgr = NULL;
+    TtsAudEnum *pSessEnum = NULL;
+    DWORD selfPid = GetCurrentProcessId();
+    int count = 0, i, step;
+
+    if (!ds)
+        return;
+    ZeroMemory(ds, sizeof(*ds));
+
+    if (FAILED(CoCreateInstance(&TTS_CLSID_MMDeviceEnum, NULL, CLSCTX_ALL,
+                                &TTS_IID_IMMDeviceEnum, (void **)&pEnum)) || !pEnum)
+        return;
+
+    /* eRender = 0, eConsole = 0 */
+    if (SUCCEEDED(pEnum->lpVtbl->GetDefaultAudioEndpoint(pEnum, 0, 0, &pDev)) && pDev)
+    {
+        if (SUCCEEDED(pDev->lpVtbl->Activate(pDev, &TTS_IID_IAudioSessionMgr2, CLSCTX_ALL, NULL, (void **)&pMgr)) && pMgr)
+        {
+            if (SUCCEEDED(pMgr->lpVtbl->GetSessionEnumerator(pMgr, &pSessEnum)) && pSessEnum)
+            {
+                if (SUCCEEDED(pSessEnum->lpVtbl->GetCount(pSessEnum, &count)))
+                {
+                    for (i = 0; i < count && ds->count < TTS_DUCK_MAX; i++)
+                    {
+                        TtsAudCtrl *pCtrl = NULL;
+                        if (SUCCEEDED(pSessEnum->lpVtbl->GetSession(pSessEnum, i, &pCtrl)) && pCtrl)
+                        {
+                            int st = 0;
+                            /* AudioSessionStateActive == 1 */
+                            if (SUCCEEDED(pCtrl->lpVtbl->GetState(pCtrl, &st)) && st == 1)
+                            {
+                                TtsAudCtrl2 *pCtrl2 = NULL;
+                                DWORD pid = 0;
+                                if (SUCCEEDED(pCtrl->lpVtbl->QueryInterface(pCtrl, &TTS_IID_IAudioSessionCtrl2, (void **)&pCtrl2)) && pCtrl2)
+                                {
+                                    pCtrl2->lpVtbl->GetProcessId(pCtrl2, &pid);
+                                    pCtrl2->lpVtbl->Release(pCtrl2);
+                                }
+                                if (pid != 0 && pid != selfPid)
+                                {
+                                    TtsSimpleVol *pVol = NULL;
+                                    if (SUCCEEDED(pCtrl->lpVtbl->QueryInterface(pCtrl, &TTS_IID_ISimpleAudioVolume, (void **)&pVol)) && pVol)
+                                    {
+                                        float cur = 0.0f;
+                                        BOOL muted = FALSE;
+                                        pVol->lpVtbl->GetMute(pVol, &muted);
+                                        if (!muted && SUCCEEDED(pVol->lpVtbl->GetMasterVolume(pVol, &cur)) && cur > 0.05f)
+                                        {
+                                            ds->items[ds->count].vol = pVol;
+                                            ds->items[ds->count].origVol = cur;
+                                            ds->count++;
+                                            pVol = NULL; /* ownership transferred */
+                                        }
+                                        if (pVol) pVol->lpVtbl->Release(pVol);
+                                    }
+                                }
+                            }
+                            pCtrl->lpVtbl->Release(pCtrl);
+                        }
+                    }
+                }
+                pSessEnum->lpVtbl->Release(pSessEnum);
+            }
+            pMgr->lpVtbl->Release(pMgr);
+        }
+        pDev->lpVtbl->Release(pDev);
+    }
+    pEnum->lpVtbl->Release(pEnum);
+
+    /* Smooth 3-step fade down */
+    for (step = 1; step <= 3 && ds->count > 0; step++)
+    {
+        float t = (float)step / 3.0f;
+        for (i = 0; i < ds->count; i++)
+        {
+            float target = ds->items[i].origVol * (1.0f - t * (1.0f - duckFactor));
+            ds->items[i].vol->lpVtbl->SetMasterVolume(ds->items[i].vol, target, NULL);
+        }
+        Sleep(18);
+    }
+}
+
+static void TtsDuckEnd(TtsDuckState *ds)
+{
+    int i, step;
+    if (!ds || ds->count <= 0)
+        return;
+
+    /* Smooth 3-step fade restore back to exact original volume */
+    for (step = 1; step <= 3; step++)
+    {
+        float t = (float)step / 3.0f;
+        for (i = 0; i < ds->count; i++)
+        {
+            if (ds->items[i].vol)
+            {
+                float cur = ds->items[i].origVol * (0.40f + 0.60f * t);
+                if (step == 3) cur = ds->items[i].origVol;
+                ds->items[i].vol->lpVtbl->SetMasterVolume(ds->items[i].vol, cur, NULL);
+            }
+        }
+        if (step < 3) Sleep(18);
+    }
+
+    for (i = 0; i < ds->count; i++)
+    {
+        if (ds->items[i].vol)
+        {
+            ds->items[i].vol->lpVtbl->Release(ds->items[i].vol);
+            ds->items[i].vol = NULL;
+        }
+    }
+    ds->count = 0;
+}
+
+/* ------------------------------------------------------------------------- */
+/* In-Memory PCM LRU Cache + RIFF/WAVE Parser + Neural HTTP & Piper Backends */
+/* ------------------------------------------------------------------------- */
+
+#define TTS_CACHE_SLOTS    16
+#define TTS_CACHE_MAX_SAMP (22050 * 8) /* ~352 KB max per cached phrase */
+
+typedef struct {
+    int used;
+    int engineMode;
+    char voiceKey[96];
+    char text[256];
+    short *samples;
+    size_t numSamples;
+    DWORD sampleRate;
+    WORD channels;
+    ULONGLONG lastUseTick;
+} TtsPcmCacheSlot;
+
+static TtsPcmCacheSlot g_ttsPcmCache[TTS_CACHE_SLOTS];
+
+static void TtsPcmCacheFreeAll(void)
+{
+    int i;
+    for (i = 0; i < TTS_CACHE_SLOTS; i++)
+    {
+        if (g_ttsPcmCache[i].samples)
+        {
+            free(g_ttsPcmCache[i].samples);
+            g_ttsPcmCache[i].samples = NULL;
+        }
+        g_ttsPcmCache[i].used = 0;
+    }
+}
+
+static const TtsPcmCacheSlot *TtsPcmCacheFind(int engineMode, const char *voiceKey, const char *text)
+{
+    int i;
+    if (!text || !text[0] || strlen(text) >= sizeof(g_ttsPcmCache[0].text))
+        return NULL;
+    for (i = 0; i < TTS_CACHE_SLOTS; i++)
+    {
+        if (g_ttsPcmCache[i].used &&
+            g_ttsPcmCache[i].engineMode == engineMode &&
+            _stricmp(g_ttsPcmCache[i].voiceKey, voiceKey ? voiceKey : "") == 0 &&
+            _stricmp(g_ttsPcmCache[i].text, text) == 0)
+        {
+            g_ttsPcmCache[i].lastUseTick = GetTickCount64();
+            return &g_ttsPcmCache[i];
+        }
+    }
+    return NULL;
+}
+
+static void TtsPcmCacheStore(int engineMode, const char *voiceKey, const char *text,
+                             const short *samples, size_t numSamples, DWORD sampleRate, WORD channels)
+{
+    int i, slot = -1;
+    ULONGLONG oldest = ~0ULL;
+
+    if (!samples || numSamples == 0 || numSamples > TTS_CACHE_MAX_SAMP || !text || !text[0])
+        return;
+    if (strlen(text) >= sizeof(g_ttsPcmCache[0].text))
+        return;
+
+    for (i = 0; i < TTS_CACHE_SLOTS; i++)
+    {
+        if (!g_ttsPcmCache[i].used)
+        {
+            slot = i;
+            break;
+        }
+        if (g_ttsPcmCache[i].lastUseTick < oldest)
+        {
+            oldest = g_ttsPcmCache[i].lastUseTick;
+            slot = i;
+        }
+    }
+    if (slot < 0)
+        return;
+
+    if (g_ttsPcmCache[slot].samples)
+    {
+        free(g_ttsPcmCache[slot].samples);
+        g_ttsPcmCache[slot].samples = NULL;
+    }
+    g_ttsPcmCache[slot].samples = (short *)malloc(numSamples * sizeof(short));
+    if (!g_ttsPcmCache[slot].samples)
+    {
+        g_ttsPcmCache[slot].used = 0;
+        return;
+    }
+    memcpy(g_ttsPcmCache[slot].samples, samples, numSamples * sizeof(short));
+    g_ttsPcmCache[slot].numSamples = numSamples;
+    g_ttsPcmCache[slot].sampleRate = sampleRate;
+    g_ttsPcmCache[slot].channels = channels;
+    g_ttsPcmCache[slot].engineMode = engineMode;
+    strncpy_s(g_ttsPcmCache[slot].voiceKey, sizeof(g_ttsPcmCache[slot].voiceKey), voiceKey ? voiceKey : "", _TRUNCATE);
+    strncpy_s(g_ttsPcmCache[slot].text, sizeof(g_ttsPcmCache[slot].text), text, _TRUNCATE);
+    g_ttsPcmCache[slot].lastUseTick = GetTickCount64();
+    g_ttsPcmCache[slot].used = 1;
+}
+
+/* Parses RIFF/WAVE 16-bit PCM bytes into a heap-allocated short array */
+static int TtsParseWavPcm16(const BYTE *data, size_t len, short **samplesOut,
+                            size_t *numSamplesOut, DWORD *sampleRateOut, WORD *channelsOut)
+{
+    size_t pos = 12;
+    WORD audioFmt = 0, ch = 0, bits = 0;
+    DWORD sr = 0;
+
+    if (!data || len < 44 || memcmp(data, "RIFF", 4) != 0 || memcmp(data + 8, "WAVE", 4) != 0)
+        return 0;
+
+    while (pos + 8 <= len)
+    {
+        DWORD ckSize = (DWORD)data[pos + 4] | ((DWORD)data[pos + 5] << 8) |
+                       ((DWORD)data[pos + 6] << 16) | ((DWORD)data[pos + 7] << 24);
+        if (memcmp(data + pos, "fmt ", 4) == 0 && pos + 8 + 16 <= len)
+        {
+            const BYTE *f = data + pos + 8;
+            audioFmt = (WORD)(f[0] | (f[1] << 8));
+            ch       = (WORD)(f[2] | (f[3] << 8));
+            sr       = (DWORD)f[4] | ((DWORD)f[5] << 8) | ((DWORD)f[6] << 16) | ((DWORD)f[7] << 24);
+            bits     = (WORD)(f[14] | (f[15] << 8));
+        }
+        else if (memcmp(data + pos, "data", 4) == 0)
+        {
+            size_t avail = len - (pos + 8);
+            size_t dataBytes = (ckSize > 0 && (size_t)ckSize < avail) ? (size_t)ckSize : avail;
+            if (audioFmt == 1 && bits == 16 && (ch == 1 || ch == 2) && sr >= 8000 && dataBytes >= 2)
+            {
+                size_t nSamp = dataBytes / 2;
+                short *out = (short *)malloc(nSamp * sizeof(short));
+                if (!out)
+                    return 0;
+                memcpy(out, data + pos + 8, nSamp * sizeof(short));
+                *samplesOut = out;
+                *numSamplesOut = nSamp;
+                *sampleRateOut = sr;
+                *channelsOut = ch;
+                return 1;
+            }
+            return 0;
+        }
+        if (ckSize == 0xFFFFFFFFUL || pos + 8 + (size_t)ckSize > len)
+            break;
+        pos += 8 + (size_t)ckSize + (ckSize & 1U);
+    }
+    return 0;
+}
+
+static void TtsJsonEscape(const char *src, char *dst, size_t dstSz)
+{
+    size_t pos = 0;
+    const char *p;
+    if (!dst || dstSz < 2)
+        return;
+    dst[0] = '\0';
+    for (p = src; p && *p && pos + 8 < dstSz; p++)
+    {
+        unsigned char c = (unsigned char)*p;
+        if (c == '"' || c == '\\') { dst[pos++] = '\\'; dst[pos++] = (char)c; }
+        else if (c == '\n') { dst[pos++] = '\\'; dst[pos++] = 'n'; }
+        else if (c == '\r') { dst[pos++] = '\\'; dst[pos++] = 'r'; }
+        else if (c == '\t') { dst[pos++] = '\\'; dst[pos++] = 't'; }
+        else if (c >= 32)   { dst[pos++] = (char)c; }
+    }
+    dst[pos] = '\0';
+}
+
+/* Motor 1: Neural HTTP (Kokoro-FastAPI / OpenedAI-Speech / OpenAI TTS) via native WinHTTP */
+static int TtsSynthNeuralHttp(const char *url, const char *model, const char *voice,
+                              const char *apiKey, int rateVal, const char *text,
+                              short **samplesOut, size_t *numSamplesOut, DWORD *srOut, WORD *chOut)
+{
+    WCHAR wUrl[320], wHost[160], wPath[256], wHeaders[384];
+    URL_COMPONENTSW uc;
+    HINTERNET hSess = NULL, hConn = NULL, hReq = NULL;
+    char escText[1536], escModel[128], escVoice[128], body[2048];
+    double speed = 1.0 + (double)rateVal * 0.08;
+    BYTE *respBuf = NULL;
+    size_t respLen = 0, respCap = 0;
+    DWORD statusCode = 0, statusSz = sizeof(statusCode);
+    int ok = 0;
+
+    if (!url || !url[0] || !text || !text[0])
+        return 0;
+    if (speed < 0.65) speed = 0.65;
+    if (speed > 1.50) speed = 1.50;
+
+    if (MultiByteToWideChar(CP_UTF8, 0, url, -1, wUrl, 320) <= 0)
+        return 0;
+
+    ZeroMemory(&uc, sizeof(uc));
+    uc.dwStructSize = sizeof(uc);
+    uc.lpszHostName = wHost;
+    uc.dwHostNameLength = 160;
+    uc.lpszUrlPath = wPath;
+    uc.dwUrlPathLength = 256;
+    if (!WinHttpCrackUrl(wUrl, 0, 0, &uc))
+        return 0;
+
+    TtsJsonEscape(text, escText, sizeof(escText));
+    TtsJsonEscape((model && model[0]) ? model : "kokoro", escModel, sizeof(escModel));
+    TtsJsonEscape((voice && voice[0]) ? voice : "am_michael", escVoice, sizeof(escVoice));
+    snprintf(body, sizeof(body),
+             "{\"model\":\"%s\",\"input\":\"%s\",\"voice\":\"%s\",\"response_format\":\"wav\",\"speed\":%.2f}",
+             escModel, escText, escVoice, speed);
+
+    hSess = WinHttpOpen(L"WinMon-TTS/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                        WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!hSess)
+        return 0;
+    WinHttpSetTimeouts(hSess, 1500, 1500, 3500, 4500);
+
+    hConn = WinHttpConnect(hSess, wHost, uc.nPort, 0);
+    if (hConn)
+    {
+        DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
+        hReq = WinHttpOpenRequest(hConn, L"POST", wPath[0] ? wPath : L"/",
+                                  NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
+        if (hReq)
+        {
+            if (apiKey && apiKey[0])
+            {
+                WCHAR wKey[180];
+                MultiByteToWideChar(CP_UTF8, 0, apiKey, -1, wKey, 180);
+                _snwprintf(wHeaders, 384, L"Content-Type: application/json\r\nAuthorization: Bearer %ls\r\n", wKey);
+            }
+            else
+            {
+                _snwprintf(wHeaders, 384, L"Content-Type: application/json\r\n");
+            }
+
+            if (WinHttpSendRequest(hReq, wHeaders, (DWORD)-1L,
+                                   (LPVOID)body, (DWORD)strlen(body), (DWORD)strlen(body), 0) &&
+                WinHttpReceiveResponse(hReq, NULL))
+            {
+                WinHttpQueryHeaders(hReq, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                                    WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusSz, WINHTTP_NO_HEADER_INDEX);
+                if (statusCode >= 200 && statusCode < 300)
+                {
+                    DWORD avail = 0;
+                    while (WinHttpQueryDataAvailable(hReq, &avail) && avail > 0)
+                    {
+                        DWORD got = 0;
+                        if (respLen + avail > 4 * 1024 * 1024)
+                            break;
+                        if (respLen + avail > respCap)
+                        {
+                            size_t newCap = (respCap == 0) ? 65536 : respCap * 2;
+                            while (newCap < respLen + avail) newCap *= 2;
+                            {
+                                BYTE *nb = (BYTE *)realloc(respBuf, newCap);
+                                if (!nb) break;
+                                respBuf = nb;
+                                respCap = newCap;
+                            }
+                        }
+                        if (!WinHttpReadData(hReq, respBuf + respLen, avail, &got) || got == 0)
+                            break;
+                        respLen += got;
+                    }
+                    if (respBuf && respLen >= 44)
+                        ok = TtsParseWavPcm16(respBuf, respLen, samplesOut, numSamplesOut, srOut, chOut);
+                }
+            }
+            WinHttpCloseHandle(hReq);
+        }
+        WinHttpCloseHandle(hConn);
+    }
+    WinHttpCloseHandle(hSess);
+    free(respBuf);
+    return ok;
+}
+
+/* Motor 2: Local Piper CLI executable (100% offline via stdin/stdout pipe) */
+static int TtsSynthPiperCli(const char *exePath, const char *modelPath, const char *text,
+                            short **samplesOut, size_t *numSamplesOut, DWORD *srOut, WORD *chOut)
+{
+    SECURITY_ATTRIBUTES sa;
+    HANDLE hInR = NULL, hInW = NULL, hOutR = NULL, hOutW = NULL;
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    char cmdLine[MAX_PATH * 2 + 64];
+    BYTE *wavBuf = NULL;
+    size_t wavLen = 0, wavCap = 0;
+    int ok = 0;
+
+    if (!exePath || !exePath[0] || !modelPath || !modelPath[0] || !text || !text[0])
+        return 0;
+
+    ZeroMemory(&sa, sizeof(sa));
+    sa.nLength = sizeof(sa);
+    sa.bInheritHandle = TRUE;
+
+    if (!CreatePipe(&hInR, &hInW, &sa, 0))
+        return 0;
+    SetHandleInformation(hInW, HANDLE_FLAG_INHERIT, 0);
+
+    if (!CreatePipe(&hOutR, &hOutW, &sa, 0))
+    {
+        CloseHandle(hInR); CloseHandle(hInW);
+        return 0;
+    }
+    SetHandleInformation(hOutR, HANDLE_FLAG_INHERIT, 0);
+
+    ZeroMemory(&si, sizeof(si));
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_HIDE;
+    si.hStdInput = hInR;
+    si.hStdOutput = hOutW;
+    si.hStdError = hOutW;
+
+    snprintf(cmdLine, sizeof(cmdLine), "\"%s\" --model \"%s\" --output_file -", exePath, modelPath);
+    ZeroMemory(&pi, sizeof(pi));
+    if (CreateProcessA(NULL, cmdLine, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
+    {
+        DWORD written = 0, got = 0;
+        BYTE chunk[8192];
+        CloseHandle(hInR); hInR = NULL;
+        CloseHandle(hOutW); hOutW = NULL;
+
+        WriteFile(hInW, text, (DWORD)strlen(text), &written, NULL);
+        WriteFile(hInW, "\n", 1, &written, NULL);
+        CloseHandle(hInW); hInW = NULL;
+
+        while (ReadFile(hOutR, chunk, sizeof(chunk), &got, NULL) && got > 0)
+        {
+            if (wavLen + got > 4 * 1024 * 1024)
+                break;
+            if (wavLen + got > wavCap)
+            {
+                size_t nc = (wavCap == 0) ? 65536 : wavCap * 2;
+                while (nc < wavLen + got) nc *= 2;
+                {
+                    BYTE *nb = (BYTE *)realloc(wavBuf, nc);
+                    if (!nb) break;
+                    wavBuf = nb;
+                    wavCap = nc;
+                }
+            }
+            memcpy(wavBuf + wavLen, chunk, got);
+            wavLen += got;
+        }
+        WaitForSingleObject(pi.hProcess, 4000);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+
+        if (wavBuf && wavLen >= 44)
+            ok = TtsParseWavPcm16(wavBuf, wavLen, samplesOut, numSamplesOut, srOut, chOut);
+    }
+
+    if (hInR) CloseHandle(hInR);
+    if (hInW) CloseHandle(hInW);
+    if (hOutR) CloseHandle(hOutR);
+    if (hOutW) CloseHandle(hOutW);
+    free(wavBuf);
+    return ok;
+}
+
 static DWORD WINAPI TtsWorkerThread(LPVOID arg)
 {
     HRESULT hrCo;
@@ -665,10 +1657,13 @@ static DWORD WINAPI TtsWorkerThread(LPVOID arg)
         {
             TtsQueueItem item;
             char localVoice[128];
+            char localUrl[256], localModel[64], localNeuralVoice[64], localApiKey[160];
+            char localPiperExe[MAX_PATH], localPiperModel[MAX_PATH];
             int hasItem = 0;
             int doSilence = 0;
             int doInterrupt = 0;
             int rate, pitch, vol;
+            int engineMode, radioFx, tacBeeps, ducking;
 
             EnterCriticalSection(&g_ttsLock);
             doSilence = g_ttsPendingSilence;
@@ -685,9 +1680,19 @@ static DWORD WINAPI TtsWorkerThread(LPVOID arg)
                 hasItem = 1;
             }
             strncpy_s(localVoice, sizeof(localVoice), g_voiceConfig.vozNome, _TRUNCATE);
+            strncpy_s(localUrl, sizeof(localUrl), g_voiceConfig.neuralUrl, _TRUNCATE);
+            strncpy_s(localModel, sizeof(localModel), g_voiceConfig.neuralModel, _TRUNCATE);
+            strncpy_s(localNeuralVoice, sizeof(localNeuralVoice), g_voiceConfig.neuralVoice, _TRUNCATE);
+            strncpy_s(localApiKey, sizeof(localApiKey), g_voiceConfig.neuralApiKey, _TRUNCATE);
+            strncpy_s(localPiperExe, sizeof(localPiperExe), g_voiceConfig.piperExePath, _TRUNCATE);
+            strncpy_s(localPiperModel, sizeof(localPiperModel), g_voiceConfig.piperModelPath, _TRUNCATE);
             rate = g_voiceConfig.velocidade;
             pitch = g_voiceConfig.tom;
             vol = g_voiceConfig.volume;
+            engineMode = g_voiceConfig.engineMode;
+            radioFx = g_voiceConfig.radioFx;
+            tacBeeps = g_voiceConfig.tacticalBeeps;
+            ducking = g_voiceConfig.audioDucking;
             LeaveCriticalSection(&g_ttsLock);
 
             if (InterlockedCompareExchange(&g_ttsStop, 0, 0))
@@ -696,6 +1701,12 @@ static DWORD WINAPI TtsWorkerThread(LPVOID arg)
             if (doSilence)
             {
                 pVoice->lpVtbl->Speak(pVoice, L"", SPF_ASYNC | SPF_PURGEBEFORESPEAK, NULL);
+                InterlockedExchange(&g_ttsSpeakingNow, 0);
+                EnterCriticalSection(&g_ttsLock);
+                g_ttsCaptionText[0] = '\0';
+                g_ttsCaptionExpireTick = 0;
+                LeaveCriticalSection(&g_ttsLock);
+                TtsNotifyCaptionChanged();
                 continue;
             }
 
@@ -709,14 +1720,8 @@ static DWORD WINAPI TtsWorkerThread(LPVOID arg)
 
             if (item.text[0])
             {
-                char xmlBuf[1536];
-                WCHAR wbuf[1536];
-
-                if (strcmp(lastVoiceName, localVoice) != 0)
-                {
-                    TtsAplicarVozNoObjeto(pVoice, localVoice);
-                    strncpy_s(lastVoiceName, sizeof(lastVoiceName), localVoice, _TRUNCATE);
-                }
+                TtsDuckState duckSt;
+                int playedExtern = 0;
 
                 if (rate < -10) rate = -10;
                 if (rate > 10)  rate = 10;
@@ -725,31 +1730,117 @@ static DWORD WINAPI TtsWorkerThread(LPVOID arg)
                 if (vol < 0)    vol = 0;
                 if (vol > 100)  vol = 100;
 
-                pVoice->lpVtbl->SetRate(pVoice, (long)rate);
-                pVoice->lpVtbl->SetVolume(pVoice, (USHORT)vol);
+                EnterCriticalSection(&g_ttsLock);
+                strncpy_s(g_ttsCaptionText, sizeof(g_ttsCaptionText), item.text, _TRUNCATE);
+                g_ttsCaptionIsAlert = item.isAlert;
+                g_ttsCaptionExpireTick = GetTickCount64() + 30000ULL;
+                LeaveCriticalSection(&g_ttsLock);
+                InterlockedExchange(&g_ttsSpeakWordPos, 0);
+                InterlockedExchange(&g_ttsSpeakingNow, 1);
+                TtsNotifyCaptionChanged();
 
-                TtsBuildSsml(item.text, pitch, item.isAlert, xmlBuf, sizeof(xmlBuf));
-                if (MultiByteToWideChar(CP_ACP, 0, xmlBuf, -1, wbuf, 1536) > 0)
+                ZeroMemory(&duckSt, sizeof(duckSt));
+                if (ducking)
+                    TtsDuckBegin(&duckSt, 0.40f);
+
+                if (tacBeeps && item.isAlert)
+                    TtsPlayTacticalBeep(1, vol);
+
+                /* Attempt Neural HTTP or Local Piper CLI if configured, with PCM LRU cache */
+                if (engineMode == TTS_ENGINE_HTTP || engineMode == TTS_ENGINE_PIPER)
                 {
-                    DWORD flags = SPF_ASYNC | SPF_IS_XML;
-                    if (doInterrupt)
-                        flags |= SPF_PURGEBEFORESPEAK;
-                    pVoice->lpVtbl->Speak(pVoice, wbuf, flags, NULL);
-
-                    /* Wait until speech finishes, waking immediately on stop, silence, or urgent interrupt */
-                    while (pVoice->lpVtbl->WaitUntilDone(pVoice, 50) == S_FALSE)
+                    const char *vKey = (engineMode == TTS_ENGINE_HTTP) ? localNeuralVoice : localPiperModel;
+                    const TtsPcmCacheSlot *cached = TtsPcmCacheFind(engineMode, vKey, item.text);
+                    if (cached)
                     {
-                        int wake = 0;
-                        if (InterlockedCompareExchange(&g_ttsStop, 0, 0))
-                            break;
-                        EnterCriticalSection(&g_ttsLock);
-                        if (g_ttsPendingSilence || g_ttsPendingInterrupt)
-                            wake = 1;
-                        LeaveCriticalSection(&g_ttsLock);
-                        if (wake)
-                            break;
+                        playedExtern = TtsPlayPcm16(cached->samples, cached->numSamples,
+                                                    cached->sampleRate, cached->channels,
+                                                    radioFx, vol, 1);
+                    }
+                    else
+                    {
+                        short *pcm = NULL;
+                        size_t nSamp = 0;
+                        DWORD sr = 0;
+                        WORD ch = 0;
+                        int synthOk = 0;
+
+                        if (engineMode == TTS_ENGINE_HTTP)
+                            synthOk = TtsSynthNeuralHttp(localUrl, localModel, localNeuralVoice,
+                                                         localApiKey, rate, item.text,
+                                                         &pcm, &nSamp, &sr, &ch);
+                        else
+                            synthOk = TtsSynthPiperCli(localPiperExe, localPiperModel, item.text,
+                                                       &pcm, &nSamp, &sr, &ch);
+
+                        if (synthOk && pcm && nSamp > 0)
+                        {
+                            TtsPcmCacheStore(engineMode, vKey, item.text, pcm, nSamp, sr, ch);
+                            playedExtern = TtsPlayPcm16(pcm, nSamp, sr, ch, radioFx, vol, 1);
+                            free(pcm);
+                        }
+                        else
+                        {
+                            TtsCommsAppend("FALLBACK", "Neural/Piper engine unavailable — instant fallback to Native SAPI 5.");
+                        }
                     }
                 }
+
+                /* Default Engine #0 (Native SAPI 5 / OneCore) — also guaranteed automatic fallback */
+                if (!playedExtern)
+                {
+                    char xmlBuf[1536];
+                    WCHAR wbuf[1536];
+
+                    if (strcmp(lastVoiceName, localVoice) != 0)
+                    {
+                        TtsAplicarVozNoObjeto(pVoice, localVoice);
+                        strncpy_s(lastVoiceName, sizeof(lastVoiceName), localVoice, _TRUNCATE);
+                    }
+
+                    pVoice->lpVtbl->SetRate(pVoice, (long)rate);
+                    pVoice->lpVtbl->SetVolume(pVoice, (USHORT)vol);
+
+                    TtsBuildSsml(item.text, pitch, item.isAlert, xmlBuf, sizeof(xmlBuf));
+                    if (MultiByteToWideChar(CP_ACP, 0, xmlBuf, -1, wbuf, 1536) > 0)
+                    {
+                        DWORD flags = SPF_ASYNC | SPF_IS_XML;
+                        if (doInterrupt)
+                            flags |= SPF_PURGEBEFORESPEAK;
+
+                        pVoice->lpVtbl->Speak(pVoice, wbuf, flags, NULL);
+
+                        /* Wait until speech finishes, waking immediately on stop, silence, or urgent interrupt */
+                        while (pVoice->lpVtbl->WaitUntilDone(pVoice, 50) == S_FALSE)
+                        {
+                            SPVOICESTATUS vst;
+                            int wake = 0;
+                            if (SUCCEEDED(pVoice->lpVtbl->GetStatus(pVoice, &vst, NULL)))
+                                InterlockedExchange(&g_ttsSpeakWordPos, (LONG)vst.ulInputWordPos);
+                            if (InterlockedCompareExchange(&g_ttsStop, 0, 0))
+                                break;
+                            EnterCriticalSection(&g_ttsLock);
+                            if (g_ttsPendingSilence || g_ttsPendingInterrupt)
+                                wake = 1;
+                            LeaveCriticalSection(&g_ttsLock);
+                            if (wake)
+                                break;
+                        }
+                    }
+                }
+
+                if (tacBeeps && !TtsShouldAbortAudio())
+                    TtsPlayTacticalBeep(0, vol);
+
+                if (duckSt.count > 0)
+                    TtsDuckEnd(&duckSt);
+
+                InterlockedExchange(&g_ttsSpeakingNow, 0);
+                EnterCriticalSection(&g_ttsLock);
+                if (g_ttsCaptionText[0])
+                    g_ttsCaptionExpireTick = GetTickCount64() + 4500ULL;
+                LeaveCriticalSection(&g_ttsLock);
+                TtsNotifyCaptionChanged();
             }
         }
 
@@ -757,6 +1848,7 @@ static DWORD WINAPI TtsWorkerThread(LPVOID arg)
         pVoice->lpVtbl->Release(pVoice);
     }
 
+    TtsPcmCacheFreeAll();
     if (SUCCEEDED(hrCo))
         CoUninitialize();
     return 0;
@@ -780,6 +1872,17 @@ void TtsIniciar(void)
 
 void TtsTerminar(void)
 {
+    if (g_ttsPttThread)
+    {
+        InterlockedExchange(&g_ttsPttCancel, 1);
+        WaitForSingleObject(g_ttsPttThread, 1200);
+        CloseHandle(g_ttsPttThread);
+        g_ttsPttThread = NULL;
+    }
+    InterlockedExchange(&g_ttsPttListening, 0);
+    InterlockedExchange(&g_ttsPttSoundActive, 0);
+    InterlockedExchange(&g_ttsSpeakingNow, 0);
+
     if (g_ttsThread)
     {
         InterlockedExchange(&g_ttsStop, 1);
@@ -928,6 +2031,12 @@ static void TtsGravarConfig(void)
     WVZ("ConexoesTodas", g_voiceConfig.falarConexoesTodas);
     WVZ("Pesquisas", g_voiceConfig.falarPesquisas);
     WVZ("PausarFullscreen", g_voiceConfig.pausarFullscreen);
+    WVZ("PttAtivo", g_voiceConfig.pttAtivo);
+    WVZ("HudCaptions", g_voiceConfig.hudCaptions);
+    WVZ("EngineMode", g_voiceConfig.engineMode);
+    WVZ("RadioFx", g_voiceConfig.radioFx);
+    WVZ("TacticalBeeps", g_voiceConfig.tacticalBeeps);
+    WVZ("AudioDucking", g_voiceConfig.audioDucking);
     WVZ("Velocidade", g_voiceConfig.velocidade);
     WVZ("Tom", g_voiceConfig.tom);
     WVZ("Volume", g_voiceConfig.volume);
@@ -935,6 +2044,17 @@ static void TtsGravarConfig(void)
     WVZ("UserNameAsked", g_voiceConfig.userNameAsked);
     WritePrivateProfileStringA("Voz", "VozNome", g_voiceConfig.vozNome, INI_FICHEIRO);
     WritePrivateProfileStringA("Voz", "UserName", g_voiceConfig.userName, INI_FICHEIRO);
+    WritePrivateProfileStringA("Voz", "NeuralUrl", g_voiceConfig.neuralUrl, INI_FICHEIRO);
+    WritePrivateProfileStringA("Voz", "NeuralModel", g_voiceConfig.neuralModel, INI_FICHEIRO);
+    WritePrivateProfileStringA("Voz", "NeuralVoice", g_voiceConfig.neuralVoice, INI_FICHEIRO);
+    WritePrivateProfileStringA("Voz", "PiperExe", g_voiceConfig.piperExePath, INI_FICHEIRO);
+    WritePrivateProfileStringA("Voz", "PiperModel", g_voiceConfig.piperModelPath, INI_FICHEIRO);
+    {
+        char hexKey[1024] = "";
+        if (g_voiceConfig.neuralApiKey[0])
+            TtsDpapiProtectToHex(g_voiceConfig.neuralApiKey, hexKey, sizeof(hexKey));
+        WritePrivateProfileStringA("Voz", "NeuralApiKeyEnc", hexKey, INI_FICHEIRO);
+    }
 #undef WVZ
 }
 
@@ -1098,6 +2218,38 @@ void TtsCarregarConfig(void)
     g_voiceConfig.falarPesquisas = atoi(val) != 0;
     GetPrivateProfileStringA("Voz", "PausarFullscreen", "1", val, sizeof(val), INI_FICHEIRO);
     g_voiceConfig.pausarFullscreen = atoi(val) != 0;
+    GetPrivateProfileStringA("Voz", "PttAtivo", "0", val, sizeof(val), INI_FICHEIRO);
+    g_voiceConfig.pttAtivo = atoi(val) != 0;
+    GetPrivateProfileStringA("Voz", "HudCaptions", "1", val, sizeof(val), INI_FICHEIRO);
+    g_voiceConfig.hudCaptions = atoi(val) != 0;
+    GetPrivateProfileStringA("Voz", "EngineMode", "0", val, sizeof(val), INI_FICHEIRO);
+    g_voiceConfig.engineMode = atoi(val);
+    if (g_voiceConfig.engineMode < 0 || g_voiceConfig.engineMode > TTS_ENGINE_PIPER)
+        g_voiceConfig.engineMode = TTS_ENGINE_SAPI;
+    GetPrivateProfileStringA("Voz", "RadioFx", "0", val, sizeof(val), INI_FICHEIRO);
+    g_voiceConfig.radioFx = atoi(val) != 0;
+    GetPrivateProfileStringA("Voz", "TacticalBeeps", "0", val, sizeof(val), INI_FICHEIRO);
+    g_voiceConfig.tacticalBeeps = atoi(val) != 0;
+    GetPrivateProfileStringA("Voz", "AudioDucking", "0", val, sizeof(val), INI_FICHEIRO);
+    g_voiceConfig.audioDucking = atoi(val) != 0;
+    GetPrivateProfileStringA("Voz", "NeuralUrl", "http://127.0.0.1:8880/v1/audio/speech",
+                             g_voiceConfig.neuralUrl, sizeof(g_voiceConfig.neuralUrl), INI_FICHEIRO);
+    GetPrivateProfileStringA("Voz", "NeuralModel", "kokoro",
+                             g_voiceConfig.neuralModel, sizeof(g_voiceConfig.neuralModel), INI_FICHEIRO);
+    GetPrivateProfileStringA("Voz", "NeuralVoice", "am_michael",
+                             g_voiceConfig.neuralVoice, sizeof(g_voiceConfig.neuralVoice), INI_FICHEIRO);
+    GetPrivateProfileStringA("Voz", "PiperExe", "",
+                             g_voiceConfig.piperExePath, sizeof(g_voiceConfig.piperExePath), INI_FICHEIRO);
+    GetPrivateProfileStringA("Voz", "PiperModel", "",
+                             g_voiceConfig.piperModelPath, sizeof(g_voiceConfig.piperModelPath), INI_FICHEIRO);
+    {
+        char hexKey[1024] = "";
+        GetPrivateProfileStringA("Voz", "NeuralApiKeyEnc", "", hexKey, sizeof(hexKey), INI_FICHEIRO);
+        if (hexKey[0])
+            TtsDpapiUnprotectFromHex(hexKey, g_voiceConfig.neuralApiKey, sizeof(g_voiceConfig.neuralApiKey));
+        else
+            g_voiceConfig.neuralApiKey[0] = '\0';
+    }
     GetPrivateProfileStringA("Voz", "Velocidade", "1", val, sizeof(val), INI_FICHEIRO);
     g_voiceConfig.velocidade = atoi(val);
     GetPrivateProfileStringA("Voz", "Tom", "0", val, sizeof(val), INI_FICHEIRO);
@@ -1877,6 +3029,8 @@ void TtsMostrarMenuVozes(HWND hwndPai)
                 1, "Enable voice synthesis [Ctrl+Shift+V]");
     AppendMenuA(hMenu, MF_STRING, 2, "Tactical Sitrep now [Ctrl+R]");
     AppendMenuA(hMenu, MF_STRING, 5, "Open Tactical Comms Console...");
+    AppendMenuA(hMenu, MF_STRING | (TtsIsPttListening() ? MF_CHECKED : MF_UNCHECKED),
+                6, "Push-to-Talk Voice Command [Ctrl+Shift+Space]");
     AppendMenuA(hMenu, MF_STRING, 4, "Radio Silence / Stop speaking");
     AppendMenuA(hMenu, MF_STRING, 3, "Voice settings...");
     AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
@@ -1915,6 +3069,15 @@ void TtsMostrarMenuVozes(HWND hwndPai)
     else if (cmd == 5)
     {
         TtsAbrirCommsConsole(hwndPai);
+    }
+    else if (cmd == 6)
+    {
+        if (!g_voiceConfig.pttAtivo)
+        {
+            g_voiceConfig.pttAtivo = 1;
+            TtsGravarConfig();
+        }
+        TtsTriggerPtt();
     }
     else if (cmd == 3)
     {
@@ -2296,6 +3459,118 @@ void TtsTickMonitor(void)
 #define IDC_VOZ_CHK_CONNS     7214
 #define IDC_VOZ_CHK_SEARCH    7215
 #define IDC_VOZ_CHK_CONNS_ALL 7216
+#define IDC_VOZ_CHK_PTT       7217
+#define IDC_VOZ_CHK_CAPTIONS  7218
+#define IDC_VOZ_COMBO_ENGINE  7221
+#define IDC_VOZ_CHK_RADIOFX   7222
+#define IDC_VOZ_CHK_BEEPS     7223
+#define IDC_VOZ_CHK_DUCK      7224
+#define IDC_VOZ_BTN_NEURAL    7225
+
+#define IDC_NEU_EDIT_URL      7230
+#define IDC_NEU_EDIT_MODEL    7231
+#define IDC_NEU_EDIT_VOICE    7232
+#define IDC_NEU_EDIT_KEY      7233
+#define IDC_NEU_EDIT_PIPEREXE 7234
+#define IDC_NEU_EDIT_PIPERMDL 7235
+
+static INT_PTR CALLBACK DialogoConfigNeuralProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    (void)lParam;
+    switch (msg)
+    {
+    case WM_INITDIALOG:
+        UiApplyWindowFrame(hDlg);
+        SetDlgItemTextA(hDlg, IDC_NEU_EDIT_URL, g_voiceConfig.neuralUrl);
+        SetDlgItemTextA(hDlg, IDC_NEU_EDIT_MODEL, g_voiceConfig.neuralModel);
+        SetDlgItemTextA(hDlg, IDC_NEU_EDIT_VOICE, g_voiceConfig.neuralVoice);
+        SetDlgItemTextA(hDlg, IDC_NEU_EDIT_KEY, g_voiceConfig.neuralApiKey);
+        SetDlgItemTextA(hDlg, IDC_NEU_EDIT_PIPEREXE, g_voiceConfig.piperExePath);
+        SetDlgItemTextA(hDlg, IDC_NEU_EDIT_PIPERMDL, g_voiceConfig.piperModelPath);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wParam) == IDOK)
+        {
+            GetDlgItemTextA(hDlg, IDC_NEU_EDIT_URL, g_voiceConfig.neuralUrl, (int)sizeof(g_voiceConfig.neuralUrl));
+            GetDlgItemTextA(hDlg, IDC_NEU_EDIT_MODEL, g_voiceConfig.neuralModel, (int)sizeof(g_voiceConfig.neuralModel));
+            GetDlgItemTextA(hDlg, IDC_NEU_EDIT_VOICE, g_voiceConfig.neuralVoice, (int)sizeof(g_voiceConfig.neuralVoice));
+            GetDlgItemTextA(hDlg, IDC_NEU_EDIT_KEY, g_voiceConfig.neuralApiKey, (int)sizeof(g_voiceConfig.neuralApiKey));
+            GetDlgItemTextA(hDlg, IDC_NEU_EDIT_PIPEREXE, g_voiceConfig.piperExePath, (int)sizeof(g_voiceConfig.piperExePath));
+            GetDlgItemTextA(hDlg, IDC_NEU_EDIT_PIPERMDL, g_voiceConfig.piperModelPath, (int)sizeof(g_voiceConfig.piperModelPath));
+            TtsTrimString(g_voiceConfig.neuralUrl);
+            TtsTrimString(g_voiceConfig.neuralModel);
+            TtsTrimString(g_voiceConfig.neuralVoice);
+            TtsTrimString(g_voiceConfig.neuralApiKey);
+            TtsTrimString(g_voiceConfig.piperExePath);
+            TtsTrimString(g_voiceConfig.piperModelPath);
+            TtsGravarConfig();
+            EndDialog(hDlg, IDOK);
+            return TRUE;
+        }
+        if (LOWORD(wParam) == IDCANCEL)
+        {
+            EndDialog(hDlg, IDCANCEL);
+            return TRUE;
+        }
+        break;
+    case WM_CLOSE:
+        EndDialog(hDlg, IDCANCEL);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static void MostrarDialogoConfigNeural(HWND hwndPai)
+{
+    static WORD b[1536];
+    WORD *p = b;
+#define WSTR_N(s) do { const wchar_t *q = (s); while (*q) *p++ = (WORD)*q++; *p++ = 0; } while (0)
+#define AL_N()    do { if (((ULONG_PTR)p) & 2) p++; } while (0)
+#define CTRL_N(st, ex, xx, yy, ww, hh, iid, cls, txt) \
+    do { AL_N(); DLGITEMTEMPLATE *it = (DLGITEMTEMPLATE *)p; \
+         it->style = (st); it->dwExtendedStyle = (ex); \
+         it->x = (xx); it->y = (yy); it->cx = (ww); it->cy = (hh); it->id = (iid); \
+         p += sizeof(DLGITEMTEMPLATE) / sizeof(WORD); \
+         *p++ = 0xFFFF; *p++ = (cls); WSTR_N(txt); *p++ = 0; } while (0)
+
+    DLGTEMPLATE *d = (DLGTEMPLATE *)p;
+    d->style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER | DS_SETFONT;
+    d->dwExtendedStyle = 0;
+    d->cdit = 15;
+    d->x = 0; d->y = 0; d->cx = 290; d->cy = 186;
+    p += sizeof(DLGTEMPLATE) / sizeof(WORD);
+    *p++ = 0; *p++ = 0;
+    WSTR_N(L"Neural HTTP / Local Piper Setup (Auto-Fallback to SAPI 5)");
+    *p++ = 9;
+    WSTR_N(L"Segoe UI");
+
+    CTRL_N(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 10, 266, 12, -1, 0x0082, L"Neural HTTP Endpoint (Kokoro / OpenedAI / OpenAI):");
+    CTRL_N(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 0, 12, 23, 266, 14, IDC_NEU_EDIT_URL, 0x0081, L"");
+
+    CTRL_N(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 43, 128, 12, -1, 0x0082, L"Model (e.g. kokoro / tts-1):");
+    CTRL_N(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 0, 12, 56, 128, 14, IDC_NEU_EDIT_MODEL, 0x0081, L"");
+
+    CTRL_N(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 150, 43, 128, 12, -1, 0x0082, L"Voice (e.g. am_michael / onyx):");
+    CTRL_N(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 0, 150, 56, 128, 14, IDC_NEU_EDIT_VOICE, 0x0081, L"");
+
+    CTRL_N(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 76, 266, 12, -1, 0x0082, L"API Key (optional, encrypted with Windows DPAPI):");
+    CTRL_N(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL | ES_PASSWORD, 0, 12, 89, 266, 14, IDC_NEU_EDIT_KEY, 0x0081, L"");
+
+    CTRL_N(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 109, 266, 12, -1, 0x0082, L"Local Piper CLI Executable (piper.exe):");
+    CTRL_N(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 0, 12, 122, 266, 14, IDC_NEU_EDIT_PIPEREXE, 0x0081, L"");
+
+    CTRL_N(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 141, 266, 12, -1, 0x0082, L"Local Piper Voice Model (.onnx):");
+    CTRL_N(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 0, 12, 154, 266, 14, IDC_NEU_EDIT_PIPERMDL, 0x0081, L"");
+
+    CTRL_N(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 171, 150, 10, -1, 0x0082, L"If unreachable, SAPI 5 speaks instantly.");
+    CTRL_N(WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 0, 166, 168, 54, 15, IDOK, 0x0080, L"Save");
+    CTRL_N(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 224, 168, 54, 15, IDCANCEL, 0x0080, L"Cancel");
+
+    DialogBoxIndirectA(GetModuleHandle(NULL), (LPDLGTEMPLATE)b, hwndPai, DialogoConfigNeuralProc);
+#undef WSTR_N
+#undef AL_N
+#undef CTRL_N
+}
 
 static char g_ttsVoicesList[TTS_MAX_VOICES][128];
 static int g_ttsVoicesCount = 0;
@@ -2322,6 +3597,21 @@ static INT_PTR CALLBACK DialogoConfigVozProc(HWND hDlg, UINT msg, WPARAM wParam,
         EnableWindow(GetDlgItem(hDlg, IDC_VOZ_CHK_CONNS_ALL), g_voiceConfig.falarConexoes ? TRUE : FALSE);
         CheckDlgButton(hDlg, IDC_VOZ_CHK_SEARCH, g_voiceConfig.falarPesquisas ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(hDlg, IDC_VOZ_CHK_QUIET, g_voiceConfig.pausarFullscreen ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(hDlg, IDC_VOZ_CHK_PTT, g_voiceConfig.pttAtivo ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(hDlg, IDC_VOZ_CHK_CAPTIONS, g_voiceConfig.hudCaptions ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(hDlg, IDC_VOZ_CHK_RADIOFX, g_voiceConfig.radioFx ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(hDlg, IDC_VOZ_CHK_BEEPS, g_voiceConfig.tacticalBeeps ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(hDlg, IDC_VOZ_CHK_DUCK, g_voiceConfig.audioDucking ? BST_CHECKED : BST_UNCHECKED);
+        {
+            HWND hEng = GetDlgItem(hDlg, IDC_VOZ_COMBO_ENGINE);
+            if (hEng)
+            {
+                SendMessageA(hEng, CB_ADDSTRING, 0, (LPARAM)"Native SAPI 5 / OneCore (Offline Default)");
+                SendMessageA(hEng, CB_ADDSTRING, 0, (LPARAM)"Neural HTTP (Kokoro / OpenAI + Fallback)");
+                SendMessageA(hEng, CB_ADDSTRING, 0, (LPARAM)"Local Piper CLI (Offline + Fallback)");
+                SendMessageA(hEng, CB_SETCURSEL, (WPARAM)g_voiceConfig.engineMode, 0);
+            }
+        }
         SetDlgItemTextA(hDlg, IDC_VOZ_EDIT_USER, g_voiceConfig.userName);
         snprintf(buf, sizeof(buf), "%d", g_voiceConfig.velocidade);
         SetDlgItemTextA(hDlg, IDC_VOZ_EDIT_RATE, buf);
@@ -2353,11 +3643,21 @@ static INT_PTR CALLBACK DialogoConfigVozProc(HWND hDlg, UINT msg, WPARAM wParam,
             EnableWindow(GetDlgItem(hDlg, IDC_VOZ_CHK_CONNS_ALL),
                          IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_CONNS) == BST_CHECKED ? TRUE : FALSE);
             return TRUE;
+        case IDC_VOZ_BTN_NEURAL:
+            MostrarDialogoConfigNeural(hDlg);
+            return TRUE;
         case IDC_VOZ_BTN_TEST:
         {
             char buf[64];
             HWND hComboVoz = GetDlgItem(hDlg, IDC_VOZ_COMBO_VOZ);
+            HWND hEng = GetDlgItem(hDlg, IDC_VOZ_COMBO_ENGINE);
             int selVoz = hComboVoz ? (int)SendMessageA(hComboVoz, CB_GETCURSEL, 0, 0) : 0;
+            int selEng = hEng ? (int)SendMessageA(hEng, CB_GETCURSEL, 0, 0) : 0;
+            if (selEng >= 0 && selEng <= TTS_ENGINE_PIPER)
+                g_voiceConfig.engineMode = selEng;
+            g_voiceConfig.radioFx = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_RADIOFX) == BST_CHECKED);
+            g_voiceConfig.tacticalBeeps = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_BEEPS) == BST_CHECKED);
+            g_voiceConfig.audioDucking = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_DUCK) == BST_CHECKED);
 
             if (selVoz > 0 && selVoz - 1 < g_ttsVoicesCount)
                 strncpy_s(g_voiceConfig.vozNome, sizeof(g_voiceConfig.vozNome), g_ttsVoicesList[selVoz - 1], _TRUNCATE);
@@ -2394,6 +3694,17 @@ static INT_PTR CALLBACK DialogoConfigVozProc(HWND hDlg, UINT msg, WPARAM wParam,
             g_voiceConfig.falarConexoesTodas = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_CONNS_ALL) == BST_CHECKED);
             g_voiceConfig.falarPesquisas = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_SEARCH) == BST_CHECKED);
             g_voiceConfig.pausarFullscreen = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_QUIET) == BST_CHECKED);
+            g_voiceConfig.pttAtivo = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_PTT) == BST_CHECKED);
+            g_voiceConfig.hudCaptions = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_CAPTIONS) == BST_CHECKED);
+            g_voiceConfig.radioFx = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_RADIOFX) == BST_CHECKED);
+            g_voiceConfig.tacticalBeeps = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_BEEPS) == BST_CHECKED);
+            g_voiceConfig.audioDucking = (IsDlgButtonChecked(hDlg, IDC_VOZ_CHK_DUCK) == BST_CHECKED);
+            {
+                HWND hEng = GetDlgItem(hDlg, IDC_VOZ_COMBO_ENGINE);
+                int selEng = hEng ? (int)SendMessageA(hEng, CB_GETCURSEL, 0, 0) : 0;
+                if (selEng >= 0 && selEng <= TTS_ENGINE_PIPER)
+                    g_voiceConfig.engineMode = selEng;
+            }
 
             GetDlgItemTextA(hDlg, IDC_VOZ_EDIT_USER, buf, sizeof(buf));
             TtsTrimString(buf);
@@ -2424,6 +3735,7 @@ static INT_PTR CALLBACK DialogoConfigVozProc(HWND hDlg, UINT msg, WPARAM wParam,
 
             TtsGravarConfig();
             TtsAtualizarBotaoUI();
+            TtsNotifyCaptionChanged();
             if (g_voiceConfig.ativo)
             {
                 if (!eraAtivo && !g_voiceConfig.userNameAsked && !g_voiceConfig.userName[0])
@@ -2489,49 +3801,58 @@ void MostrarDialogoConfigVoz(HWND hwndPai)
     DLGTEMPLATE *d = (DLGTEMPLATE *)p;
     d->style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER | DS_SETFONT;
     d->dwExtendedStyle = 0;
-    d->cdit = 24;
+    d->cdit = 32;
     d->x = 0;
     d->y = 0;
-    d->cx = 268;
-    d->cy = 321;
+    d->cx = 276;
+    d->cy = 418;
     p += sizeof(DLGTEMPLATE) / sizeof(WORD);
     *p++ = 0;
     *p++ = 0;
-    WSTR_V(L"Voice Synthesis Settings (English SAPI + OneCore)");
+    WSTR_V(L"Voice Synthesis Settings (SAPI 5 + Neural / Piper)");
     *p++ = 9;
     WSTR_V(L"Segoe UI");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 10, 244, 12, IDC_VOZ_CHK_ATIVO, 0x0080, L"Enable voice synthesis");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 26, 244, 12, IDC_VOZ_CHK_ALERTAS, 0x0080, L"Speak alerts & recovery (CPU / RAM / Disk / Temp)");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 42, 244, 12, IDC_VOZ_CHK_EVENTOS, 0x0080, L"Announce power, Wi-Fi, USB drives, services & LAN");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 58, 244, 12, IDC_VOZ_CHK_PROCS, 0x0080, L"Announce process started / stopped / restarted");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 74, 244, 12, IDC_VOZ_CHK_CONNS, 0x0080, L"Announce connection alerts (risk ports & new apps)");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 24, 90, 232, 12, IDC_VOZ_CHK_CONNS_ALL, 0x0080, L"Also announce all new external connections (verbose)");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 106, 244, 12, IDC_VOZ_CHK_SEARCH, 0x0080, L"Announce manual search results");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 122, 244, 12, IDC_VOZ_CHK_ABAS, 0x0080, L"Announce tab changes");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 138, 244, 12, IDC_VOZ_CHK_QUIET, 0x0080, L"Pause chatter in fullscreen / gaming mode");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 10, 252, 12, IDC_VOZ_CHK_ATIVO, 0x0080, L"Enable voice synthesis");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 25, 252, 12, IDC_VOZ_CHK_ALERTAS, 0x0080, L"Speak alerts & recovery (CPU / RAM / Disk / Temp)");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 40, 252, 12, IDC_VOZ_CHK_EVENTOS, 0x0080, L"Announce power, Wi-Fi, USB drives, services & LAN");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 55, 252, 12, IDC_VOZ_CHK_PROCS, 0x0080, L"Announce process started / stopped / restarted");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 70, 252, 12, IDC_VOZ_CHK_CONNS, 0x0080, L"Announce connection alerts (risk ports & new apps)");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 24, 85, 240, 12, IDC_VOZ_CHK_CONNS_ALL, 0x0080, L"Also announce all new external connections (verbose)");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 100, 252, 12, IDC_VOZ_CHK_SEARCH, 0x0080, L"Announce manual search results");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 115, 252, 12, IDC_VOZ_CHK_ABAS, 0x0080, L"Announce tab changes");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 130, 252, 12, IDC_VOZ_CHK_QUIET, 0x0080, L"Pause chatter in fullscreen / gaming mode");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 145, 252, 12, IDC_VOZ_CHK_PTT, 0x0080, L"Enable Push-to-Talk voice commands [Ctrl+Shift+Space]");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 160, 252, 12, IDC_VOZ_CHK_CAPTIONS, 0x0080, L"Show live voice captions on HUD Overlay");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 175, 252, 12, IDC_VOZ_CHK_RADIOFX, 0x0080, L"Tactical radio audio DSP filter (320-3200 Hz bandpass)");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 190, 252, 12, IDC_VOZ_CHK_BEEPS, 0x0080, L"Synthesized tactical alert & roger beeps");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 12, 205, 252, 12, IDC_VOZ_CHK_DUCK, 0x0080, L"Smart WASAPI audio ducking (lower other apps)");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 158, 86, 12, -1, 0x0082, L"Username:");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 0, 102, 156, 154, 14, IDC_VOZ_EDIT_USER, 0x0081, L"");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 224, 86, 12, -1, 0x0082, L"Speech Engine:");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, 0, 102, 222, 162, 90, IDC_VOZ_COMBO_ENGINE, 0x0085, L"");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 180, 86, 12, -1, 0x0082, L"English Voice:");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, 0, 102, 178, 154, 110, IDC_VOZ_COMBO_VOZ, 0x0085, L"");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 246, 86, 12, -1, 0x0082, L"Username:");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 0, 102, 244, 162, 14, IDC_VOZ_EDIT_USER, 0x0081, L"");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 204, 140, 12, -1, 0x0082, L"Speed / Rate (-5 to 5):");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, 0, 164, 202, 55, 13, IDC_VOZ_EDIT_RATE, 0x0081, L"1");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 267, 86, 12, -1, 0x0082, L"SAPI Voice (Fallback):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, 0, 102, 265, 162, 110, IDC_VOZ_COMBO_VOZ, 0x0085, L"");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 224, 140, 12, -1, 0x0082, L"Pitch (-5 to 5):");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, 0, 164, 222, 55, 13, IDC_VOZ_EDIT_PITCH, 0x0081, L"0");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 290, 140, 12, -1, 0x0082, L"Speed / Rate (-5 to 5):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, 0, 164, 288, 55, 13, IDC_VOZ_EDIT_RATE, 0x0081, L"1");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 244, 140, 12, -1, 0x0082, L"Volume (0 to 100):");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 164, 242, 55, 13, IDC_VOZ_EDIT_VOL, 0x0081, L"85");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 309, 140, 12, -1, 0x0082, L"Pitch (-5 to 5):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, 0, 164, 307, 55, 13, IDC_VOZ_EDIT_PITCH, 0x0081, L"0");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 264, 140, 12, -1, 0x0082, L"Summary interval (s, 0=off):");
-    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 164, 262, 55, 13, IDC_VOZ_EDIT_INT, 0x0081, L"60");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 328, 140, 12, -1, 0x0082, L"Volume (0 to 100):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 164, 326, 55, 13, IDC_VOZ_EDIT_VOL, 0x0081, L"85");
 
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 12, 290, 74, 16, IDC_VOZ_BTN_TEST, 0x0080, L"Test Greeting");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 0, 144, 290, 54, 16, IDOK, 0x0080, L"Save");
-    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 202, 290, 54, 16, IDCANCEL, 0x0080, L"Cancel");
+    CTRL_V(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 12, 347, 140, 12, -1, 0x0082, L"Summary interval (s, 0=off):");
+    CTRL_V(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 164, 345, 55, 13, IDC_VOZ_EDIT_INT, 0x0081, L"60");
+
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 12, 369, 112, 16, IDC_VOZ_BTN_NEURAL, 0x0080, L"Neural / Piper Setup...");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 12, 392, 74, 16, IDC_VOZ_BTN_TEST, 0x0080, L"Test Greeting");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 0, 152, 392, 54, 16, IDOK, 0x0080, L"Save");
+    CTRL_V(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 210, 392, 54, 16, IDCANCEL, 0x0080, L"Cancel");
 
     DialogBoxIndirectA(GetModuleHandle(NULL), (LPDLGTEMPLATE)b, hwndPai, DialogoConfigVozProc);
 #undef WSTR_V
@@ -2540,7 +3861,7 @@ void MostrarDialogoConfigVoz(HWND hwndPai)
 }
 
 /* ========================================================================= */
-/* Interactive Tactical Comms Console (Natural-Language & Quick Directives)  */
+/* Phase 3: Native SAPI 5 Push-to-Talk, HUD Captions & Comms Console 2.0     */
 /* ========================================================================= */
 
 #define IDC_COMMS_LOG       7260
@@ -2552,11 +3873,333 @@ void MostrarDialogoConfigVoz(HWND hwndPai)
 #define IDC_COMMS_TRIM      7266
 #define IDC_COMMS_SILENCE   7267
 #define IDC_COMMS_RADIOCHK  7268
+#define IDC_COMMS_PTT       7269
 
 static HWND g_hCommsLog = NULL;
 static HWND g_hCommsInput = NULL;
-static HWND g_hCommsBtn[7] = {NULL};
+static HWND g_hCommsBtn[8] = {NULL};
 static unsigned long g_commsDisplayedRev = 0;
+static UiBackBuffer g_ttsWaveBB = {0};
+static int g_ttsWaveTick = 0;
+static double g_ttsWaveBars[32] = {0};
+static int g_ttsWaveFastTimer = 0;
+
+int TtsIsPttListening(void)
+{
+    return InterlockedCompareExchange(&g_ttsPttListening, 0, 0) != 0 ? 1 : 0;
+}
+
+int TtsGetHudCaption(char *outBuf, size_t outSize, int *isListeningOut, int *isAlertOut)
+{
+    int listening = TtsIsPttListening();
+    int speaking = (InterlockedCompareExchange(&g_ttsSpeakingNow, 0, 0) != 0);
+    ULONGLONG now = GetTickCount64();
+
+    if (outBuf && outSize > 0)
+        outBuf[0] = '\0';
+    if (isListeningOut)
+        *isListeningOut = listening;
+    if (isAlertOut)
+        *isAlertOut = 0;
+
+    if (!g_voiceConfig.hudCaptions)
+        return 0;
+
+    if (listening)
+    {
+        if (outBuf && outSize > 0)
+        {
+            int snd = (InterlockedCompareExchange(&g_ttsPttSoundActive, 0, 0) != 0);
+            strncpy_s(outBuf, outSize,
+                      snd ? "Listening... voice detected (speak command)"
+                          : "Listening... speak a command (sitrep, cpu, ram, threats, trim, stand down)",
+                      _TRUNCATE);
+        }
+        return 1;
+    }
+
+    if (!g_ttsLockReady)
+        return 0;
+
+    EnterCriticalSection(&g_ttsLock);
+    if (g_ttsCaptionText[0] && (speaking || now < g_ttsCaptionExpireTick))
+    {
+        if (outBuf && outSize > 0)
+            strncpy_s(outBuf, outSize, g_ttsCaptionText, _TRUNCATE);
+        if (isAlertOut)
+            *isAlertOut = g_ttsCaptionIsAlert;
+        LeaveCriticalSection(&g_ttsLock);
+        return 1;
+    }
+    LeaveCriticalSection(&g_ttsLock);
+    return 0;
+}
+
+int TtsHasActiveHudCaption(void)
+{
+    return TtsGetHudCaption(NULL, 0, NULL, NULL);
+}
+
+static void TtsCommsRefreshLog(void);
+static void TtsCommsExecuteDirective(const char *rawCmd);
+
+/* Native Windows SAPI 5 In-Process Push-to-Talk worker thread (zero external deps).
+ * Opens microphone ONLY during the short 6-second PTT window and releases COM immediately. */
+static DWORD WINAPI TtsPttListenThread(LPVOID arg)
+{
+    static const wchar_t *kPttPhrases[] = {
+        L"sitrep", L"status", L"status report", L"report",
+        L"threats", L"threat check", L"security", L"perimeter",
+        L"culprits", L"top culprits", L"top processes",
+        L"trim", L"trim ram", L"clean memory", L"free ram",
+        L"stand down", L"radio silence", L"silence", L"quiet",
+        L"resume", L"unmute",
+        L"radio check", L"check",
+        L"cpu", L"processor",
+        L"ram", L"memory",
+        L"temperature", L"thermals",
+        L"gpu", L"fps", L"graphics",
+        L"network", L"ping", L"wifi",
+        L"battery", L"power",
+        L"help"
+    };
+    HRESULT hrCo;
+    ISpRecognizer *pRecog = NULL;
+    ISpAudio *pAudio = NULL;
+    ISpRecoContext *pCtx = NULL;
+    ISpRecoGrammar *pGram = NULL;
+    SPSTATEHANDLE hRule = NULL;
+    HANDLE hNotify = NULL;
+    int status = 3; /* default: error/unavailable */
+    char recognized[160] = "";
+    (void)arg;
+
+    hrCo = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    if (SUCCEEDED(CoCreateInstance(&LOCAL_CLSID_SpInprocRecognizer, NULL, CLSCTX_ALL,
+                                   &LOCAL_IID_ISpRecognizer, (void **)&pRecog)) && pRecog)
+    {
+        if (SUCCEEDED(CoCreateInstance(&LOCAL_CLSID_SpMMAudioIn, NULL, CLSCTX_ALL,
+                                       &LOCAL_IID_ISpAudio, (void **)&pAudio)) && pAudio)
+        {
+            if (SUCCEEDED(pRecog->lpVtbl->SetInput(pRecog, (IUnknown *)pAudio, TRUE)) &&
+                SUCCEEDED(pRecog->lpVtbl->CreateRecoContext(pRecog, &pCtx)) && pCtx)
+            {
+                if (SUCCEEDED(pCtx->lpVtbl->SetNotifyWin32Event(pCtx)) &&
+                    SUCCEEDED(pCtx->lpVtbl->SetInterest(
+                        pCtx,
+                        SPFEI(SPEI_RECOGNITION) | SPFEI(SPEI_SOUND_START) | SPFEI(SPEI_SOUND_END),
+                        SPFEI(SPEI_RECOGNITION) | SPFEI(SPEI_SOUND_START) | SPFEI(SPEI_SOUND_END))) &&
+                    SUCCEEDED(pCtx->lpVtbl->CreateGrammar(pCtx, 1ULL, &pGram)) && pGram)
+                {
+                    if (SUCCEEDED(pGram->lpVtbl->GetRule(pGram, L"WinMonCmd", 1,
+                                                         SPRAF_TopLevel | SPRAF_Active, TRUE, &hRule)) && hRule)
+                    {
+                        size_t i;
+                        for (i = 0; i < sizeof(kPttPhrases) / sizeof(kPttPhrases[0]); i++)
+                        {
+                            pGram->lpVtbl->AddWordTransition(pGram, hRule, NULL, kPttPhrases[i],
+                                                             L" ", SPWT_LEXICAL, 1.0f, NULL);
+                        }
+                        if (SUCCEEDED(pGram->lpVtbl->Commit(pGram, 0)) &&
+                            SUCCEEDED(pGram->lpVtbl->SetRuleState(pGram, NULL, NULL, SPRS_ACTIVE)))
+                        {
+                            ULONGLONG startTick = GetTickCount64();
+                            hNotify = pCtx->lpVtbl->GetNotifyEventHandle(pCtx);
+                            status = 2; /* timeout unless recognized */
+
+                            while ((GetTickCount64() - startTick) < 6000ULL)
+                            {
+                                SPEVENT ev;
+                                ULONG fetched = 0;
+                                if (InterlockedCompareExchange(&g_ttsPttCancel, 0, 0) ||
+                                    InterlockedCompareExchange(&g_ttsStop, 0, 0))
+                                {
+                                    status = 0;
+                                    break;
+                                }
+                                if (hNotify)
+                                    WaitForSingleObject(hNotify, 80);
+                                else
+                                    Sleep(80);
+
+                                ZeroMemory(&ev, sizeof(ev));
+                                while (pCtx->lpVtbl->GetEvents(pCtx, 1, &ev, &fetched) == S_OK && fetched == 1)
+                                {
+                                    if (ev.eEventId == SPEI_SOUND_START)
+                                    {
+                                        InterlockedExchange(&g_ttsPttSoundActive, 1);
+                                        TtsNotifyCaptionChanged();
+                                    }
+                                    else if (ev.eEventId == SPEI_SOUND_END)
+                                    {
+                                        InterlockedExchange(&g_ttsPttSoundActive, 0);
+                                    }
+                                    else if (ev.eEventId == SPEI_RECOGNITION && ev.lParam != 0)
+                                    {
+                                        ISpRecoResult *pRes = (ISpRecoResult *)(ULONG_PTR)ev.lParam;
+                                        LPWSTR wText = NULL;
+                                        if (SUCCEEDED(pRes->lpVtbl->GetText(pRes, SP_GETWHOLEPHRASE,
+                                                                            SP_GETWHOLEPHRASE, TRUE,
+                                                                            &wText, NULL)) && wText)
+                                        {
+                                            WideCharToMultiByte(CP_ACP, 0, wText, -1,
+                                                                recognized, (int)sizeof(recognized), NULL, NULL);
+                                            CoTaskMemFree(wText);
+                                            TtsTrimString(recognized);
+                                            if (recognized[0])
+                                                status = 1;
+                                        }
+                                        pRes->lpVtbl->Release(pRes);
+                                    }
+                                    else if (ev.elParamType == SPET_LPARAM_IS_OBJECT && ev.lParam != 0)
+                                    {
+                                        IUnknown *pUnk = (IUnknown *)(ULONG_PTR)ev.lParam;
+                                        pUnk->lpVtbl->Release(pUnk);
+                                    }
+                                    else if ((ev.elParamType == SPET_LPARAM_IS_STRING ||
+                                              ev.elParamType == SPET_LPARAM_IS_POINTER) && ev.lParam != 0)
+                                    {
+                                        CoTaskMemFree((void *)(ULONG_PTR)ev.lParam);
+                                    }
+                                    if (status == 1)
+                                        break;
+                                    ZeroMemory(&ev, sizeof(ev));
+                                }
+                                if (status == 1)
+                                    break;
+                            }
+                            pGram->lpVtbl->SetRuleState(pGram, NULL, NULL, SPRS_INACTIVE);
+                        }
+                    }
+                    pGram->lpVtbl->Release(pGram);
+                }
+                pCtx->lpVtbl->Release(pCtx);
+            }
+            pAudio->lpVtbl->Release(pAudio);
+        }
+        pRecog->lpVtbl->Release(pRecog);
+    }
+
+    if (SUCCEEDED(hrCo))
+        CoUninitialize();
+
+    InterlockedExchange(&g_ttsPttSoundActive, 0);
+    InterlockedExchange(&g_ttsPttListening, 0);
+
+    if (g_ttsLockReady)
+    {
+        EnterCriticalSection(&g_ttsLock);
+        strncpy_s(g_ttsPttResultText, sizeof(g_ttsPttResultText), recognized, _TRUNCATE);
+        g_ttsPttResultStatus = status;
+        LeaveCriticalSection(&g_ttsLock);
+    }
+
+    if (hMainWindow && IsWindow(hMainWindow))
+    {
+        PostMessageA(hMainWindow, WM_TTS_PTT_RESULT, 0, 0);
+        PostMessageA(hMainWindow, WM_TTS_CAPTION_CHANGED, 0, 0);
+    }
+    return 0;
+}
+
+void TtsTriggerPtt(void)
+{
+    if (!g_ttsLockReady)
+        TtsIniciar();
+
+    /* Toggle off if already listening */
+    if (InterlockedCompareExchange(&g_ttsPttListening, 0, 0) != 0)
+    {
+        InterlockedExchange(&g_ttsPttCancel, 1);
+        return;
+    }
+
+    /* Safety-by-Default: hotkey requires explicit opt-in in Voice Settings */
+    if (!g_voiceConfig.pttAtivo)
+    {
+        if (g_hTtsCommsWnd && IsWindow(g_hTtsCommsWnd))
+        {
+            TtsCommsAppend("COMMS", "Push-to-Talk is disabled. Enable it in Voice Settings or click PTT Listen.");
+            TtsCommsRefreshLog();
+        }
+        return;
+    }
+
+    if (g_ttsPttThread)
+    {
+        WaitForSingleObject(g_ttsPttThread, 200);
+        CloseHandle(g_ttsPttThread);
+        g_ttsPttThread = NULL;
+    }
+
+    /* Pause ongoing speech so microphone does not pick up WinMon's own voice */
+    TtsSilenciar();
+
+    InterlockedExchange(&g_ttsPttCancel, 0);
+    InterlockedExchange(&g_ttsPttSoundActive, 0);
+    InterlockedExchange(&g_ttsPttListening, 1);
+
+    TtsCommsAppend("PTT", "Microphone live (6s) — speak a directive (sitrep, cpu, ram, threats, trim, stand down)...");
+    if (g_hTtsCommsWnd && IsWindow(g_hTtsCommsWnd))
+    {
+        TtsCommsRefreshLog();
+        InvalidateRect(g_hTtsCommsWnd, NULL, FALSE);
+    }
+    TtsNotifyCaptionChanged();
+
+    g_ttsPttThread = CreateThread(NULL, 0, TtsPttListenThread, NULL, 0, NULL);
+    if (!g_ttsPttThread)
+    {
+        InterlockedExchange(&g_ttsPttListening, 0);
+        TtsNotifyCaptionChanged();
+    }
+}
+
+void TtsOnPttResult(void)
+{
+    char cmd[160] = "";
+    int st = 0;
+
+    if (g_ttsPttThread)
+    {
+        WaitForSingleObject(g_ttsPttThread, 300);
+        CloseHandle(g_ttsPttThread);
+        g_ttsPttThread = NULL;
+    }
+
+    if (g_ttsLockReady)
+    {
+        EnterCriticalSection(&g_ttsLock);
+        strncpy_s(cmd, sizeof(cmd), g_ttsPttResultText, _TRUNCATE);
+        st = g_ttsPttResultStatus;
+        g_ttsPttResultText[0] = '\0';
+        g_ttsPttResultStatus = 0;
+        LeaveCriticalSection(&g_ttsLock);
+    }
+
+    if (st == 1 && cmd[0])
+    {
+        char note[200];
+        snprintf(note, sizeof(note), "Voice command recognized: \"%s\"", cmd);
+        TtsCommsAppend("PTT", note);
+        TtsCommsExecuteDirective(cmd);
+    }
+    else if (st == 2)
+    {
+        TtsCommsAppend("PTT", "No voice command detected (timed out).");
+    }
+    else if (st == 3)
+    {
+        TtsCommsAppend("PTT", "Speech recognition unavailable (check Windows Speech / microphone).");
+    }
+
+    if (g_hTtsCommsWnd && IsWindow(g_hTtsCommsWnd))
+    {
+        TtsCommsRefreshLog();
+        InvalidateRect(g_hTtsCommsWnd, NULL, FALSE);
+    }
+    TtsNotifyCaptionChanged();
+}
 
 static void TtsCommsRefreshLog(void)
 {
@@ -2572,7 +4215,7 @@ static void TtsCommsRefreshLog(void)
     if (g_ttsCommsLogCount == 0)
         snprintf(buf, sizeof(buf),
                  "[COMMS] WinMon Tactical Voice Officer standing by.\r\n"
-                 "[COMMS] Type a directive below (sitrep, cpu, ram, temp, fps, net, threats, battery, trim, stand down, help) or use the quick-comms buttons.\r\n");
+                 "[COMMS] Type a directive below, click [PTT Listen], or press Ctrl+Shift+Space (when enabled in Voice Settings).\r\n");
 
     SetWindowTextA(g_hCommsLog, buf);
     SendMessageA(g_hCommsLog, EM_SETSEL, (WPARAM)off, (LPARAM)off);
@@ -2616,7 +4259,7 @@ static void TtsCommsExecuteDirective(const char *rawCmd)
         g_ttsMutedUntilTick = 0;
         TtsEnfileirar("Copy that. Tactical comms restored. Standing by.", TTS_PRIO_URGENT, 0, 1);
     }
-    else if (strstr(low, "trim") || strstr(low, "limpar ram") || strstr(low, "free ram"))
+    else if (strstr(low, "trim") || strstr(low, "limpar ram") || strstr(low, "free ram") || strstr(low, "clean memory"))
     {
         double freed = AutoPilot_TrimIdleWorkingSets();
         snprintf(resp, sizeof(resp),
@@ -2679,7 +4322,7 @@ static void TtsCommsExecuteDirective(const char *rawCmd)
             snprintf(resp, sizeof(resp), "Negative. Thermal sensors are not exposed by WMI on this hardware.");
         TtsEnfileirar(resp, TTS_PRIO_URGENT, temp >= 82.0 ? 1 : 0, 1);
     }
-    else if (strstr(low, "fps") || strstr(low, "gpu") || strstr(low, "gam") || strstr(low, "jogo"))
+    else if (strstr(low, "fps") || strstr(low, "gpu") || strstr(low, "gam") || strstr(low, "jogo") || strstr(low, "graph"))
     {
         GamingFpsSnapshot fs;
         GamingPower_GetFpsSnapshot(&fs);
@@ -2732,6 +4375,111 @@ static void TtsCommsExecuteDirective(const char *rawCmd)
     TtsCommsRefreshLog();
 }
 
+static void TtsCommsDrawWaveform(HDC hdc, RECT card)
+{
+    int speaking = (InterlockedCompareExchange(&g_ttsSpeakingNow, 0, 0) != 0);
+    int listening = TtsIsPttListening();
+    int sndActive = (InterlockedCompareExchange(&g_ttsPttSoundActive, 0, 0) != 0);
+    int silent = TtsIsRadioSilent();
+    LONG wordPos = InterlockedCompareExchange(&g_ttsSpeakWordPos, 0, 0);
+    COLORREF barCol = listening ? g_ui.okText : (speaking ? g_ui.accent : (silent ? g_ui.warnText : g_ui.textMuted));
+    const char *stateLabel = listening ? (sndActive ? "MIC LIVE [VOICE]" : "MIC LIVE [LISTEN]")
+                                       : (speaking ? "TRANSMITTING"
+                                                   : (silent ? "RADIO SILENCE" : "STANDBY"));
+    char cap[256] = "";
+    int capAlert = 0, capListen = 0;
+    int i;
+    int barsX = card.left + 148;
+    int barsW = (card.right - 14) - barsX;
+    int midY = (card.top + card.bottom) / 2;
+    int maxHalfH = (card.bottom - card.top) / 2 - 7;
+
+    if (maxHalfH < 6)
+        maxHalfH = 6;
+
+    UiDrawRoundedRect(hdc, card, 8, g_ui.bgCard, listening ? g_ui.okText : (speaking ? g_ui.accent : g_ui.border), 1);
+
+    /* Left status pill + state dot */
+    {
+        RECT pill = {card.left + 10, card.top + 11, card.left + 138, card.top + 35};
+        HBRUSH db = CreateSolidBrush(barCol);
+        HBRUSH ob = (HBRUSH)SelectObject(hdc, db);
+        HPEN op = (HPEN)SelectObject(hdc, GetStockObject(NULL_PEN));
+        UiDrawRoundedRect(hdc, pill, 6, UiBlendColor(barCol, g_ui.bgCard, 36), barCol, 1);
+        Ellipse(hdc, pill.left + 8, pill.top + 8, pill.left + 16, pill.top + 16);
+        SelectObject(hdc, op);
+        SelectObject(hdc, ob);
+        DeleteObject(db);
+
+        pill.left += 20;
+        SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+        SetTextColor(hdc, barCol);
+        DrawTextA(hdc, stateLabel, -1, &pill, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    }
+
+    /* Animated 32-bar symmetric spectrum / waveform */
+    if (barsW > 80)
+    {
+        int nBars = 32;
+        int step = barsW / nBars;
+        int barW = step - 3;
+        if (barW < 2) barW = 2;
+
+        /* Subtle center baseline */
+        {
+            HPEN bp = CreatePen(PS_SOLID, 1, UiBlendColor(barCol, g_ui.bgCard, 55));
+            HPEN obp = (HPEN)SelectObject(hdc, bp);
+            MoveToEx(hdc, barsX, midY, NULL);
+            LineTo(hdc, barsX + nBars * step, midY);
+            SelectObject(hdc, obp);
+            DeleteObject(bp);
+        }
+
+        for (i = 0; i < nBars; i++)
+        {
+            double env = 1.0 - fabs(((double)i - 15.5) / 16.5);
+            double target = 0.08;
+            if (listening)
+            {
+                double phase = (double)g_ttsWaveTick * 0.42 + (double)i * 0.55;
+                double base = sndActive ? 0.85 : 0.40;
+                target = base * env * (0.45 + 0.55 * fabs(sin(phase) * cos(phase * 0.47)));
+            }
+            else if (speaking)
+            {
+                double phase = (double)g_ttsWaveTick * 0.52 + (double)wordPos * 0.31 + (double)i * 0.62;
+                target = 0.92 * env * (0.30 + 0.70 * fabs(sin(phase) * sin(phase * 0.37 + 1.1)));
+            }
+            else
+            {
+                double phase = (double)g_ttsWaveTick * 0.14 + (double)i * 0.32;
+                target = 0.08 + 0.07 * env * (0.5 + 0.5 * sin(phase));
+            }
+
+            g_ttsWaveBars[i] = g_ttsWaveBars[i] * 0.55 + target * 0.45;
+            {
+                int halfH = (int)(g_ttsWaveBars[i] * (double)maxHalfH);
+                if (halfH < 1) halfH = 1;
+                {
+                    RECT br = {barsX + i * step, midY - halfH, barsX + i * step + barW, midY + halfH + 1};
+                    HBRUSH fbr = CreateSolidBrush(UiBlendColor(barCol, g_ui.bgCard, speaking || listening ? 235 : 130));
+                    FillRect(hdc, &br, fbr);
+                    DeleteObject(fbr);
+                }
+            }
+        }
+    }
+
+    /* Bottom caption strip inside waveform card if space permits */
+    if (TtsGetHudCaption(cap, sizeof(cap), &capListen, &capAlert) && cap[0])
+    {
+        RECT cr = {card.left + 12, card.bottom - 16, card.right - 12, card.bottom - 2};
+        SelectObject(hdc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+        SetTextColor(hdc, capAlert ? g_ui.alertText : g_ui.textSecondary);
+        DrawTextA(hdc, cap, -1, &cr, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    }
+}
+
 static LRESULT CALLBACK TtsCommsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     switch (msg)
@@ -2739,51 +4487,72 @@ static LRESULT CALLBACK TtsCommsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
     case WM_CREATE:
     {
         HINSTANCE hi = GetModuleHandle(NULL);
-        const char *btnLabels[6] = {"Full Sitrep", "Threat Check", "Top Culprits", "Trim RAM", "Stand Down 5m", "Radio Check"};
-        int btnIds[6] = {IDC_COMMS_SITREP, IDC_COMMS_THREATS, IDC_COMMS_CULPRITS, IDC_COMMS_TRIM, IDC_COMMS_SILENCE, IDC_COMMS_RADIOCHK};
+        const char *btnLabels[7] = {"PTT Listen", "Full Sitrep", "Threat Check", "Top Culprits", "Trim RAM", "Stand Down 5m", "Radio Check"};
+        int btnIds[7] = {IDC_COMMS_PTT, IDC_COMMS_SITREP, IDC_COMMS_THREATS, IDC_COMMS_CULPRITS, IDC_COMMS_TRIM, IDC_COMMS_SILENCE, IDC_COMMS_RADIOCHK};
         int i;
 
-        for (i = 0; i < 6; i++)
+        for (i = 0; i < 7; i++)
         {
             g_hCommsBtn[i] = CreateWindowExA(0, "BUTTON", btnLabels[i],
                                              WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
-                                             16 + i * 114, 52, 108, 30, hwnd, (HMENU)(UINT_PTR)btnIds[i], hi, NULL);
+                                             16 + i * 100, 114, 94, 28, hwnd, (HMENU)(UINT_PTR)btnIds[i], hi, NULL);
             UiEnableHoverButton(g_hCommsBtn[i]);
         }
 
         g_hCommsLog = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "",
                                       WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_READONLY | WS_VSCROLL | ES_AUTOVSCROLL,
-                                      16, 94, 680, 310, hwnd, (HMENU)(UINT_PTR)IDC_COMMS_LOG, hi, NULL);
+                                      16, 152, 696, 260, hwnd, (HMENU)(UINT_PTR)IDC_COMMS_LOG, hi, NULL);
         if (g_hCommsLog && hFontMonitor)
             SendMessageA(g_hCommsLog, WM_SETFONT, (WPARAM)hFontMonitor, TRUE);
 
         g_hCommsInput = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "",
                                         WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
-                                        16, 414, 560, 28, hwnd, (HMENU)(UINT_PTR)IDC_COMMS_INPUT, hi, NULL);
+                                        16, 422, 576, 28, hwnd, (HMENU)(UINT_PTR)IDC_COMMS_INPUT, hi, NULL);
         if (g_hCommsInput && g_fontBody)
             SendMessageA(g_hCommsInput, WM_SETFONT, (WPARAM)g_fontBody, TRUE);
 
-        g_hCommsBtn[6] = CreateWindowExA(0, "BUTTON", "Transmit",
+        g_hCommsBtn[7] = CreateWindowExA(0, "BUTTON", "Transmit",
                                          WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON | BS_OWNERDRAW,
-                                         584, 413, 112, 30, hwnd, (HMENU)(UINT_PTR)IDC_COMMS_SEND, hi, NULL);
-        UiEnableHoverButton(g_hCommsBtn[6]);
+                                         600, 421, 112, 30, hwnd, (HMENU)(UINT_PTR)IDC_COMMS_SEND, hi, NULL);
+        UiEnableHoverButton(g_hCommsBtn[7]);
 
         TtsCommsRefreshLog();
-        SetTimer(hwnd, 1, 500, NULL);
+        g_ttsWaveFastTimer = 0;
+        SetTimer(hwnd, 1, 300, NULL);
         SetFocus(g_hCommsInput);
         return 0;
     }
     case WM_TIMER:
+    {
+        int active = (InterlockedCompareExchange(&g_ttsSpeakingNow, 0, 0) != 0) || TtsIsPttListening();
+        g_ttsWaveTick++;
+        if (active && !g_ttsWaveFastTimer)
+        {
+            g_ttsWaveFastTimer = 1;
+            SetTimer(hwnd, 1, 60, NULL);
+        }
+        else if (!active && g_ttsWaveFastTimer)
+        {
+            g_ttsWaveFastTimer = 0;
+            SetTimer(hwnd, 1, 300, NULL);
+        }
         if (g_commsDisplayedRev != g_ttsCommsRev)
             TtsCommsRefreshLog();
+        {
+            RECT rc, wr;
+            GetClientRect(hwnd, &rc);
+            SetRect(&wr, 0, 0, rc.right, 110);
+            InvalidateRect(hwnd, &wr, FALSE);
+        }
         return 0;
+    }
     case WM_SIZE:
     {
         RECT rc;
         GetClientRect(hwnd, &rc);
-        if (g_hCommsLog) MoveWindow(g_hCommsLog, 16, 94, rc.right - 32, rc.bottom - 148, TRUE);
+        if (g_hCommsLog) MoveWindow(g_hCommsLog, 16, 152, rc.right - 32, rc.bottom - 206, TRUE);
         if (g_hCommsInput) MoveWindow(g_hCommsInput, 16, rc.bottom - 44, rc.right - 152, 28, TRUE);
-        if (g_hCommsBtn[6]) MoveWindow(g_hCommsBtn[6], rc.right - 128, rc.bottom - 45, 112, 30, TRUE);
+        if (g_hCommsBtn[7]) MoveWindow(g_hCommsBtn[7], rc.right - 128, rc.bottom - 45, 112, 30, TRUE);
         InvalidateRect(hwnd, NULL, FALSE);
         return 0;
     }
@@ -2795,6 +4564,7 @@ static LRESULT CALLBACK TtsCommsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
         if (dis && dis->CtlType == ODT_BUTTON)
         {
             int acc = (dis->CtlID == IDC_COMMS_SEND) ||
+                      (dis->CtlID == IDC_COMMS_PTT && TtsIsPttListening()) ||
                       (dis->CtlID == IDC_COMMS_SILENCE && TtsIsRadioSilent());
             UiDrawToolbarButton(dis, acc);
             return TRUE;
@@ -2804,23 +4574,43 @@ static LRESULT CALLBACK TtsCommsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
     case WM_PAINT:
     {
         PAINTSTRUCT ps;
-        HDC dc = BeginPaint(hwnd, &ps);
+        HDC paint = BeginPaint(hwnd, &ps);
         RECT rc;
+        HDC dc;
         HBRUSH br;
         GetClientRect(hwnd, &rc);
+        dc = UiBackBufferBegin(&g_ttsWaveBB, paint, rc.right, rc.bottom);
+        if (!dc) dc = paint;
+
         br = CreateSolidBrush(g_ui.bgWindow);
         FillRect(dc, &rc, br);
         DeleteObject(br);
         SetBkMode(dc, TRANSPARENT);
         {
-            char hdr[160];
-            RECT tr = {16, 12, rc.right - 16, 40};
-            snprintf(hdr, sizeof(hdr), "WinMon Tactical Comms  |  Callsign: %s  |  %s",
-                     TtsCallsign(), TtsIsRadioSilent() ? "RADIO SILENCE" : "CHANNEL OPEN");
+            char hdr[220];
+            const char *engName = (g_voiceConfig.engineMode == TTS_ENGINE_HTTP) ? "Neural HTTP"
+                                : (g_voiceConfig.engineMode == TTS_ENGINE_PIPER) ? "Piper CLI"
+                                : "SAPI 5";
+            RECT tr = {16, 10, rc.right - 16, 36};
+            snprintf(hdr, sizeof(hdr), "WinMon Tactical Comms  |  %s  |  Engine: %s%s%s  |  %s",
+                     TtsCallsign(), engName,
+                     g_voiceConfig.radioFx ? " [FX]" : "",
+                     g_voiceConfig.audioDucking ? " [DUCK]" : "",
+                     TtsIsPttListening() ? "PTT LISTENING"
+                                         : (TtsIsRadioSilent() ? "RADIO SILENCE" : "CHANNEL OPEN"));
             SelectObject(dc, g_fontHeading ? g_fontHeading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
-            SetTextColor(dc, TtsIsRadioSilent() ? g_ui.warnText : g_ui.textPrimary);
+            SetTextColor(dc, TtsIsPttListening() ? g_ui.okText : (TtsIsRadioSilent() ? g_ui.warnText : g_ui.textPrimary));
             DrawTextA(dc, hdr, -1, &tr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
         }
+
+        /* Live Double-Buffered Waveform Visualizer Card */
+        {
+            RECT waveRc = {16, 42, rc.right - 16, 104};
+            TtsCommsDrawWaveform(dc, waveRc);
+        }
+
+        if (dc != paint)
+            BitBlt(paint, 0, 0, rc.right, rc.bottom, dc, 0, 0, SRCCOPY);
         EndPaint(hwnd, &ps);
         return 0;
     }
@@ -2838,6 +4628,15 @@ static LRESULT CALLBACK TtsCommsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
                 SetFocus(g_hCommsInput);
                 return 0;
             }
+            case IDC_COMMS_PTT:
+                if (!g_voiceConfig.pttAtivo)
+                {
+                    g_voiceConfig.pttAtivo = 1;
+                    TtsGravarConfig();
+                }
+                TtsTriggerPtt();
+                InvalidateRect(g_hCommsBtn[0], NULL, FALSE);
+                return 0;
             case IDC_COMMS_SITREP:   TtsCommsExecuteDirective("sitrep"); return 0;
             case IDC_COMMS_THREATS:  TtsCommsExecuteDirective("threats"); return 0;
             case IDC_COMMS_CULPRITS: TtsCommsExecuteDirective("culprits"); return 0;
@@ -2856,6 +4655,7 @@ static LRESULT CALLBACK TtsCommsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
         g_hTtsCommsWnd = NULL;
         return 0;
     case WM_DESTROY:
+        UiBackBufferFree(&g_ttsWaveBB);
         g_hTtsCommsWnd = NULL;
         g_hCommsLog = g_hCommsInput = NULL;
         return 0;
@@ -2890,7 +4690,7 @@ void TtsAbrirCommsConsole(HWND hwndPai)
         0, "WinMonTtsCommsClass",
         "WinMon — Tactical Comms Console",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN,
-        CW_USEDEFAULT, CW_USEDEFAULT, 728, 496,
+        CW_USEDEFAULT, CW_USEDEFAULT, 744, 520,
         hwndPai, NULL, GetModuleHandle(NULL), NULL);
     if (g_hTtsCommsWnd)
         UiApplyWindowFrame(g_hTtsCommsWnd);
@@ -2903,4 +4703,5 @@ void TtsCommsCleanup(void)
         DestroyWindow(g_hTtsCommsWnd);
         g_hTtsCommsWnd = NULL;
     }
+    UiBackBufferFree(&g_ttsWaveBB);
 }
