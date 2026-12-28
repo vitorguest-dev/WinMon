@@ -902,9 +902,18 @@ static void CpRebuildList(const char *rawQuery)
     CpAddIfMatch(query, "Security & Privacy Inspector",
                  "Camera/Mic radar, Authenticode verifier, SHA-256 & File Lock Finder", "SUITE", "",
                  CP_ACT_CMD, ID_SECURITY_INSP, 0, NULL);
-    CpAddIfMatch(query, "Remote Mobile Dashboard + QR Code",
-                 "Live HTTP/SSE server to monitor & control PC from your phone", "SUITE", "",
+    CpAddIfMatch(query, "Remote Mobile Dashboard + QR Code + Prometheus /metrics",
+                 "Live HTTP/SSE server, Prometheus /metrics & JSON API (/api/v1/*)", "SUITE", "",
                  CP_ACT_CMD, ID_REMOTE_DASH, 0, NULL);
+    CpAddIfMatch(query, "Native Webhooks — Discord, Slack, ntfy & JSON Alerts",
+                 "Configure WinHTTP remote alert notifications with cooldown", "SUITE", "",
+                 CP_ACT_CMD, ID_WEBHOOK_CONFIG, 0, NULL);
+    CpAddIfMatch(query, "Gaming, Power & Audio Lab — ETW FPS, Battery Watts & WASAPI VU",
+                 "Anti-cheat safe DXGI FPS/1% Low, Battery Wear/Wake-Ups & HID Hz", "SUITE", "Ctrl+Y",
+                 CP_ACT_CMD, ID_GAMING_POWER_LAB, 0, NULL);
+    CpAddIfMatch(query, "Security & Forensics Pro — DNS ETW, Baseline Diff, BSOD & Handles",
+                 "Process-to-Domain DNS logger, System Diff, Minidump & Handle Finder", "SUITE", "Ctrl+I",
+                 CP_ACT_CMD, ID_FORENSICS_PRO, 0, NULL);
     CpAddIfMatch(query, "Network Extras — Bandwidth, Port Scanner & Diagnostics",
                  "Open WinMon Network Extras floating toolkit", "SUITE", "",
                  CP_ACT_CMD, ID_NET_EXTRAS, 0, NULL);

@@ -60,7 +60,9 @@ The main window is organized into 15 primary tabs (**Overview, CPU, Memory, Temp
 | **8 Themes, Credits & Headless CLI Mode** | 8 full UI themes (**Dark, Light, OLED, System, Cyberpunk, Nord, Emerald, Solarized**), dedicated **Credits** window in Settings for contributors, family and friends, upgraded Overview Quick Suite Dock, and headless CLI automation (`--version`, `--help`, `--health`, `--audit <file.html>`) |
 | **WinMon NetPro Suite (`Ctrl+N`)** | 9-tab network engineering suite: Live MTR (ECMP + CSV), Raw Socket Packet Sniffer (`SIO_RCVALL` + dissector + `.pcap` Wireshark export), Wi-Fi Spectrum Analyzer (2.4/5 GHz GDI channel map), DNS Pro (RFC 1035 wire `dig`, propagation, DoH/Leak test), HTTP/TLS Waterfall (headers + X.509), Bufferbloat (A+-F) + Mini-iPerf LAN, ARP Guard (MITM/spoofing detection), Recon and Audit (RDAP/WHOIS + Banner Grab + Listening Ports), and VLSM / IPv6 Subnetter |
 | **Security and Privacy Inspector** | Real-time camera/microphone usage radar, Authenticode signature verifier (`WinVerifyTrust`), SHA-256 (CNG) + VirusTotal lookup, and Restart Manager locked-file finder |
-| **Remote Mobile Dashboard** | Embedded Winsock2 HTTP/SSE server + pure-C ISO 18004 QR Code renderer for real-time phone monitoring and PIN-protected remote actions |
+| **Remote Mobile Dashboard, Prometheus & Webhooks** | Embedded Winsock2 HTTP/SSE server + pure-C ISO 18004 QR Code renderer for phone monitoring, Prometheus `/metrics` exporter, versioned JSON API (`/api/v1/metrics`, `/api/v1/health`, `/api/v1/processes`), and native `WinHTTP` Webhooks (Discord, Slack, ntfy.sh, Generic JSON) |
+| **Gaming, Power & Audio Lab (`Ctrl+Y`)** | Anti-cheat safe ETW DXGI/D3D FPS & Frame-Time monitor (FPS, 1% Low, 0.1% Low, waveform + HUD Overlay FPS column), Battery Wattmeter & Wear/Cycles (`IOCTL_BATTERY`) + Wake-Up/Power Requests inspector, WASAPI per-process Audio VU Radar, and HID Mouse Polling Rate (Hz) tester |
+| **Security & Forensics Pro (`Ctrl+I`)** | Live Process-to-Domain DNS Logger (`ETW Microsoft-Windows-DNS-Client`), System Baseline & Drift Detector (`Drivers`/`Services`/`Autoruns`/`hosts` diff), BSOD Minidump Analyzer (Kernel `PAGEDU64` & User `MDMP` via `dbghelp.dll`), and Global Handle Inspector (`NtQuerySystemInformation`) |
 | **Overlay, Compact Mode and Voice Assistant** | Always-on-top customizable HUD overlay with multi-profile persistence, transparency, and click-through; compact floating mini-mode (`Ctrl+K`); native SAPI 5 / OneCore TTS assistant with priority queue and fullscreen quiet mode |
 
 > Hardware metric availability (CPU/drive temperatures, GPU engines, fan RPM) depends on platform sensors, drivers, and Windows WMI/PDH providers.
@@ -240,6 +242,8 @@ WinMon/
 | `30_control_center.{c,h}` | Windows Internals Control Center (`Ctrl+U`): Kernel Drivers, Scheduled Tasks XML Auditor, USB/PnP Live Monitor, and Security Posture / Hosts / Env Audit |
 | `31_profiles_bottleneck.{c,h}` | Smart Workload Profiles & Bottleneck Lab (`Ctrl+B`): Game/Creator/Silent profiles, 5-axis GDI radar chart, bottleneck verdict, and Per-App Session Profiler |
 | `32_filewatcher_storage.{c,h}` | Live File Watcher (`ReadDirectoryChangesW`) & Safe Storage Cleanup Lab (`Ctrl+H`) with read-only scan and explicit confirmation |
+| `33_gaming_power_audio.{c,h}` | Gaming, Power & Audio Lab (`Ctrl+Y`): ETW DXGI/D3D FPS & 1% Low (integrated into HUD Overlay), Battery Wattmeter/Wear & Wake-Up Inspector, WASAPI Audio VU Radar & HID Polling Rate (Hz) |
+| `34_forensics_pro.{c,h}` | Security & Forensics Pro (`Ctrl+I`): Live ETW DNS-Client Process-to-Domain Logger, System Baseline & Drift Diff, BSOD Minidump Analyzer (`PAGEDU64`/`MDMP`), and Global Handle Inspector |
 
 ---
 
@@ -255,6 +259,8 @@ WinMon/
 | `Ctrl+U` | Open Windows Internals Control Center (Drivers, Tasks, USB, Security Audit) |
 | `Ctrl+B` | Open Smart Workload Profiles & Bottleneck Radar Lab |
 | `Ctrl+H` | Open Live File Watcher & Safe Storage Cleanup Lab |
+| `Ctrl+Y` | Open Gaming, Power & Audio Lab (ETW FPS, Battery Watts, Wake-Ups, WASAPI VU, HID Hz) |
+| `Ctrl+I` | Open Security & Forensics Pro (Live DNS ETW, Baseline Diff, BSOD Minidump, Handles) |
 | `Ctrl+N` | Open WinMon NetPro Suite (9 network engineering tools) |
 | `Ctrl+S` | Export system text snapshot |
 | `Ctrl+L` | Start / stop continuous CSV telemetry log |

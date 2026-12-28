@@ -679,6 +679,21 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             StorageLab_Open(hwnd, 0);
             return 0;
         }
+        if (LOWORD(wParam) == ID_GAMING_POWER_LAB)
+        {
+            GamingPower_Open(hwnd, 0);
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_FORENSICS_PRO)
+        {
+            ForensicsPro_Open(hwnd, 0);
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_WEBHOOK_CONFIG)
+        {
+            Webhook_OpenConfigDialog(hwnd);
+            return 0;
+        }
         if (LOWORD(wParam) == IDC_EDIT_PESQUISA_CX &&
             HIWORD(wParam) == EN_CHANGE)
         {
@@ -1043,6 +1058,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         ControlCenter_Cleanup();
         ProfilesLab_Cleanup();
         StorageLab_Cleanup();
+        GamingPower_Cleanup();
+        ForensicsPro_Cleanup();
         KillTimer(hwnd, TIMER_ID);
         /* Nao destruir a lock nem finalizar Winsock enquanto um DNS inverso
            assíncrono ainda estiver em curso. */
@@ -2037,7 +2054,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         {FVIRTKEY | FCONTROL, 'T', ID_TIMETRAVEL_DVR},
         {FVIRTKEY | FCONTROL, 'U', ID_CONTROL_CENTER},
         {FVIRTKEY | FCONTROL, 'B', ID_PROFILES_LAB},
-        {FVIRTKEY | FCONTROL, 'H', ID_STORAGE_LAB}};
+        {FVIRTKEY | FCONTROL, 'H', ID_STORAGE_LAB},
+        {FVIRTKEY | FCONTROL, 'Y', ID_GAMING_POWER_LAB},
+        {FVIRTKEY | FCONTROL, 'I', ID_FORENSICS_PRO}};
     HACCEL hAccel;
     MSG msg;
 

@@ -18,6 +18,12 @@
 #define IDC_REM_COPY         8602
 #define IDC_REM_OPEN         8603
 #define IDC_REM_NEWPIN       8604
+#define IDC_REM_PROM_COPY    8605
+#define IDC_REM_WEBHOOKS     8606
+
+#define REMOTE_PROM_MAX      8192
+#define REMOTE_HEALTH_MAX    2048
+#define REMOTE_PROCS_MAX     16384
 
 /* ------------------------------------------------------------------------- */
 /* Pure-C ISO/IEC 18004 QR Code Generator (Version 3-L 29x29 & 4-L 33x33)    */
@@ -432,6 +438,8 @@ static HWND hRemBtnToggle = NULL;
 static HWND hRemBtnCopy = NULL;
 static HWND hRemBtnOpen = NULL;
 static HWND hRemBtnPin = NULL;
+static HWND hRemBtnProm = NULL;
+static HWND hRemBtnHook = NULL;
 
 static CRITICAL_SECTION g_remLock;
 static int g_remLockReady = 0;
@@ -445,6 +453,9 @@ static char g_remPin[16] = "";
 static char g_remUrl[160] = "";
 static char g_remJson[REMOTE_JSON_MAX] = "{}";
 static char g_remNetJson[REMOTE_NET_JSON_MAX] = "{}";
+static char g_remPromText[REMOTE_PROM_MAX] = "";
+static char g_remHealthJson[REMOTE_HEALTH_MAX] = "{}";
+static char g_remProcsJson[REMOTE_PROCS_MAX] = "{\"processes\":[]}";
 static ULONGLONG g_remLastNetTick = 0;
 static char g_remFwProc[64] = "";
 static WmQrCode g_remQr;
@@ -730,9 +741,133 @@ void RemoteDash_UpdateSnapshot(void)
     }
     snprintf(buf + off, sizeof(buf) - (size_t)off, "]}");
 
-    EnterCriticalSection(&g_remLock);
-    strncpy_s(g_remJson, sizeof(g_remJson), buf, _TRUNCATE);
-    LeaveCriticalSection(&g_remLock);
+    /* Build Prometheus /metrics text, /api/v1/health, and /api/v1/processes */
+    {
+        static char promBuf[REMOTE_PROM_MAX];
+        static char healthBuf[REMOTE_HEALTH_MAX];
+        static char procsBuf[REMOTE_PROCS_MAX];
+        int poff = 0, proff = 0;
+        SystemHealthSnapshot hs;
+        GamingFpsSnapshot fpsSnap;
+        PowerBatterySnapshot pwrSnap;
+        char sumEsc[220];
+
+        HealthEngine_GetSnapshot(&hs);
+        GamingPower_GetFpsSnapshot(&fpsSnap);
+        GamingPower_GetPowerSnapshot(&pwrSnap);
+
+        RemoteDash_JsonEscape(hs.summary, sumEsc, sizeof(sumEsc));
+        snprintf(healthBuf, sizeof(healthBuf),
+                 "{\"overallScore\":%d,\"grade\":\"%s\",\"cpuScore\":%d,\"ramScore\":%d,"
+                 "\"thermalScore\":%d,\"diskScore\":%d,\"netScore\":%d,\"securityScore\":%d,"
+                 "\"samplesAnalyzed\":%llu,\"summary\":\"%s\"}",
+                 hs.overallScore, hs.grade, hs.cpuScore, hs.ramScore,
+                 hs.thermalScore, hs.diskScore, hs.netScore, hs.securityScore,
+                 (unsigned long long)hs.samplesAnalyzed, sumEsc);
+
+        poff += snprintf(promBuf + poff, sizeof(promBuf) - (size_t)poff,
+            "# HELP winmon_cpu_usage_percent Total CPU usage percentage\n"
+            "# TYPE winmon_cpu_usage_percent gauge\n"
+            "winmon_cpu_usage_percent %.2f\n"
+            "# HELP winmon_cpu_frequency_mhz Effective CPU frequency in MHz\n"
+            "# TYPE winmon_cpu_frequency_mhz gauge\n"
+            "winmon_cpu_frequency_mhz %.1f\n"
+            "# HELP winmon_ram_usage_percent Physical RAM usage percentage\n"
+            "# TYPE winmon_ram_usage_percent gauge\n"
+            "winmon_ram_usage_percent %.2f\n"
+            "# HELP winmon_gpu_usage_percent GPU 3D engine usage percentage\n"
+            "# TYPE winmon_gpu_usage_percent gauge\n"
+            "winmon_gpu_usage_percent %.2f\n"
+            "# HELP winmon_vram_used_megabytes GPU VRAM used in MB\n"
+            "# TYPE winmon_vram_used_megabytes gauge\n"
+            "winmon_vram_used_megabytes %.1f\n"
+            "# HELP winmon_vram_total_megabytes GPU VRAM total in MB\n"
+            "# TYPE winmon_vram_total_megabytes gauge\n"
+            "winmon_vram_total_megabytes %.1f\n"
+            "# HELP winmon_temperature_celsius Maximum thermal sensor temperature\n"
+            "# TYPE winmon_temperature_celsius gauge\n"
+            "winmon_temperature_celsius %.1f\n"
+            "# HELP winmon_disk_read_bytes_per_second Disk read throughput B/s\n"
+            "# TYPE winmon_disk_read_bytes_per_second gauge\n"
+            "winmon_disk_read_bytes_per_second %.0f\n"
+            "# HELP winmon_disk_write_bytes_per_second Disk write throughput B/s\n"
+            "# TYPE winmon_disk_write_bytes_per_second gauge\n"
+            "winmon_disk_write_bytes_per_second %.0f\n"
+            "# HELP winmon_network_down_bytes_per_second Network download B/s\n"
+            "# TYPE winmon_network_down_bytes_per_second gauge\n"
+            "winmon_network_down_bytes_per_second %.0f\n"
+            "# HELP winmon_network_up_bytes_per_second Network upload B/s\n"
+            "# TYPE winmon_network_up_bytes_per_second gauge\n"
+            "winmon_network_up_bytes_per_second %.0f\n"
+            "# HELP winmon_ping_milliseconds Gateway ICMP latency in ms\n"
+            "# TYPE winmon_ping_milliseconds gauge\n"
+            "winmon_ping_milliseconds %.2f\n"
+            "# HELP winmon_uptime_seconds System uptime in seconds\n"
+            "# TYPE winmon_uptime_seconds counter\n"
+            "winmon_uptime_seconds %llu\n"
+            "# HELP winmon_health_score WinMon system health score (0-100)\n"
+            "# TYPE winmon_health_score gauge\n"
+            "winmon_health_score %d\n"
+            "# HELP winmon_alert_active Whether a threshold alert is currently active\n"
+            "# TYPE winmon_alert_active gauge\n"
+            "winmon_alert_active %d\n"
+            "# HELP winmon_processes_total Number of running processes\n"
+            "# TYPE winmon_processes_total gauge\n"
+            "winmon_processes_total %d\n"
+            "# HELP winmon_fps_current Current DXGI/D3D frames per second\n"
+            "# TYPE winmon_fps_current gauge\n"
+            "winmon_fps_current %.1f\n"
+            "# HELP winmon_fps_1pct_low 1%% low FPS\n"
+            "# TYPE winmon_fps_1pct_low gauge\n"
+            "winmon_fps_1pct_low %.1f\n"
+            "# HELP winmon_battery_percent Battery charge percentage\n"
+            "# TYPE winmon_battery_percent gauge\n"
+            "winmon_battery_percent %d\n"
+            "# HELP winmon_battery_watts Battery power rate in Watts\n"
+            "# TYPE winmon_battery_watts gauge\n"
+            "winmon_battery_watts %.2f\n",
+            ultimoCpuPercent, ultimoCpuFreqMHz, ultimoRamPercent, ultimoGpuPercent,
+            ultimaVramUsadaMB >= 0.0 ? ultimaVramUsadaMB : 0.0, g_vramTotalMB,
+            tempMax, ultimoDiskRead, ultimoDiskWrite, ultimoNetDown, ultimoNetUp,
+            pingMs, (unsigned long long)upSec, hs.overallScore,
+            alertaGlobalAtivo ? 1 : 0, totalListaProcessos,
+            fpsSnap.active ? fpsSnap.fps : 0.0,
+            fpsSnap.active ? fpsSnap.fps1PctLow : 0.0,
+            pwrSnap.hasBattery ? pwrSnap.percent : -1,
+            pwrSnap.hasBattery ? pwrSnap.watts : 0.0);
+
+        proff += snprintf(procsBuf + proff, sizeof(procsBuf) - (size_t)proff,
+                          "{\"total\":%d,\"processes\":[", totalListaProcessos);
+        {
+            int limit = totalListaProcessos < 30 ? totalListaProcessos : 30;
+            for (i = 0; i < limit && proff < REMOTE_PROCS_MAX - 256; i++)
+            {
+                char nm[128];
+                RemoteDash_JsonEscape(listaProcessos[i].exeFile, nm, sizeof(nm));
+                proff += snprintf(procsBuf + proff, sizeof(procsBuf) - (size_t)proff,
+                    "%s{\"pid\":%lu,\"ppid\":%lu,\"name\":\"%s\",\"cpu\":%.2f,\"ram_mb\":%llu,"
+                    "\"disk_r_bps\":%.0f,\"disk_w_bps\":%.0f,\"net_d_bps\":%.0f,\"net_u_bps\":%.0f}",
+                    i > 0 ? "," : "",
+                    (unsigned long)listaProcessos[i].pid,
+                    (unsigned long)listaProcessos[i].ppid,
+                    nm,
+                    listaProcessos[i].cpuPercent,
+                    (unsigned long long)listaProcessos[i].memUsageMB,
+                    listaProcessos[i].diskReadBps,
+                    listaProcessos[i].diskWriteBps,
+                    listaProcessos[i].netDownBps,
+                    listaProcessos[i].netUpBps);
+            }
+        }
+        snprintf(procsBuf + proff, sizeof(procsBuf) - (size_t)proff, "]}");
+
+        EnterCriticalSection(&g_remLock);
+        strncpy_s(g_remJson, sizeof(g_remJson), buf, _TRUNCATE);
+        strncpy_s(g_remPromText, sizeof(g_remPromText), promBuf, _TRUNCATE);
+        strncpy_s(g_remHealthJson, sizeof(g_remHealthJson), healthBuf, _TRUNCATE);
+        strncpy_s(g_remProcsJson, sizeof(g_remProcsJson), procsBuf, _TRUNCATE);
+        LeaveCriticalSection(&g_remLock);
+    }
 
     /* Refresh extended network + Geo-Map + LAN snapshot every ~2 seconds */
     {
@@ -1287,7 +1422,7 @@ static DWORD WINAPI RemoteClientThread(LPVOID param)
                 }
             }
         }
-        else if (strcmp(method, "GET") == 0 && strncmp(path, "/api/metrics", 12) == 0)
+        else if (strcmp(method, "GET") == 0 && (strncmp(path, "/api/metrics", 12) == 0 || strncmp(path, "/api/v1/metrics", 15) == 0))
         {
             int auth = RemoteCheckAuth(req, path);
             if (auth != 1)
@@ -1311,6 +1446,89 @@ static DWORD WINAPI RemoteClientThread(LPVOID param)
                                 strlen(snap));
                 if (RemoteSendAll(cs, hdr, hlen))
                     RemoteSendAll(cs, snap, (int)strlen(snap));
+            }
+        }
+        else if (strcmp(method, "GET") == 0 && (strcmp(path, "/metrics") == 0 || strncmp(path, "/metrics?", 9) == 0))
+        {
+            int auth = RemoteCheckAuth(req, path);
+            if (auth != 1)
+            {
+                RemoteSendAuthError(cs, auth);
+            }
+            else
+            {
+                char *prom = (char *)malloc(REMOTE_PROM_MAX);
+                if (prom)
+                {
+                    char hdr[280];
+                    int hlen;
+                    RemoteDash_EnsureLock();
+                    EnterCriticalSection(&g_remLock);
+                    strncpy_s(prom, REMOTE_PROM_MAX, g_remPromText, _TRUNCATE);
+                    LeaveCriticalSection(&g_remLock);
+                    hlen = snprintf(hdr, sizeof(hdr),
+                                    "HTTP/1.1 200 OK\r\nContent-Type: text/plain; version=0.0.4; charset=utf-8\r\n"
+                                    "X-Content-Type-Options: nosniff\r\n"
+                                    "Cache-Control: no-store\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
+                                    strlen(prom));
+                    if (RemoteSendAll(cs, hdr, hlen))
+                        RemoteSendAll(cs, prom, (int)strlen(prom));
+                    free(prom);
+                }
+            }
+        }
+        else if (strcmp(method, "GET") == 0 && strncmp(path, "/api/v1/health", 14) == 0)
+        {
+            int auth = RemoteCheckAuth(req, path);
+            if (auth != 1)
+            {
+                RemoteSendAuthError(cs, auth);
+            }
+            else
+            {
+                char hjson[REMOTE_HEALTH_MAX];
+                char hdr[280];
+                int hlen;
+                RemoteDash_EnsureLock();
+                EnterCriticalSection(&g_remLock);
+                strncpy_s(hjson, sizeof(hjson), g_remHealthJson, _TRUNCATE);
+                LeaveCriticalSection(&g_remLock);
+                hlen = snprintf(hdr, sizeof(hdr),
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                "X-Content-Type-Options: nosniff\r\n"
+                                "Cache-Control: no-store\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
+                                strlen(hjson));
+                if (RemoteSendAll(cs, hdr, hlen))
+                    RemoteSendAll(cs, hjson, (int)strlen(hjson));
+            }
+        }
+        else if (strcmp(method, "GET") == 0 && strncmp(path, "/api/v1/processes", 17) == 0)
+        {
+            int auth = RemoteCheckAuth(req, path);
+            if (auth != 1)
+            {
+                RemoteSendAuthError(cs, auth);
+            }
+            else
+            {
+                char *pjson = (char *)malloc(REMOTE_PROCS_MAX);
+                if (pjson)
+                {
+                    char hdr[280];
+                    int hlen;
+                    RemoteDash_EnsureLock();
+                    EnterCriticalSection(&g_remLock);
+                    strncpy_s(pjson, REMOTE_PROCS_MAX, g_remProcsJson, _TRUNCATE);
+                    LeaveCriticalSection(&g_remLock);
+                    hlen = snprintf(hdr, sizeof(hdr),
+                                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                    "X-Content-Type-Options: nosniff\r\n"
+                                    "Cache-Control: no-store\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
+                                    strlen(pjson));
+                    if (RemoteSendAll(cs, hdr, hlen))
+                        RemoteSendAll(cs, pjson, (int)strlen(pjson));
+                    free(pjson);
+                }
             }
         }
         else if (strcmp(method, "GET") == 0 && strncmp(path, "/api/stream", 11) == 0)
@@ -1650,10 +1868,18 @@ static LRESULT CALLBACK RemoteDashWndProc(HWND hwnd, UINT msg, WPARAM wParam, LP
         hRemBtnPin = CreateWindowExA(0, "BUTTON", "New PIN",
                                      WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
                                      360, 388, 86, 32, hwnd, (HMENU)(UINT_PTR)IDC_REM_NEWPIN, hi, NULL);
+        hRemBtnProm = CreateWindowExA(0, "BUTTON", "Copy /metrics (Prometheus)",
+                                      WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+                                      24, 428, 210, 30, hwnd, (HMENU)(UINT_PTR)IDC_REM_PROM_COPY, hi, NULL);
+        hRemBtnHook = CreateWindowExA(0, "BUTTON", "Webhooks (Discord/Slack)...",
+                                      WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
+                                      242, 428, 204, 30, hwnd, (HMENU)(UINT_PTR)IDC_REM_WEBHOOKS, hi, NULL);
         UiEnableHoverButton(hRemBtnToggle);
         UiEnableHoverButton(hRemBtnCopy);
         UiEnableHoverButton(hRemBtnOpen);
         UiEnableHoverButton(hRemBtnPin);
+        UiEnableHoverButton(hRemBtnProm);
+        UiEnableHoverButton(hRemBtnHook);
         return 0;
     }
     case WM_ERASEBKGND:
@@ -1799,13 +2025,25 @@ static LRESULT CALLBACK RemoteDashWndProc(HWND hwnd, UINT msg, WPARAM wParam, LP
                     InvalidateRect(hwnd, NULL, FALSE);
                 }
                 return 0;
+            case IDC_REM_PROM_COPY:
+                if (g_remRunning)
+                {
+                    char pUrl[200];
+                    snprintf(pUrl, sizeof(pUrl), "http://%s:%d/metrics?pin=%s", g_remLanIp, g_remPort, g_remPin);
+                    CopiarTextoClipboard(hwnd, pUrl);
+                    TtsAnunciarAcao("Prometheus metrics URL copied.");
+                }
+                return 0;
+            case IDC_REM_WEBHOOKS:
+                Webhook_OpenConfigDialog(hwnd);
+                return 0;
             }
         }
         break;
     case WM_CLOSE:
         DestroyWindow(hwnd);
         hRemoteDlg = NULL;
-        hRemBtnToggle = hRemBtnCopy = hRemBtnOpen = hRemBtnPin = NULL;
+        hRemBtnToggle = hRemBtnCopy = hRemBtnOpen = hRemBtnPin = hRemBtnProm = hRemBtnHook = NULL;
         return 0;
     }
     return DefWindowProcA(hwnd, msg, wParam, lParam);
@@ -1840,10 +2078,323 @@ void RemoteDash_OpenDialog(HWND hwndPai)
     hRemoteDlg = CreateWindowExA(
         WS_EX_DLGMODALFRAME,
         "WinMonRemoteDashClass",
-        "WinMon — Remote Mobile Dashboard",
+        "WinMon — Remote Dashboard, Prometheus & Webhooks",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
-        CW_USEDEFAULT, CW_USEDEFAULT, 486, 474,
+        CW_USEDEFAULT, CW_USEDEFAULT, 486, 514,
         hwndPai, NULL, GetModuleHandle(NULL), NULL);
     if (hRemoteDlg)
         UiApplyWindowFrame(hRemoteDlg);
+}
+
+/* ========================================================================= */
+/* Native Webhooks Engine (Discord / Slack / Telegram / ntfy / Generic JSON) */
+/* ========================================================================= */
+
+typedef struct
+{
+    int enabled;
+    int cooldownSec;
+    int onAlerts;
+    int onAnomalies;
+    char url[512];
+} WebhookConfig;
+
+static WebhookConfig g_whCfg = {0, 30, 1, 1, ""};
+static int g_whLoaded = 0;
+static ULONGLONG g_whLastSentTick = 0;
+static volatile LONG g_whInFlight = 0;
+
+void Webhook_LoadConfig(void)
+{
+    char path[MAX_PATH];
+    CaminhoDados("winmon.ini", path, sizeof(path));
+    g_whCfg.enabled = GetPrivateProfileIntA("Webhooks", "Enabled", 0, path) ? 1 : 0;
+    g_whCfg.cooldownSec = GetPrivateProfileIntA("Webhooks", "CooldownSec", 30, path);
+    if (g_whCfg.cooldownSec < 5) g_whCfg.cooldownSec = 5;
+    if (g_whCfg.cooldownSec > 3600) g_whCfg.cooldownSec = 3600;
+    g_whCfg.onAlerts = GetPrivateProfileIntA("Webhooks", "OnAlerts", 1, path) ? 1 : 0;
+    g_whCfg.onAnomalies = GetPrivateProfileIntA("Webhooks", "OnAnomalies", 1, path) ? 1 : 0;
+    GetPrivateProfileStringA("Webhooks", "Url", "", g_whCfg.url, (DWORD)sizeof(g_whCfg.url), path);
+    g_whLoaded = 1;
+}
+
+void Webhook_SaveConfig(void)
+{
+    char path[MAX_PATH], num[32];
+    CaminhoDados("winmon.ini", path, sizeof(path));
+    WritePrivateProfileStringA("Webhooks", "Enabled", g_whCfg.enabled ? "1" : "0", path);
+    snprintf(num, sizeof(num), "%d", g_whCfg.cooldownSec);
+    WritePrivateProfileStringA("Webhooks", "CooldownSec", num, path);
+    WritePrivateProfileStringA("Webhooks", "OnAlerts", g_whCfg.onAlerts ? "1" : "0", path);
+    WritePrivateProfileStringA("Webhooks", "OnAnomalies", g_whCfg.onAnomalies ? "1" : "0", path);
+    WritePrivateProfileStringA("Webhooks", "Url", g_whCfg.url, path);
+}
+
+typedef struct
+{
+    char url[512];
+    char category[32];
+    char title[128];
+    char message[512];
+} WebhookJob;
+
+static DWORD WINAPI WebhookWorkerThread(LPVOID param)
+{
+    WebhookJob *job = (WebhookJob *)param;
+    wchar_t wUrl[512];
+    URL_COMPONENTSW uc;
+    wchar_t wHost[256], wPath[512];
+    HINTERNET hSess = NULL, hConn = NULL, hReq = NULL;
+    char payload[1536];
+    char hostName[64] = "Windows PC";
+    DWORD hostLen = sizeof(hostName);
+    char tEsc[200], mEsc[768], hEsc[96];
+    int isDiscord = 0, isSlack = 0, isNtfy = 0;
+
+    if (!job)
+    {
+        InterlockedDecrement(&g_whInFlight);
+        return 0;
+    }
+
+    GetComputerNameA(hostName, &hostLen);
+    RemoteDash_JsonEscape(job->title, tEsc, sizeof(tEsc));
+    RemoteDash_JsonEscape(job->message, mEsc, sizeof(mEsc));
+    RemoteDash_JsonEscape(hostName, hEsc, sizeof(hEsc));
+
+    if (strstr(job->url, "discord.com/api/webhooks") || strstr(job->url, "discordapp.com/api/webhooks"))
+        isDiscord = 1;
+    else if (strstr(job->url, "hooks.slack.com"))
+        isSlack = 1;
+    else if (strstr(job->url, "ntfy.sh/"))
+        isNtfy = 1;
+
+    if (isDiscord)
+    {
+        snprintf(payload, sizeof(payload),
+                 "{\"username\":\"WinMon (%s)\",\"content\":\"**[%s] %s**\\n%s\\n_CPU %.1f%% | RAM %.1f%%_\"}",
+                 hEsc, job->category, tEsc, mEsc, ultimoCpuPercent, ultimoRamPercent);
+    }
+    else if (isSlack)
+    {
+        snprintf(payload, sizeof(payload),
+                 "{\"text\":\"*WinMon [%s] %s* (%s)\\n%s (CPU %.1f%% | RAM %.1f%%)\"}",
+                 job->category, tEsc, hEsc, mEsc, ultimoCpuPercent, ultimoRamPercent);
+    }
+    else if (isNtfy)
+    {
+        snprintf(payload, sizeof(payload),
+                 "[%s] %s (%s): %s | CPU %.1f%% RAM %.1f%%",
+                 job->category, job->title, hostName, job->message, ultimoCpuPercent, ultimoRamPercent);
+    }
+    else
+    {
+        snprintf(payload, sizeof(payload),
+                 "{\"source\":\"WinMon\",\"host\":\"%s\",\"category\":\"%s\",\"title\":\"%s\","
+                 "\"message\":\"%s\",\"cpu\":%.1f,\"ram\":%.1f}",
+                 hEsc, job->category, tEsc, mEsc, ultimoCpuPercent, ultimoRamPercent);
+    }
+
+    if (MultiByteToWideChar(CP_UTF8, 0, job->url, -1, wUrl, (int)(sizeof(wUrl) / sizeof(wUrl[0]))) > 0)
+    {
+        ZeroMemory(&uc, sizeof(uc));
+        uc.dwStructSize = sizeof(uc);
+        uc.lpszHostName = wHost;
+        uc.dwHostNameLength = (DWORD)(sizeof(wHost) / sizeof(wHost[0]));
+        uc.lpszUrlPath = wPath;
+        uc.dwUrlPathLength = (DWORD)(sizeof(wPath) / sizeof(wPath[0]));
+
+        if (WinHttpCrackUrl(wUrl, 0, 0, &uc) && wHost[0])
+        {
+            hSess = WinHttpOpen(L"WinMon-Webhook/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+            if (hSess)
+            {
+                WinHttpSetTimeouts(hSess, 4000, 4000, 4000, 5000);
+                hConn = WinHttpConnect(hSess, wHost, uc.nPort, 0);
+                if (hConn)
+                {
+                    DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
+                    hReq = WinHttpOpenRequest(hConn, L"POST", wPath[0] ? wPath : L"/",
+                                              NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
+                    if (hReq)
+                    {
+                        const wchar_t *hdr = isNtfy
+                            ? L"Content-Type: text/plain; charset=utf-8\r\nTitle: WinMon Alert\r\n"
+                            : L"Content-Type: application/json; charset=utf-8\r\n";
+                        WinHttpSendRequest(hReq, hdr, (DWORD)-1L,
+                                           (LPVOID)payload, (DWORD)strlen(payload),
+                                           (DWORD)strlen(payload), 0);
+                        WinHttpReceiveResponse(hReq, NULL);
+                        WinHttpCloseHandle(hReq);
+                    }
+                    WinHttpCloseHandle(hConn);
+                }
+                WinHttpCloseHandle(hSess);
+            }
+        }
+    }
+
+    free(job);
+    InterlockedDecrement(&g_whInFlight);
+    return 0;
+}
+
+void Webhook_SendAsync(const char *category, const char *title, const char *message, int forceBypassCooldown)
+{
+    ULONGLONG now;
+    WebhookJob *job;
+    HANDLE th;
+
+    if (!g_whLoaded)
+        Webhook_LoadConfig();
+    if (!forceBypassCooldown && !g_whCfg.enabled)
+        return;
+    if (strncmp(g_whCfg.url, "http://", 7) != 0 && strncmp(g_whCfg.url, "https://", 8) != 0)
+        return;
+
+    now = GetTickCount64();
+    if (!forceBypassCooldown && g_whLastSentTick != 0 &&
+        (now - g_whLastSentTick) < (ULONGLONG)g_whCfg.cooldownSec * 1000ULL)
+        return;
+
+    if (InterlockedCompareExchange(&g_whInFlight, 0, 0) >= 4)
+        return;
+
+    job = (WebhookJob *)calloc(1, sizeof(WebhookJob));
+    if (!job)
+        return;
+
+    strncpy_s(job->url, sizeof(job->url), g_whCfg.url, _TRUNCATE);
+    strncpy_s(job->category, sizeof(job->category), category ? category : "ALERT", _TRUNCATE);
+    strncpy_s(job->title, sizeof(job->title), title ? title : "WinMon Alert", _TRUNCATE);
+    strncpy_s(job->message, sizeof(job->message), message ? message : "", _TRUNCATE);
+
+    g_whLastSentTick = now;
+    InterlockedIncrement(&g_whInFlight);
+    th = CreateThread(NULL, 0, WebhookWorkerThread, job, 0, NULL);
+    if (th)
+        CloseHandle(th);
+    else
+    {
+        InterlockedDecrement(&g_whInFlight);
+        free(job);
+    }
+}
+
+/* Native Win32 Webhook Configuration Dialog */
+#define IDC_WH_ENABLE   8620
+#define IDC_WH_URL      8621
+#define IDC_WH_COOLDOWN 8622
+#define IDC_WH_ALERTS   8623
+#define IDC_WH_TEST     8624
+
+static INT_PTR CALLBACK WebhookCfgDlgProc(HWND hDlg, UINT msg, WPARAM wp, LPARAM lp)
+{
+    (void)lp;
+    switch (msg)
+    {
+    case WM_INITDIALOG:
+    {
+        char cd[16];
+        if (!g_whLoaded) Webhook_LoadConfig();
+        CheckDlgButton(hDlg, IDC_WH_ENABLE, g_whCfg.enabled ? BST_CHECKED : BST_UNCHECKED);
+        SetDlgItemTextA(hDlg, IDC_WH_URL, g_whCfg.url);
+        snprintf(cd, sizeof(cd), "%d", g_whCfg.cooldownSec);
+        SetDlgItemTextA(hDlg, IDC_WH_COOLDOWN, cd);
+        CheckDlgButton(hDlg, IDC_WH_ALERTS, g_whCfg.onAlerts ? BST_CHECKED : BST_UNCHECKED);
+        return TRUE;
+    }
+    case WM_COMMAND:
+    {
+        int id = LOWORD(wp);
+        if (id == IDC_WH_TEST)
+        {
+            char url[512] = "";
+            GetDlgItemTextA(hDlg, IDC_WH_URL, url, (int)sizeof(url));
+            if (strncmp(url, "http://", 7) != 0 && strncmp(url, "https://", 8) != 0)
+            {
+                MessageBoxA(hDlg, "Enter a valid http:// or https:// webhook URL first\n"
+                                  "(Discord, Slack, ntfy.sh, or Generic JSON endpoint).",
+                            "WinMon Webhooks", MB_OK | MB_ICONWARNING);
+                return TRUE;
+            }
+            strncpy_s(g_whCfg.url, sizeof(g_whCfg.url), url, _TRUNCATE);
+            Webhook_SendAsync("TEST", "WinMon Webhook Test",
+                              "Connection verified from WinMon Native Workstation.", 1);
+            MessageBoxA(hDlg, "Test webhook dispatched asynchronously.", "WinMon Webhooks", MB_OK | MB_ICONINFORMATION);
+            return TRUE;
+        }
+        if (id == IDOK)
+        {
+            char cd[16] = "30";
+            g_whCfg.enabled = (IsDlgButtonChecked(hDlg, IDC_WH_ENABLE) == BST_CHECKED) ? 1 : 0;
+            g_whCfg.onAlerts = (IsDlgButtonChecked(hDlg, IDC_WH_ALERTS) == BST_CHECKED) ? 1 : 0;
+            GetDlgItemTextA(hDlg, IDC_WH_URL, g_whCfg.url, (int)sizeof(g_whCfg.url));
+            GetDlgItemTextA(hDlg, IDC_WH_COOLDOWN, cd, (int)sizeof(cd));
+            g_whCfg.cooldownSec = atoi(cd);
+            if (g_whCfg.cooldownSec < 5) g_whCfg.cooldownSec = 5;
+            if (g_whCfg.cooldownSec > 3600) g_whCfg.cooldownSec = 3600;
+            Webhook_SaveConfig();
+            EndDialog(hDlg, IDOK);
+            return TRUE;
+        }
+        if (id == IDCANCEL)
+        {
+            EndDialog(hDlg, IDCANCEL);
+            return TRUE;
+        }
+        break;
+    }
+    case WM_CLOSE:
+        EndDialog(hDlg, IDCANCEL);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+void Webhook_OpenConfigDialog(HWND hwndParent)
+{
+    static WORD dlgBuf[768];
+    WORD *p = dlgBuf;
+
+#define WH_WRITE_W(s) do { const wchar_t *_w = (s); while (*_w) *p++ = (WORD)*_w++; *p++ = 0; } while (0)
+#define WH_ALIGN()    if (((ULONG_PTR)p) & 2) p++
+#define WH_ADD(sty, ex, xx, yy, ww, hh, iid, cls, txt) \
+    do { WH_ALIGN(); { DLGITEMTEMPLATE *_i = (DLGITEMTEMPLATE *)p; \
+         _i->style = (sty); _i->dwExtendedStyle = (ex); _i->x = (xx); _i->y = (yy); \
+         _i->cx = (ww); _i->cy = (hh); _i->id = (iid); \
+         p += sizeof(DLGITEMTEMPLATE) / sizeof(WORD); } \
+         *p++ = 0xFFFF; *p++ = (cls); WH_WRITE_W(txt); *p++ = 0; } while (0)
+
+    DLGTEMPLATE *dt = (DLGTEMPLATE *)p;
+    dt->style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER | DS_SETFONT;
+    dt->dwExtendedStyle = 0;
+    dt->cdit = 9;
+    dt->x = 0; dt->y = 0; dt->cx = 276; dt->cy = 136;
+    p += sizeof(DLGTEMPLATE) / sizeof(WORD);
+    *p++ = 0; *p++ = 0;
+    WH_WRITE_W(L"WinMon — Native Webhooks (Discord / Slack / ntfy / JSON)");
+    *p++ = 9;
+    WH_WRITE_W(L"Segoe UI");
+
+    WH_ADD(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 10, 10, 240, 12, IDC_WH_ENABLE, 0x0080,
+           L"Enable native webhook notifications (WinHTTP)");
+    WH_ADD(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 10, 28, 250, 10, -1, 0x0082,
+           L"Webhook URL (Discord, Slack, ntfy.sh, or custom JSON endpoint):");
+    WH_ADD(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, 0, 10, 40, 256, 13, IDC_WH_URL, 0x0081, L"");
+    WH_ADD(WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 10, 62, 90, 10, -1, 0x0082,
+           L"Cooldown (seconds):");
+    WH_ADD(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER, 0, 104, 60, 40, 12, IDC_WH_COOLDOWN, 0x0081, L"30");
+    WH_ADD(WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 0, 10, 80, 250, 12, IDC_WH_ALERTS, 0x0080,
+           L"Dispatch automatically on CPU / RAM / Disk threshold alerts");
+
+    WH_ADD(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 10, 106, 82, 16, IDC_WH_TEST, 0x0080, L"Send Test");
+    WH_ADD(WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 0, 146, 106, 56, 16, IDOK, 0x0080, L"Save");
+    WH_ADD(WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 210, 106, 56, 16, IDCANCEL, 0x0080, L"Cancel");
+
+    DialogBoxIndirectA(GetModuleHandle(NULL), (LPDLGTEMPLATE)dlgBuf, hwndParent, WebhookCfgDlgProc);
+#undef WH_WRITE_W
+#undef WH_ALIGN
+#undef WH_ADD
 }

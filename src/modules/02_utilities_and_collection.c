@@ -103,6 +103,7 @@ void RegistarEventoAlerta(const char *recurso, double valor, double limite, cons
     char msg[256];
     snprintf(msg, sizeof(msg), "%s %.1f (limit %.1f)\nCulprit: %s", recurso, valor, limite, item.culpado);
     EnviarBalloon("System Alert", msg);
+    Webhook_SendAsync("ALERT", recurso, msg, 0);
 }
 
 void AtualizarHistoricoAlertas(void)

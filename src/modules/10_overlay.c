@@ -505,6 +505,8 @@ void RecalcOverlaySize(void)
         ncols++;
     if (OV_DISCO)
         ncols++;
+    if (GamingPower_IsFpsActive())
+        ncols++;
 
     /*
      * O overlay original foi dimensionado para poucas colunas.
@@ -929,6 +931,35 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
             snprintf(vBuf, sizeof(vBuf), "R %s/s", dBuf);
             snprintf(sBuf, sizeof(sBuf), "W %s/s", uBuf);
             col = (OvColuna){"DISK", ovPerfis[ovPerfilActivo].corTextoLabel, vBuf, sBuf, -1.0, ovPerfis[ovPerfilActivo].corBarraDisco};
+            DrawOvColuna(hdc, cx, cy, fLabel, fValor, fSub, &col);
+            cx += ovColW;
+        }
+
+        if (GamingPower_IsFpsActive())
+        {
+            GamingFpsSnapshot fs;
+            GamingPower_GetFpsSnapshot(&fs);
+            if (ovPerfis[ovPerfilActivo].mostrarSeparadores)
+            {
+                SelectObject(hdc, penSep);
+                MoveToEx(hdc, cx, cy, NULL);
+                LineTo(hdc, cx, rc.bottom - OV_PAD);
+            }
+            if (fs.fps > 0.1)
+            {
+                snprintf(vBuf, sizeof(vBuf), "%.0f fps", fs.fps);
+                snprintf(sBuf, sizeof(sBuf), "1%% %.0f", fs.fps1PctLow);
+            }
+            else
+            {
+                snprintf(vBuf, sizeof(vBuf), "-- fps");
+                snprintf(sBuf, sizeof(sBuf), "ETW idle");
+            }
+            {
+                double bPct = (fs.fps > 144.0 ? 144.0 : fs.fps) / 1.44;
+                COLORREF cFps = (fs.fps >= 60.0) ? RGB(16, 185, 129) : (fs.fps >= 30.0 ? RGB(245, 158, 11) : RGB(239, 68, 68));
+                col = (OvColuna){"FPS", ovPerfis[ovPerfilActivo].corTextoLabel, vBuf, sBuf, fs.fps > 0.1 ? bPct : -1.0, cFps};
+            }
             DrawOvColuna(hdc, cx, cy, fLabel, fValor, fSub, &col);
         }
 
@@ -1650,6 +1681,17 @@ void AtualizarMonitor()
     AutoPilot_Tick();
     Dvr_Tick();
     ProfilesLab_Tick();
+    {
+        static int s_prevFpsOv = -1;
+        int curFpsOv = GamingPower_IsFpsActive();
+        GamingPower_Tick();
+        if (curFpsOv != s_prevFpsOv)
+        {
+            s_prevFpsOv = curFpsOv;
+            if (overlayAtivo && hOverlay)
+                RecalcOverlaySize();
+        }
+    }
     if (alertaGlobalAtivo != alertaGlobalAnterior && hMainWindow)
     {
         RECT badge = {NAV_LARGURA + 12, 0, NAV_LARGURA + 170, HEADER_ALTURA};

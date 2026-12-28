@@ -566,5 +566,7 @@ extern HWND hOverlayToast;
 #include "modules/30_control_center.h"
 #include "modules/31_profiles_bottleneck.h"
 #include "modules/32_filewatcher_storage.h"
+#include "modules/33_gaming_power_audio.h"
+#include "modules/34_forensics_pro.h"
 
 #endif /* WINMON_MAIN_H */
