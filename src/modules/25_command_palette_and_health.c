@@ -914,6 +914,9 @@ static void CpRebuildList(const char *rawQuery)
     CpAddIfMatch(query, "Security & Forensics Pro — DNS ETW, Baseline Diff, BSOD & Handles",
                  "Process-to-Domain DNS logger, System Diff, Minidump & Handle Finder", "SUITE", "Ctrl+I",
                  CP_ACT_CMD, ID_FORENSICS_PRO, 0, NULL);
+    CpAddIfMatch(query, "Tactical Comms Console — Interactive Military Voice Officer",
+                 "Live radio transcript, sitrep, threat check, RAM trim & natural commands", "SUITE", "",
+                 CP_ACT_CMD, ID_VOICE_COMMS, 0, NULL);
     CpAddIfMatch(query, "Network Extras — Bandwidth, Port Scanner & Diagnostics",
                  "Open WinMon Network Extras floating toolkit", "SUITE", "",
                  CP_ACT_CMD, ID_NET_EXTRAS, 0, NULL);

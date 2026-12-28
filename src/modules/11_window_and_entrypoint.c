@@ -694,6 +694,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             Webhook_OpenConfigDialog(hwnd);
             return 0;
         }
+        if (LOWORD(wParam) == ID_VOICE_COMMS)
+        {
+            TtsAbrirCommsConsole(hwnd);
+            return 0;
+        }
         if (LOWORD(wParam) == IDC_EDIT_PESQUISA_CX &&
             HIWORD(wParam) == EN_CHANGE)
         {
@@ -1060,6 +1065,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         StorageLab_Cleanup();
         GamingPower_Cleanup();
         ForensicsPro_Cleanup();
+        TtsCommsCleanup();
         KillTimer(hwnd, TIMER_ID);
         /* Nao destruir a lock nem finalizar Winsock enquanto um DNS inverso
            assíncrono ainda estiver em curso. */

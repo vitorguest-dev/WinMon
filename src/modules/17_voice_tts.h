@@ -1,6 +1,8 @@
 #ifndef WINMON_17_VOICE_TTS_H
 #define WINMON_17_VOICE_TTS_H
 
+#define ID_VOICE_COMMS 1036
+
 void TtsIniciar(void);
 void TtsTerminar(void);
 int TtsEstaAtivo(void);
@@ -23,5 +25,7 @@ const char *UiNomeAbaLocalizado(int indice);
 void TtsAnunciarAba(int indice);
 void TtsTickMonitor(void);
 void MostrarDialogoConfigVoz(HWND hwndPai);
+void TtsAbrirCommsConsole(HWND hwndPai);
+void TtsCommsCleanup(void);
 
 #endif /* WINMON_17_VOICE_TTS_H */
