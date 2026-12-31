@@ -1,7 +1,7 @@
 #include "../winmon.h"
 
 /* ========================================================================= */
-/* 26_autopilot_rules.c — WinMon AutoPilot (Rules, ProBalance & Governance)  */
+/* 26_autopilot_rules.c - WinMon AutoPilot (Rules, ProBalance & Governance)  */
 /*   - Rule-based automation engine with sustain duration & cooldown         */
 /*   - Smart ProBalance (anti-stutter background CPU hog tamer)              */
 /*   - Safe RAM Working Set Optimizer (EmptyWorkingSet)                      */
@@ -335,7 +335,7 @@ double AutoPilot_TrimIdleWorkingSets(void)
     }
 
     g_apInterventions++;
-    ApLogAudit("RAM Optimizer trimmed %d processes — reclaimed %.1f MB", trimmedCount, totalFreed);
+    ApLogAudit("RAM Optimizer trimmed %d processes - reclaimed %.1f MB", trimmedCount, totalFreed);
     return totalFreed;
 }
 
@@ -1265,7 +1265,7 @@ static LRESULT CALLBACK ApWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                 {
                     g_apSafeMode = 0;
                     ApSaveRules();
-                    ApLogAudit("Safe Mode DISABLED by user — Autonomous mode active.");
+                    ApLogAudit("Safe Mode DISABLED by user - Autonomous mode active.");
                 }
             }
             else
@@ -1273,7 +1273,7 @@ static LRESULT CALLBACK ApWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                 g_apSafeMode = 1;
                 ApRestoreAllRestrained();
                 ApSaveRules();
-                ApLogAudit("Safe Mode ENABLED — all automatic system changes paused (Advisory only).");
+                ApLogAudit("Safe Mode ENABLED - all automatic system changes paused (Advisory only).");
             }
             ApUpdateStatusText();
             ApRefreshAuditLog();
@@ -1302,7 +1302,7 @@ static LRESULT CALLBACK ApWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
             if (MessageBoxA(hwnd,
                             "Trim unused working-set memory from idle background processes?\n"
                             "(Critical Windows processes and the active window are never touched.)",
-                            "WinMon AutoPilot — Confirm RAM Optimization",
+                            "WinMon AutoPilot - Confirm RAM Optimization",
                             MB_YESNO | MB_ICONQUESTION) != IDYES)
                 return 0;
             {
@@ -1321,7 +1321,7 @@ static LRESULT CALLBACK ApWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
             char q[128];
             int p = (id == IDC_AP_PWR_SAVER) ? 0 : (id == IDC_AP_PWR_PERF) ? 2 : 1;
             snprintf(q, sizeof(q), "Switch active Windows Power Plan to '%s'?", pNames[p]);
-            if (MessageBoxA(hwnd, q, "WinMon AutoPilot — Confirm Power Plan", MB_YESNO | MB_ICONQUESTION) != IDYES)
+            if (MessageBoxA(hwnd, q, "WinMon AutoPilot - Confirm Power Plan", MB_YESNO | MB_ICONQUESTION) != IDYES)
                 return 0;
             if (!AutoPilot_SetPowerPlan(p))
                 MessageBoxA(hwnd, "Could not switch Windows power plan on this system.", "AutoPilot", MB_OK | MB_ICONWARNING);
@@ -1361,7 +1361,7 @@ static LRESULT CALLBACK ApWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                                     "This rule uses 'Terminate Process'.\n"
                                     "Terminating an application closes it immediately without saving unsaved work.\n"
                                     "Are you sure you want to enable this rule?",
-                                    "WinMon AutoPilot — Confirm Destructive Rule",
+                                    "WinMon AutoPilot - Confirm Destructive Rule",
                                     MB_YESNO | MB_ICONWARNING) != IDYES)
                         return 0;
                 }
@@ -1457,7 +1457,7 @@ void AutoPilot_Open(HWND hwndParent)
     }
 
     g_hApWnd = CreateWindowExA(
-        0, AP_WND_CLASS, "WinMon AutoPilot — Automation Rules, ProBalance & Governance",
+        0, AP_WND_CLASS, "WinMon AutoPilot - Automation Rules, ProBalance & Governance",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 860, 560,
         hwndParent, NULL, hi, NULL);

@@ -2,7 +2,7 @@
 
 /* ========================================================================= */
 /* 38_constellation.c                                                        */
-/*   WinMon Live Process Constellation — Interactive System Graph (Ctrl+Q)   */
+/*   WinMon Live Process Constellation - Interactive System Graph (Ctrl+Q)   */
 /*   - 4 glowing resource hubs (CPU, RAM, DISK, NET) with live pulse         */
 /*   - Top 24 active processes gliding smoothly around dominant resource     */
 /*   - Animated data edges + parent-child links + node sizing by RAM         */

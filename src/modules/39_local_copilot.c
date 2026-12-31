@@ -147,8 +147,8 @@ static void CopilotOfflineAnswer(const char *prompt, char *out, size_t outSz)
     HealthEngine_GetSnapshot(&hs);
 
     off += snprintf(out + off, outSz - (size_t)off,
-                    isPt ? "[Motor Local Offline — Ollama nao detetado]\r\n"
-                         : "[Built-in Offline Engine — Ollama not running]\r\n");
+                    isPt ? "[Motor Local Offline - Ollama nao detetado]\r\n"
+                         : "[Built-in Offline Engine - Ollama not running]\r\n");
 
     if (strstr(qLow, "slow") || strstr(qLow, "lento") || strstr(qLow, "lag") || strstr(qLow, "stutter") || strstr(qLow, "gargalo"))
     {
@@ -159,14 +159,14 @@ static void CopilotOfflineAnswer(const char *prompt, char *out, size_t outSz)
         if (ultimoCpuPercent >= 75.0)
         {
             off += snprintf(out + off, outSz - (size_t)off,
-                            "- CPU alta (%.1f%%) — principal processo: %s (%.1f%%).\r\n",
+                            "- CPU alta (%.1f%%) - principal processo: %s (%.1f%%).\r\n",
                             ultimoCpuPercent, g_topCpuName[0] ? g_topCpuName : "?", g_topCpuVal);
             issues++;
         }
         if (ultimoRamPercent >= 82.0)
         {
             off += snprintf(out + off, outSz - (size_t)off,
-                            "- Pressao de RAM (%.1f%%) — maior consumidor: %s (%.0f MB).\r\n",
+                            "- Pressao de RAM (%.1f%%) - maior consumidor: %s (%.0f MB).\r\n",
                             ultimoRamPercent, g_topRamName[0] ? g_topRamName : "?", g_topRamMB);
             issues++;
         }
@@ -187,7 +187,7 @@ static void CopilotOfflineAnswer(const char *prompt, char *out, size_t outSz)
         if (maxTemp >= 85.0)
         {
             off += snprintf(out + off, outSz - (size_t)off,
-                            "- Temperatura elevada (%.0f C) — possivel thermal throttling.\r\n", maxTemp);
+                            "- Temperatura elevada (%.0f C) - possivel thermal throttling.\r\n", maxTemp);
             issues++;
         }
         if (issues == 0)
@@ -683,7 +683,7 @@ static LRESULT CALLBACK CopilotWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
             char st[128];
             strncpy_s(g_copModelStr, sizeof(g_copModelStr), first, _TRUNCATE);
             if (g_hCopModel) SetWindowTextA(g_hCopModel, g_copModelStr);
-            snprintf(st, sizeof(st), "Ollama Online (%d model%s) — %s", cnt, cnt == 1 ? "" : "s", g_copModelStr);
+            snprintf(st, sizeof(st), "Ollama Online (%d model%s) - %s", cnt, cnt == 1 ? "" : "s", g_copModelStr);
             if (g_hCopStatus) SetWindowTextA(g_hCopStatus, st);
         }
         else if (g_hCopStatus)

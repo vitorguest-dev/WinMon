@@ -50,7 +50,7 @@ The main window is organized into 15 primary tabs (**Overview, CPU, Memory, Temp
 | **Processes and Deep Process Inspector** | Virtualized process list with instant filtering, sorting, grouped view, parent/child tree view, real-time **TCP Network** and **Disk R/W (`GetProcessIoCounters`)** columns, priority/affinity controls, and a 4-tab read-only **Deep Process Inspector** (Identity/Memory/I/O/Exploit Mitigations `DEP/ASLR/CFG/ACG`, Loaded DLLs, Active Threads, Network Sockets, and TXT report export) |
 | **Connections, 3D Geo-Radar and Firewall** | Active TCP/UDP socket monitor with async reverse DNS, unusual-port highlighting, interactive **3D Orthographic Globe & 2D Natural Earth 50m map** (day/night terminator, submarine cables, orbiting satellites, major IXP/cloud hubs, async multi-hop ICMP traceroute), **ASN/Org/VPN-Proxy/Hosting IP intelligence**, persistent disk GeoIP cache, anti-overlap node spiderfy, sortable live drawer with **Ping All**, and 1-click **Process & Remote IP Windows Firewall** block/unblock with rule persistence |
 | **Command Palette and Health Engine (`Ctrl+P`)** | Spotlight-style fuzzy-search launcher covering 45+ tabs, suites, utilities, and live running processes; paired with a continuous Welford Z-score anomaly detector (0-100 Health Score, Grade A+ to F, >3.2 sigma spike attribution) and linear-regression process memory leak detector (MB/min slope) |
-| **WinMon AutoPilot (`Ctrl+G`)** | Persistent rule engine (`winmon_rules.ini`) with sustain duration and cooldown, Smart ProBalance background CPU hog tamer, RAM Working Set Optimizer (`EmptyWorkingSet`), Windows Power Plan switcher (`powrprof.dll`), and live audit log — protected by **Safe Mode ON by default** |
+| **WinMon AutoPilot (`Ctrl+G`)** | Persistent rule engine (`winmon_rules.ini`) with sustain duration and cooldown, Smart ProBalance background CPU hog tamer, RAM Working Set Optimizer (`EmptyWorkingSet`), Windows Power Plan switcher (`powrprof.dll`), and live audit log - protected by **Safe Mode ON by default** |
 | **WinMon SysLab (`Ctrl+F`)** | 5-tab forensics and benchmarking workstation: **Health and Anomalies** (GDI circular gauge + HTML diagnostic report), **Startup Manager / Autoruns** (HKCU/HKLM/Startup folders with reversible HKCU toggle and Authenticode check), **Event Log and Crash Forensics** (native `OpenEventLogA`/`ReadEventLogA` with BSOD/crash filter + CSV), **Interactive Disk Space Treemap** (async scanner + GDI treemap with drill-down), and **Hardware Benchmark Lab** (low-priority cancellable CPU 1T/MT, RAM GB/s, and Disk Seq/4K IOPS) |
 | **Latency Monitor (`Ctrl+J`)** | Non-invasive real-time micro-stutter and OS scheduler jitter monitor using `QueryPerformanceCounter` (P95/P99 latency, audio/gaming readiness verdict, live color-coded bar chart, >5 ms stutter correlation log with top culprit process, and CSV export) |
 | **Time-Travel DVR & Flight Recorder (`Ctrl+T`)** | Always-on 3,600-frame ring buffer (1 hour at 1s), interactive 4-lane GDI timeline scrubber with 1x–10x playback, anomaly/bookmark jump navigation, side-by-side Frame A vs. Frame B forensic delta diff, `.wmdvr.csv` export/import, and HTML Incident Bundle generator |
@@ -147,9 +147,9 @@ WinMon is engineered so that **no system state is modified without explicit user
 ### Persistence and Portable Mode
 
 - By default, configuration and exported reports are stored in `%APPDATA%\WinMon\` via `CaminhoDados()`:
-  - `winmon.ini` — alerts, refresh interval, visual theme/colors, tray config, overlay profiles, voice config
-  - `winmon_rules.ini` — AutoPilot Safe Mode state, ProBalance toggle, and user rules
-  - `winmon_alertas.csv` — alert history log
+  - `winmon.ini` - alerts, refresh interval, visual theme/colors, tray config, overlay profiles, voice config
+  - `winmon_rules.ini` - AutoPilot Safe Mode state, ProBalance toggle, and user rules
+  - `winmon_alertas.csv` - alert history log
   - Exported snapshots (`.txt`), telemetry logs (`.csv`), session/diagnostic reports (`.html`), packet captures (`.pcap`), and chart images (`.png`)
 - **Portable Mode:** placing an empty file named `portable.txt` next to `WinMon.exe` switches all reads and writes to the executable's directory.
 

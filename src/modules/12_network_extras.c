@@ -1,7 +1,7 @@
 #include "../winmon.h"
 
 /*
- * 12_network_extras.inc — ferramentas de rede adicionais (janela propria).
+ * 12_network_extras.inc - ferramentas de rede adicionais (janela propria).
  *
  * Ferramentas:
  *   0. Adaptadores   : placas ativas, IPs, gateway, DNS, MAC e velocidade.

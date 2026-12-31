@@ -1,7 +1,7 @@
 #include "../winmon.h"
 
 /*
- * WinMon — Windows Services Monitor
+ * WinMon - Windows Services Monitor
  *
  * Monitorização de serviços Windows através do SCM.
  * Compatível com a estrutura monolítica do WinMon.

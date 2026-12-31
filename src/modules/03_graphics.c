@@ -228,7 +228,7 @@ static void GraphExportVisibleCSV(HWND hwnd, GraphType type)
     }
     fclose(f);
     snprintf(msg, sizeof(msg), "Visible chart window (%d samples) exported to:\n%s", count, path);
-    MessageBoxA(hwnd, msg, "WinMon — Export CSV", MB_OK | MB_ICONINFORMATION);
+    MessageBoxA(hwnd, msg, "WinMon - Export CSV", MB_OK | MB_ICONINFORMATION);
 }
 
 static void GraphCopyStatsClipboard(HWND hwnd, GraphType type)

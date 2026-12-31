@@ -620,7 +620,7 @@ void LatencyMonitor_Open(HWND hwndParent)
     }
 
     g_hLmWnd = CreateWindowExA(
-        0, LM_WND_CLASS, "WinMon Latency Monitor — Real-Time Micro-Stutter & Scheduler Jitter",
+        0, LM_WND_CLASS, "WinMon Latency Monitor - Real-Time Micro-Stutter & Scheduler Jitter",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 840, 560,
         hwndParent, NULL, hi, NULL);
@@ -762,7 +762,7 @@ static void DpPopulateOverview(void)
     }
     else
     {
-        off += (size_t)snprintf(buf + off, 8192 - off, "(Access denied — protected/elevated system process)\r\n");
+        off += (size_t)snprintf(buf + off, 8192 - off, "(Access denied - protected/elevated system process)\r\n");
     }
 
     SetWindowTextA(g_hDpOverview, buf);
@@ -787,7 +787,7 @@ static void DpPopulateModules(void)
         LVITEMA lvi;
         ZeroMemory(&lvi, sizeof(lvi));
         lvi.mask = LVIF_TEXT;
-        lvi.pszText = "(Protected / elevated process — module list requires matching privileges)";
+        lvi.pszText = "(Protected / elevated process - module list requires matching privileges)";
         ListView_InsertItem(g_hDpDllLv, &lvi);
         return;
     }
@@ -1152,7 +1152,7 @@ void DeepProcInspector_Open(HWND hwndParent, DWORD pid, const char *exeName)
 
     g_dpPid = pid;
     strncpy_s(g_dpExe, sizeof(g_dpExe), (exeName && exeName[0]) ? exeName : "Process", _TRUNCATE);
-    snprintf(title, sizeof(title), "WinMon Deep Process Inspector — %s (PID %lu)", g_dpExe, (unsigned long)g_dpPid);
+    snprintf(title, sizeof(title), "WinMon Deep Process Inspector - %s (PID %lu)", g_dpExe, (unsigned long)g_dpPid);
 
     if (g_hDpWnd && IsWindow(g_hDpWnd))
     {

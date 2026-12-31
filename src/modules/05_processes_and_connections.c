@@ -855,7 +855,7 @@ void CxVerificarNovasLigacoes(void)
         char msg[180];
         snprintf(msg, sizeof(msg), "New connection from %s (PID %lu): %s",
                  bestBalloon->proc, (unsigned long)bestBalloon->pid, bestBalloon->remoto);
-        EnviarBalloon("WinMon — New Connection", msg);
+        EnviarBalloon("WinMon - New Connection", msg);
         g_cxUltimoAlerta = now;
     }
 }

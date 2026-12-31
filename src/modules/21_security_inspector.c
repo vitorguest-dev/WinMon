@@ -1390,7 +1390,7 @@ void SecurityInspector_Open(HWND hwndPai, int initialMode, DWORD inspectPid, con
         hSecDlg = CreateWindowExA(
             0,
             "WinMonSecurityInspClass",
-            "WinMon — Security & Privacy Inspector",
+            "WinMon - Security & Privacy Inspector",
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT, CW_USEDEFAULT, 820, 520,
             hwndPai, NULL, GetModuleHandle(NULL), NULL);

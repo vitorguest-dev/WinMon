@@ -758,7 +758,7 @@ static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT uMsg,
                      numGpuCounters[GPU_ENG_ENCODE] > 0 ||
                      numGpuCounters[GPU_ENG_DECODE] > 0)
             {
-                /* GPU sem engine 3D (ex: iGPU sem DX) — mostrar N/A para 3D */
+                /* GPU sem engine 3D (ex: iGPU sem DX) - mostrar N/A para 3D */
                 snprintf(vBuf, sizeof(vBuf), "N/A");
                 snprintf(sBuf, sizeof(sBuf), "No 3D engine");
                 col = (OvColuna){"GPU", ovPerfis[ovPerfilActivo].corTextoLabel, vBuf, sBuf,

@@ -428,7 +428,7 @@ void VerificarAlertasBalloon(void)
             }
         }
 
-        EnviarBalloon("WinMon — Resource Alert", msgBalloon);
+        EnviarBalloon("WinMon - Resource Alert", msgBalloon);
     }
 }
 

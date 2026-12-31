@@ -1781,12 +1781,12 @@ static DWORD WINAPI TtsWorkerThread(LPVOID arg)
                         }
                         else
                         {
-                            TtsCommsAppend("FALLBACK", "Neural/Piper engine unavailable — instant fallback to Native SAPI 5.");
+                            TtsCommsAppend("FALLBACK", "Neural/Piper engine unavailable - instant fallback to Native SAPI 5.");
                         }
                     }
                 }
 
-                /* Default Engine #0 (Native SAPI 5 / OneCore) — also guaranteed automatic fallback */
+                /* Default Engine #0 (Native SAPI 5 / OneCore) - also guaranteed automatic fallback */
                 if (!playedExtern)
                 {
                     char xmlBuf[1536];
@@ -4139,7 +4139,7 @@ void TtsTriggerPtt(void)
     InterlockedExchange(&g_ttsPttSoundActive, 0);
     InterlockedExchange(&g_ttsPttListening, 1);
 
-    TtsCommsAppend("PTT", "Microphone live (6s) — speak a directive (sitrep, cpu, ram, threats, trim, stand down)...");
+    TtsCommsAppend("PTT", "Microphone live (6s) - speak a directive (sitrep, cpu, ram, threats, trim, stand down)...");
     if (g_hTtsCommsWnd && IsWindow(g_hTtsCommsWnd))
     {
         TtsCommsRefreshLog();
@@ -4688,7 +4688,7 @@ void TtsAbrirCommsConsole(HWND hwndPai)
 
     g_hTtsCommsWnd = CreateWindowExA(
         0, "WinMonTtsCommsClass",
-        "WinMon — Tactical Comms Console",
+        "WinMon - Tactical Comms Console",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 744, 520,
         hwndPai, NULL, GetModuleHandle(NULL), NULL);

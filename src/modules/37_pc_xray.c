@@ -2,7 +2,7 @@
 
 /* ========================================================================= */
 /* 37_pc_xray.c                                                              */
-/*   WinMon PC X-Ray — Animated Live Hardware Blueprint (Ctrl+X)             */
+/*   WinMon PC X-Ray - Animated Live Hardware Blueprint (Ctrl+X)             */
 /*   - Per-core CPU thermal/load heatmap die + GHz & temperature             */
 /*   - GPU card with dual animated spinning fans + 3D/Copy/Enc/Dec + VRAM    */
 /*   - 4-DIMM RAM array with live GB fill                                    */
@@ -279,7 +279,7 @@ static void XrayPaint(HWND hwnd, HDC target)
         UiDrawRoundedRect(dc, rcCpu, 10, cardBg, cpuCol, 1);
         SelectObject(dc, fSub);
         SetTextColor(dc, cpuCol);
-        snprintf(hdr, sizeof(hdr), "CPU DIE  —  %.1f%%", ultimoCpuPercent);
+        snprintf(hdr, sizeof(hdr), "CPU DIE  -  %.1f%%", ultimoCpuPercent);
         {
             RECT r = {rcCpu.left + 12, rcCpu.top + 8, rcCpu.right - 12, rcCpu.top + 28};
             DrawTextA(dc, hdr, -1, &r, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
@@ -337,7 +337,7 @@ static void XrayPaint(HWND hwnd, HDC target)
         UiDrawRoundedRect(dc, rcRam, 10, cardBg, ramCol, 1);
         SelectObject(dc, fSub);
         SetTextColor(dc, ramCol);
-        snprintf(hdr, sizeof(hdr), "MEMORY ARRAY  —  %.1f%%", ultimoRamPercent);
+        snprintf(hdr, sizeof(hdr), "MEMORY ARRAY  -  %.1f%%", ultimoRamPercent);
         {
             RECT r = {rcRam.left + 12, rcRam.top + 8, rcRam.right - 12, rcRam.top + 28};
             DrawTextA(dc, hdr, -1, &r, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
@@ -393,7 +393,7 @@ static void XrayPaint(HWND hwnd, HDC target)
         UiDrawRoundedRect(dc, rcGpu, 10, cardBg, gpuCol, 1);
         SelectObject(dc, fSub);
         SetTextColor(dc, gpuCol);
-        snprintf(hdr, sizeof(hdr), "GPU ENGINE  —  %.1f%%", ultimoGpuPercent);
+        snprintf(hdr, sizeof(hdr), "GPU ENGINE  -  %.1f%%", ultimoGpuPercent);
         {
             RECT r = {rcGpu.left + 12, rcGpu.top + 8, rcGpu.right - 12, rcGpu.top + 28};
             DrawTextA(dc, hdr, -1, &r, DT_LEFT | DT_SINGLELINE | DT_VCENTER);

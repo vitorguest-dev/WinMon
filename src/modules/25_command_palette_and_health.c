@@ -418,7 +418,7 @@ int HealthEngine_DetectMemoryLeaks(HealthLeakSuspect *out, int maxCount)
 }
 
 /* ------------------------------------------------------------------------- */
-/* Part 2: Universal Fuzzy-Search Command Palette (Ctrl+P) — Power Edition   */
+/* Part 2: Universal Fuzzy-Search Command Palette (Ctrl+P) - Power Edition   */
 /*   - 135+ integrated WinMon, 3D Globe, NetPro, SysLab & Windows commands   */
 /*   - Category filter pills (click or Tab key) + Recent command history     */
 /*   - Inline calculator (= expr), unit converter (16gb, 1000mbps, 75c)      */
@@ -722,7 +722,7 @@ static void CpTryInlineTools(const char *query)
             else
                 snprintf(valStr, sizeof(valStr), "%.6g", res);
             snprintf(ttl, sizeof(ttl), "= %s", valStr);
-            snprintf(sub, sizeof(sub), "Calculator result (Hex: 0x%llX) — Press Enter to copy",
+            snprintf(sub, sizeof(sub), "Calculator result (Hex: 0x%llX) - Press Enter to copy",
                      (unsigned long long)(long long)res);
             CpAddRaw(ttl, sub, "CALC", "Copy", CP_ACT_COPY_TEXT, 0, 0, valStr, NULL, 2500);
         }
@@ -740,7 +740,7 @@ static void CpTryInlineTools(const char *query)
                 char t[96], s[140], c[64];
                 snprintf(c, sizeof(c), "%.2f MB", val * 1024.0);
                 snprintf(t, sizeof(t), "%.2f GB = %.0f MB = %.4f TB", val, val * 1024.0, val / 1024.0);
-                snprintf(s, sizeof(s), "Binary storage (%.0f MiB / %.2f GB decimal) — Enter to copy", val * 1024.0, val * 1.073741824);
+                snprintf(s, sizeof(s), "Binary storage (%.0f MiB / %.2f GB decimal) - Enter to copy", val * 1024.0, val * 1.073741824);
                 CpAddRaw(t, s, "CALC", "Copy", CP_ACT_COPY_TEXT, 0, 0, c, NULL, 2200);
             }
             else if (_stricmp(end, "mb") == 0)
@@ -748,7 +748,7 @@ static void CpTryInlineTools(const char *query)
                 char t[96], s[140], c[64];
                 snprintf(c, sizeof(c), "%.3f GB", val / 1024.0);
                 snprintf(t, sizeof(t), "%.0f MB = %.3f GB = %.0f KB", val, val / 1024.0, val * 1024.0);
-                snprintf(s, sizeof(s), "Memory / Storage conversion — Press Enter to copy");
+                snprintf(s, sizeof(s), "Memory / Storage conversion - Press Enter to copy");
                 CpAddRaw(t, s, "CALC", "Copy", CP_ACT_COPY_TEXT, 0, 0, c, NULL, 2200);
             }
             else if (_stricmp(end, "mbps") == 0)
@@ -756,7 +756,7 @@ static void CpTryInlineTools(const char *query)
                 char t[96], s[140], c[64];
                 snprintf(c, sizeof(c), "%.2f MB/s", val / 8.0);
                 snprintf(t, sizeof(t), "%.1f Mbps = %.2f MB/s (%.3f Gbps)", val, val / 8.0, val / 1000.0);
-                snprintf(s, sizeof(s), "Network bandwidth conversion — Press Enter to copy");
+                snprintf(s, sizeof(s), "Network bandwidth conversion - Press Enter to copy");
                 CpAddRaw(t, s, "CALC", "Copy", CP_ACT_COPY_TEXT, 0, 0, c, NULL, 2200);
             }
             else if (_stricmp(end, "c") == 0 || _stricmp(end, "degc") == 0)
@@ -765,7 +765,7 @@ static void CpTryInlineTools(const char *query)
                 double f = val * 9.0 / 5.0 + 32.0;
                 snprintf(c, sizeof(c), "%.1f F", f);
                 snprintf(t, sizeof(t), "%.1f C = %.1f F = %.2f K", val, f, val + 273.15);
-                snprintf(s, sizeof(s), "Temperature conversion — Press Enter to copy");
+                snprintf(s, sizeof(s), "Temperature conversion - Press Enter to copy");
                 CpAddRaw(t, s, "CALC", "Copy", CP_ACT_COPY_TEXT, 0, 0, c, NULL, 2200);
             }
             else if (_stricmp(end, "f") == 0)
@@ -774,7 +774,7 @@ static void CpTryInlineTools(const char *query)
                 double cv = (val - 32.0) * 5.0 / 9.0;
                 snprintf(c, sizeof(c), "%.1f C", cv);
                 snprintf(t, sizeof(t), "%.1f F = %.1f C = %.2f K", val, cv, cv + 273.15);
-                snprintf(s, sizeof(s), "Temperature conversion — Press Enter to copy");
+                snprintf(s, sizeof(s), "Temperature conversion - Press Enter to copy");
                 CpAddRaw(t, s, "CALC", "Copy", CP_ACT_COPY_TEXT, 0, 0, c, NULL, 2200);
             }
         }
@@ -887,16 +887,16 @@ static void CpRebuildList(const char *rawQuery)
     /* ===================================================================== */
     /* 1. FLAGSHIP SUITES (8)                                                */
     /* ===================================================================== */
-    CpAddIfMatch(query, "WinMon SysLab — Health, Startup, Events, Treemap & Benchmarks",
+    CpAddIfMatch(query, "WinMon SysLab - Health, Startup, Events, Treemap & Benchmarks",
                  "Open 5-tab Forensics & Hardware Benchmark Workstation", "SUITE", "Ctrl+F",
                  CP_ACT_SYSLAB_TAB, 0, 0, NULL);
-    CpAddIfMatch(query, "WinMon AutoPilot — Automation Rules, ProBalance & RAM Optimizer",
+    CpAddIfMatch(query, "WinMon AutoPilot - Automation Rules, ProBalance & RAM Optimizer",
                  "Automated process priority, working set trimmer & power plans", "SUITE", "Ctrl+G",
                  CP_ACT_CMD, ID_AUTOPILOT_SUITE, 0, NULL);
-    CpAddIfMatch(query, "WinMon NetPro Suite — 9 Network Engineering Tools",
+    CpAddIfMatch(query, "WinMon NetPro Suite - 9 Network Engineering Tools",
                  "MTR, Packet Sniffer, Wi-Fi Spectrum, DNS, HTTP Waterfall, Speed & ARP", "SUITE", "Ctrl+N",
                  CP_ACT_NETPRO_TAB, 0, 0, NULL);
-    CpAddIfMatch(query, "Latency Monitor — Real-Time Micro-Stutter & Scheduler Jitter",
+    CpAddIfMatch(query, "Latency Monitor - Real-Time Micro-Stutter & Scheduler Jitter",
                  "Detect OS scheduling spikes (>5ms) & real-time audio/gaming readiness", "SUITE", "Ctrl+J",
                  CP_ACT_CMD, ID_LATENCY_MONITOR, 0, NULL);
     CpAddIfMatch(query, "Security & Privacy Inspector",
@@ -905,16 +905,16 @@ static void CpRebuildList(const char *rawQuery)
     CpAddIfMatch(query, "Remote Mobile Dashboard + QR Code + Prometheus /metrics",
                  "Live HTTP/SSE server, Prometheus /metrics & JSON API (/api/v1/*)", "SUITE", "",
                  CP_ACT_CMD, ID_REMOTE_DASH, 0, NULL);
-    CpAddIfMatch(query, "Native Webhooks — Discord, Slack, ntfy & JSON Alerts",
+    CpAddIfMatch(query, "Native Webhooks - Discord, Slack, ntfy & JSON Alerts",
                  "Configure WinHTTP remote alert notifications with cooldown", "SUITE", "",
                  CP_ACT_CMD, ID_WEBHOOK_CONFIG, 0, NULL);
-    CpAddIfMatch(query, "Gaming, Power & Audio Lab — ETW FPS, Battery Watts & WASAPI VU",
+    CpAddIfMatch(query, "Gaming, Power & Audio Lab - ETW FPS, Battery Watts & WASAPI VU",
                  "Anti-cheat safe DXGI FPS/1% Low, Battery Wear/Wake-Ups & HID Hz", "SUITE", "Ctrl+Y",
                  CP_ACT_CMD, ID_GAMING_POWER_LAB, 0, NULL);
-    CpAddIfMatch(query, "Security & Forensics Pro — DNS ETW, Baseline Diff, BSOD & Handles",
+    CpAddIfMatch(query, "Security & Forensics Pro - DNS ETW, Baseline Diff, BSOD & Handles",
                  "Process-to-Domain DNS logger, System Diff, Minidump & Handle Finder", "SUITE", "Ctrl+I",
                  CP_ACT_CMD, ID_FORENSICS_PRO, 0, NULL);
-    CpAddIfMatch(query, "Window Manager & Multitasking — Switcher, Snap, Auto-Tile & Workspaces",
+    CpAddIfMatch(query, "Window Manager & Multitasking - Switcher, Snap, Auto-Tile & Workspaces",
                  "Live window CPU/RAM switcher, multi-monitor snap, Pin Top (Ctrl+Shift+T) & layouts", "SUITE", "Ctrl+W",
                  CP_ACT_CMD, ID_WINDOW_MANAGER, 0, NULL);
     CpAddIfMatch(query, "Multitasking: Auto-Tile Visible Windows on Current Monitor",
@@ -944,27 +944,27 @@ static void CpRebuildList(const char *rawQuery)
     CpAddIfMatch(query, "Pop Out: Re-Dock All Floating WinMon Tabs",
                  "Return all detached WinMon windows back into the main window", "POPOUT", "",
                  CP_ACT_CMD, ID_POPOUT_REDOCK_ALL, 0, NULL);
-    CpAddIfMatch(query, "PC X-Ray — Animated Live Hardware Blueprint",
+    CpAddIfMatch(query, "PC X-Ray - Animated Live Hardware Blueprint",
                  "Per-core CPU die heatmap, spinning GPU fans, DIMM RAM array, NVMe & NIC buses", "SUITE", "Ctrl+X",
                  CP_ACT_CMD, ID_PC_XRAY, 0, NULL);
-    CpAddIfMatch(query, "Live Process Constellation — Interactive System Nervous System",
+    CpAddIfMatch(query, "Live Process Constellation - Interactive System Nervous System",
                  "Real-time visual graph linking CPU/RAM/Disk/Net hubs to active processes", "SUITE", "Ctrl+Q",
                  CP_ACT_CMD, ID_CONSTELLATION, 0, NULL);
-    CpAddIfMatch(query, "Local Telemetry Copilot — Ollama AI & Offline Diagnostics",
+    CpAddIfMatch(query, "Local Telemetry Copilot - Ollama AI & Offline Diagnostics",
                  "Ask natural-language questions backed by live WinMon telemetry (100% local)", "SUITE", "Ctrl+Z",
                  CP_ACT_CMD, ID_LOCAL_COPILOT, 0, NULL);
-    CpAddIfMatch(query, "Tactical Comms Console — Interactive Military Voice Officer",
+    CpAddIfMatch(query, "Tactical Comms Console - Interactive Military Voice Officer",
                  "Live radio transcript, sitrep, threat check, RAM trim & natural commands", "SUITE", "",
                  CP_ACT_CMD, ID_VOICE_COMMS, 0, NULL);
-    CpAddIfMatch(query, "Network Extras — Bandwidth, Port Scanner & Diagnostics",
+    CpAddIfMatch(query, "Network Extras - Bandwidth, Port Scanner & Diagnostics",
                  "Open WinMon Network Extras floating toolkit", "SUITE", "",
                  CP_ACT_CMD, ID_NET_EXTRAS, 0, NULL);
-    CpAddIfMatch(query, "3D World Globe — Live Connections, Servers & Satellites",
+    CpAddIfMatch(query, "3D World Globe - Live Connections, Servers & Satellites",
                  "Open interactive 3D Earth with global servers, satellites & traceroute", "SUITE", "",
                  CP_ACT_GLOBE, 0, 0, NULL);
 
     /* ===================================================================== */
-    /* 2. NETPRO SUITE — ALL 9 TABS + LAN (10)                               */
+    /* 2. NETPRO SUITE - ALL 9 TABS + LAN (10)                               */
     /* ===================================================================== */
     CpAddIfMatch(query, "NetPro: Live MTR (Continuous Multi-Hop Traceroute)",
                  "Real-time hop-by-hop latency, packet loss, ECMP & CSV export", "NETPRO", "",
@@ -1091,7 +1091,7 @@ static void CpRebuildList(const char *rawQuery)
     CpAddIfMatch(query, "Power: Show Active Plan & AutoPilot Stats",
                  "Display current Windows power plan & AutoPilot intervention count", "POWER", "",
                  CP_ACT_SYSTEM_UTIL, 23, 0, NULL);
-    CpAddIfMatch(query, "Optimize RAM — Trim Idle Working Sets Now",
+    CpAddIfMatch(query, "Optimize RAM - Trim Idle Working Sets Now",
                  "Safely reclaim unused RAM from background processes", "POWER", "",
                  CP_ACT_SYSTEM_UTIL, 1, 0, NULL);
     CpAddIfMatch(query, "Toggle Smart ProBalance (Anti-Stutter)",
@@ -1143,7 +1143,7 @@ static void CpRebuildList(const char *rawQuery)
                       "Open Windows Settings -> Network & Internet -> Wi-Fi", "NET", "ms-settings:network-wifi", NULL);
     CpAddShellIfMatch(query, "Open Windows Hosts File Directory",
                       "Open C:\\Windows\\System32\\drivers\\etc in Explorer", "NET", "explorer.exe", "C:\\Windows\\System32\\drivers\\etc");
-    CpAddShellIfMatch(query, "Network Diagnostics — Open ipconfig /all in CMD",
+    CpAddShellIfMatch(query, "Network Diagnostics - Open ipconfig /all in CMD",
                       "Display full IPv4/IPv6, DNS, DHCP & MAC configuration", "NET", "cmd.exe", "/k ipconfig /all");
 
     /* ===================================================================== */
@@ -1356,7 +1356,7 @@ static void CpRebuildList(const char *rawQuery)
                 continue;
             snprintf(title, sizeof(title), "Process: %s (PID %lu)",
                      listaProcessos[i].exeFile, (unsigned long)listaProcessos[i].pid);
-            snprintf(sub, sizeof(sub), "CPU %.1f%%  |  RAM %lu MB  —  Enter: History  (tip: 'kill', 'deep', 'sec', 'block')",
+            snprintf(sub, sizeof(sub), "CPU %.1f%%  |  RAM %lu MB  -  Enter: History  (tip: 'kill', 'deep', 'sec', 'block')",
                      listaProcessos[i].cpuPercent, (unsigned long)listaProcessos[i].memUsageMB);
             CpAddIfMatch(query, title, sub, "PROC", "",
                          CP_ACT_PROC_DETAIL, 0, listaProcessos[i].pid, listaProcessos[i].exeFile);
@@ -1489,7 +1489,7 @@ static void CpExecuteItem(int idx)
     {
         char msg[320];
         snprintf(msg, sizeof(msg), "Terminate process %s (PID %lu)?", it.strArg, (unsigned long)it.pid);
-        if (it.pid > 4 && MessageBoxA(parent, msg, "WinMon — Terminate Process", MB_YESNO | MB_ICONWARNING) == IDYES)
+        if (it.pid > 4 && MessageBoxA(parent, msg, "WinMon - Terminate Process", MB_YESNO | MB_ICONWARNING) == IDYES)
         {
             HANDLE hp = OpenProcess(PROCESS_TERMINATE, FALSE, it.pid);
             if (hp)

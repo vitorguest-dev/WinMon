@@ -68,7 +68,7 @@ static DnsLogEntry g_dnsRing[FP_DNS_MAX];
 static int g_dnsPos = 0;
 static int g_dnsCount = 0;
 static unsigned long g_dnsRev = 0;
-static char g_dnsStatus[128] = "Stopped — Click Start DNS Capture to log per-process DNS queries via ETW";
+static char g_dnsStatus[128] = "Stopped - Click Start DNS Capture to log per-process DNS queries via ETW";
 
 static void FpEnsureLock(void)
 {
@@ -210,7 +210,7 @@ static DWORD WINAPI FpDnsEtwThread(LPVOID param)
         EnterCriticalSection(&g_fpLock);
         if (st == ERROR_ACCESS_DENIED)
             strncpy_s(g_dnsStatus, sizeof(g_dnsStatus),
-                      "Access Denied — Run WinMon as Administrator for ETW DNS-Client capture", _TRUNCATE);
+                      "Access Denied - Run WinMon as Administrator for ETW DNS-Client capture", _TRUNCATE);
         else
             snprintf(g_dnsStatus, sizeof(g_dnsStatus), "ETW StartTrace failed (error %lu)", (unsigned long)st);
         LeaveCriticalSection(&g_fpLock);
@@ -239,7 +239,7 @@ static DWORD WINAPI FpDnsEtwThread(LPVOID param)
 
     EnterCriticalSection(&g_fpLock);
     strncpy_s(g_dnsStatus, sizeof(g_dnsStatus),
-              "LIVE — Capturing real-time Process-to-Domain DNS queries via ETW", _TRUNCATE);
+              "LIVE - Capturing real-time Process-to-Domain DNS queries via ETW", _TRUNCATE);
     LeaveCriticalSection(&g_fpLock);
 
     ProcessTrace(&g_dnsConsumer, 1, NULL, NULL);
@@ -296,7 +296,7 @@ static void FpStopDns(void)
     }
     FpEnsureLock();
     EnterCriticalSection(&g_fpLock);
-    strncpy_s(g_dnsStatus, sizeof(g_dnsStatus), "Stopped — Click Start DNS Capture to resume", _TRUNCATE);
+    strncpy_s(g_dnsStatus, sizeof(g_dnsStatus), "Stopped - Click Start DNS Capture to resume", _TRUNCATE);
     LeaveCriticalSection(&g_fpLock);
 }
 
@@ -631,7 +631,7 @@ static void FpAnalyzeDumpFile(const char *path, char *out, size_t outSz, size_t 
     hf = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     if (hf == INVALID_HANDLE_VALUE)
     {
-        *off += (size_t)snprintf(out + *off, outSz - *off, "Cannot open %s (error %lu — try Run as Administrator)\r\n\r\n",
+        *off += (size_t)snprintf(out + *off, outSz - *off, "Cannot open %s (error %lu - try Run as Administrator)\r\n\r\n",
                                  path, (unsigned long)GetLastError());
         return;
     }
@@ -810,7 +810,7 @@ static void FpScanWindowsMinidumps(void)
     if (found == 0)
     {
         snprintf(g_dumpReport + off, sizeof(g_dumpReport) - off,
-                 "No .dmp files found in %s (great news — no recent BSOD minidumps recorded, or directory requires Admin).\r\n"
+                 "No .dmp files found in %s (great news - no recent BSOD minidumps recorded, or directory requires Admin).\r\n"
                  "You can also click 'Open .dmp File...' to inspect any user-mode or kernel crash dump.", dir);
     }
 }
@@ -1354,7 +1354,7 @@ void ForensicsPro_Open(HWND hwndParent, int initialTab)
 
     g_hFpWnd = CreateWindowExA(
         0, "WinMonForensicsProClass",
-        "WinMon — Security & Forensics Pro (Ctrl+I)",
+        "WinMon - Security & Forensics Pro (Ctrl+I)",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 920, 620,
         hwndParent, NULL, GetModuleHandle(NULL), NULL);

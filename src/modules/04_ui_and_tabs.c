@@ -485,7 +485,7 @@ void MostrarAba(int indice)
     if ((indice < 1 || indice > 6) && !Popout_AnyGraphDetached())
         UiBackBufferFree(&g_uiGraphBB);
 
-    /* hGraphProcesses não tem aba própria — mantém-se sempre oculto */
+    /* hGraphProcesses não tem aba própria - mantém-se sempre oculto */
     if (hGraphProcesses)
         ShowWindow(hGraphProcesses, SW_HIDE);
 

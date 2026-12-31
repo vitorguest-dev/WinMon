@@ -6,7 +6,7 @@
 
 /* ========================================================================= */
 /* Module 33: Gaming, Power & Audio Lab (Ctrl+Y)                             */
-/*   Tab 0: FPS & Frame-Time Monitor (ETW DXGI/D3D — zero DLL injection)     */
+/*   Tab 0: FPS & Frame-Time Monitor (ETW DXGI/D3D - zero DLL injection)     */
 /*   Tab 1: Power & Battery Lab (Wattmeter, Wear/Cycles, Wake-Up Inspector)  */
 /*   Tab 2: Audio Activity Radar (WASAPI VU per process) & HID Mouse Hz      */
 /* ========================================================================= */
@@ -231,7 +231,7 @@ static DWORD WINAPI GpFpsEtwThread(LPVOID param)
         g_fpsSnap.elevatedOk = 0;
         if (st == ERROR_ACCESS_DENIED)
             strncpy_s(g_fpsSnap.status, sizeof(g_fpsSnap.status),
-                      "Access Denied — Run WinMon as Administrator for ETW DXGI FPS capture", _TRUNCATE);
+                      "Access Denied - Run WinMon as Administrator for ETW DXGI FPS capture", _TRUNCATE);
         else
             snprintf(g_fpsSnap.status, sizeof(g_fpsSnap.status),
                      "ETW StartTrace failed (error %lu)", (unsigned long)st);
@@ -268,7 +268,7 @@ static DWORD WINAPI GpFpsEtwThread(LPVOID param)
     EnterCriticalSection(&g_gpLock);
     g_fpsSnap.elevatedOk = 1;
     strncpy_s(g_fpsSnap.status, sizeof(g_fpsSnap.status),
-              "LIVE — ETW DXGI/D3D capture active (zero DLL injection)", _TRUNCATE);
+              "LIVE - ETW DXGI/D3D capture active (zero DLL injection)", _TRUNCATE);
     LeaveCriticalSection(&g_gpLock);
 
     ProcessTrace(&g_fpsConsumer, 1, NULL, NULL);
@@ -339,7 +339,7 @@ static void GpStopFps(void)
     GpEnsureLock();
     EnterCriticalSection(&g_gpLock);
     g_fpsSnap.active = 0;
-    strncpy_s(g_fpsSnap.status, sizeof(g_fpsSnap.status), "Stopped — Click Start ETW FPS to monitor DXGI/D3D games", _TRUNCATE);
+    strncpy_s(g_fpsSnap.status, sizeof(g_fpsSnap.status), "Stopped - Click Start ETW FPS to monitor DXGI/D3D games", _TRUNCATE);
     LeaveCriticalSection(&g_gpLock);
 }
 
@@ -890,7 +890,7 @@ static void GpPaintFpsTab(HDC dc, RECT rc)
         UiDrawRoundedRect(dc, sr, 8, bg, g_ui.border, 1);
         SelectObject(dc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
         SetTextColor(dc, fg);
-        DrawTextA(dc, snap.status[0] ? snap.status : "Stopped — Click Start ETW FPS to capture DXGI/D3D frame times",
+        DrawTextA(dc, snap.status[0] ? snap.status : "Stopped - Click Start ETW FPS to capture DXGI/D3D frame times",
                   -1, &sr, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
     }
 
@@ -916,7 +916,7 @@ static void GpPaintFpsTab(HDC dc, RECT rc)
         RECT hdr = {graphCard.left + 14, graphCard.top + 10, graphCard.right - 14, graphCard.top + 30};
         SelectObject(dc, g_fontSubheading ? g_fontSubheading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
         SetTextColor(dc, g_ui.textPrimary);
-        DrawTextA(dc, "Real-Time Frame-Time Waveform (ms) — Green = 60 FPS (16.6ms) | Blue = 120 FPS (8.3ms)",
+        DrawTextA(dc, "Real-Time Frame-Time Waveform (ms) - Green = 60 FPS (16.6ms) | Blue = 120 FPS (8.3ms)",
                   -1, &hdr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
     }
 
@@ -1068,7 +1068,7 @@ static void GpPaintPowerTab(HDC dc, RECT rc)
         {
             SelectObject(dc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
             SetTextColor(dc, g_ui.textMuted);
-            DrawTextA(dc, p.hasBattery ? "Collecting battery wattage samples..." : "Desktop / No ACPI Battery detected — Use Wake & Power Requests below.",
+            DrawTextA(dc, p.hasBattery ? "Collecting battery wattage samples..." : "Desktop / No ACPI Battery detected - Use Wake & Power Requests below.",
                       -1, &plot, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
         }
     }
@@ -1396,7 +1396,7 @@ void GamingPower_Open(HWND hwndParent, int initialTab)
 
     g_hGpWnd = CreateWindowExA(
         0, "WinMonGamingPowerLabClass",
-        "WinMon — Gaming, Power & Audio Lab (Ctrl+Y)",
+        "WinMon - Gaming, Power & Audio Lab (Ctrl+Y)",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 880, 600,
         hwndParent, NULL, GetModuleHandle(NULL), NULL);

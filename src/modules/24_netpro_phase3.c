@@ -2,7 +2,7 @@
 #include <stdint.h>
 
 /* ========================================================================= */
-/* 24_netpro_phase3.c — Phase 3 Security, Recon & Subnet Engineering         */
+/* 24_netpro_phase3.c - Phase 3 Security, Recon & Subnet Engineering         */
 /* ========================================================================= */
 
 static void p3_append(char *buf, size_t cap, size_t *off, const char *fmt, ...)
@@ -246,7 +246,7 @@ void NpP3_ArpGuardLoop(volatile LONG *cancelFlag, NpP3LogCb cb, void *ctx)
                              "[%02u:%02u:%02u] CRITICAL ARP SPOOFING ALERT! Gateway %s MAC changed: %s -> %s",
                              st.wHour, st.wMinute, st.wSecond, ipStr, macOld, macNew);
                     if (cb) cb(line, 1, ctx);
-                    EnviarBalloon("WinMon ARP Guard — CRITICAL", line);
+                    EnviarBalloon("WinMon ARP Guard - CRITICAL", line);
                     memcpy(gwMac, cur[c].mac, 6);
                 }
             }
@@ -630,9 +630,9 @@ void NpP3_BannerGrab(const char *hostAndPorts, char *outBuf, size_t outCap)
                 else
                 {
                     strcpy_s(banner, sizeof(banner),
-                             ports[i] == 443 ? "(TLS/HTTPS port open — use Tab 5 for X.509 cert)" :
-                             ports[i] == 3389 ? "(RDP open — binary protocol)" :
-                             ports[i] == 445 ? "(SMB open — binary protocol)" : "(open — no plaintext greeting)");
+                             ports[i] == 443 ? "(TLS/HTTPS port open - use Tab 5 for X.509 cert)" :
+                             ports[i] == 3389 ? "(RDP open - binary protocol)" :
+                             ports[i] == 445 ? "(SMB open - binary protocol)" : "(open - no plaintext greeting)");
                 }
                 p3_append(outBuf, outCap, &off, "%-7d %-8s %.110s\r\n", ports[i], "OPEN", banner);
             }

@@ -321,7 +321,7 @@ void CriarPainelProcessos(HWND hwndPai)
     LVCOLUMNA lvc;
     HINSTANCE hInst = GetModuleHandle(NULL);
 
-    /* Label "Pesquisar:" — filho directo da janela principal */
+    /* Label "Pesquisar:" - filho directo da janela principal */
     hPainelProcessos = CreateWindowExA(/* reutilizamos como label */
                                        0, "STATIC", "Search processes",
                                        WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
@@ -364,7 +364,7 @@ void CriarPainelProcessos(HWND hwndPai)
         (HMENU)(UINT_PTR)IDC_CHK_ARVORE,
         hInst, NULL);
 
-    /* ListView virtual — filho directo da janela principal */
+    /* ListView virtual - filho directo da janela principal */
     {
         INITCOMMONCONTROLSEX icc2;
         icc2.dwSize = sizeof(icc2);
@@ -431,7 +431,7 @@ void CriarPainelProcessos(HWND hwndPai)
     ListView_InsertColumn(hListViewProc, 6, &lvc);
 }
 
-/* Stub mantido para compatibilidade — posicionamento é feito em RedimensionarConteudo */
+/* Stub mantido para compatibilidade - posicionamento é feito em RedimensionarConteudo */
 void RedimensionarPainelProcessos(HWND hwndPai)
 {
     (void)hwndPai;

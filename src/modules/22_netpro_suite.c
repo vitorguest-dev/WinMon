@@ -2,7 +2,7 @@
 #include <stdint.h>
 
 /* ========================================================================= */
-/* 22_netpro_suite.c — WinMon NetPro Suite (Phase 1)                         */
+/* 22_netpro_suite.c - WinMon NetPro Suite (Phase 1)                         */
 /*   Tab 0: Live MTR (Continuous Multi-Hop ICMP Traceroute + ECMP + CSV)     */
 /*   Tab 1: Live Packet Sniffer (Raw Socket SIO_RCVALL + Dissector + .pcap)  */
 /*   Tab 2: Wi-Fi Spectrum Analyzer (2.4 / 5 GHz GDI Channel Map + Advisor)  */
@@ -2458,7 +2458,7 @@ static void NpArpToggle(void)
     InterlockedExchange(&g_arpCancel, 0);
     InterlockedExchange(&g_arpRunning, 1);
     snprintf(g_arpStatusText, sizeof(g_arpStatusText),
-             "ARP GUARD ARMED — monitoring Gateway MAC & LAN ARP cache every 2s...");
+             "ARP GUARD ARMED - monitoring Gateway MAC & LAN ARP cache every 2s...");
     g_arpThread = CreateThread(NULL, 0, NpArpWorkerThread, NULL, 0, NULL);
     if (!g_arpThread)
     {
@@ -2907,7 +2907,7 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         g_npDnsDoh = CreateWindowExA(0, "BUTTON", "DoH & Leak", WS_CHILD | BS_OWNERDRAW,
                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_DNS_DOH, hi, NULL);
         g_npDnsOut = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT",
-                                     "WinMon DNS Pro — RFC 1035 wire-protocol dig, global propagation & VPN DNS leak test.\r\n",
+                                     "WinMon DNS Pro - RFC 1035 wire-protocol dig, global propagation & VPN DNS leak test.\r\n",
                                      WS_CHILD | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_READONLY,
                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_DNS_OUT, hi, NULL);
         SendMessageA(g_npDnsDom, WM_SETFONT, (WPARAM)fUi, TRUE);
@@ -2978,7 +2978,7 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         g_npArpClear = CreateWindowExA(0, "BUTTON", "Clear Log", WS_CHILD | BS_OWNERDRAW,
                                        0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_ARP_CLEAR, hi, NULL);
         g_npArpOut = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT",
-                                     "WinMon ARP Guard — Passive MITM / ARP Spoofing & Gateway MAC Watcher.\r\n"
+                                     "WinMon ARP Guard - Passive MITM / ARP Spoofing & Gateway MAC Watcher.\r\n"
                                      "Click 'Arm ARP Guard' to continuously monitor LAN integrity, or 'ARP Snapshot' for an instant check.\r\n",
                                      WS_CHILD | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_READONLY,
                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_ARP_OUT, hi, NULL);
@@ -3743,7 +3743,7 @@ void NetPro_Open(HWND hwndParent, int initialTab)
     }
 
     g_npWnd = CreateWindowExA(0, NP_WND_CLASS,
-                              "WinMon NetPro Suite — MTR | Sniffer | Wi-Fi | DNS Pro | HTTP/TLS | Speed",
+                              "WinMon NetPro Suite - MTR | Sniffer | Wi-Fi | DNS Pro | HTTP/TLS | Speed",
                               WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                               CW_USEDEFAULT, CW_USEDEFAULT, 1080, 680,
                               hwndParent, NULL, hi, NULL);

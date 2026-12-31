@@ -275,7 +275,7 @@ static LRESULT CALLBACK PopoutWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         SetBkMode(dc, TRANSPARENT);
         oldF = (HFONT)SelectObject(dc, g_fontSubheading ? g_fontSubheading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
         SetTextColor(dc, g_ui.textPrimary);
-        snprintf(hdr, sizeof(hdr), "WinMon  —  %s%s",
+        snprintf(hdr, sizeof(hdr), "WinMon  -  %s%s",
                  (tabIdx >= 0 && tabIdx < POPOUT_MAX_TABS) ? UiNomeAbaLocalizado(tabIdx) : "Panel",
                  (tabIdx >= 0 && tabIdx < POPOUT_MAX_TABS && g_pop[tabIdx].pinned) ? "  [PINNED]" : "");
         {

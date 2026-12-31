@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 /* ========================================================================= */
-/* 23_netpro_phase2.h — Phase 2 Engines for WinMon NetPro Suite              */
+/* 23_netpro_phase2.h - Phase 2 Engines for WinMon NetPro Suite              */
 /*   - DNS Pro (Wire-protocol dig, Propagation, DoH & DNS Leak)              */
 /*   - HTTP/TLS Timing Waterfall + Headers + X.509 Inspector                 */
 /*   - Bufferbloat (A+..F) + Mini-iPerf TCP LAN Server/Client                */

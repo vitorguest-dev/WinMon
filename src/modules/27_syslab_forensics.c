@@ -2,7 +2,7 @@
 #include <stdint.h>
 
 /* ========================================================================= */
-/* 27_syslab_forensics.c — WinMon SysLab Workstation (5 Tabs)                */
+/* 27_syslab_forensics.c - WinMon SysLab Workstation (5 Tabs)                */
 /*   Tab 0: Health Score Gauge, Subsystem Bars, Memory Leaks & Anomalies     */
 /*   Tab 1: Startup & Persistence Manager (Autoruns HKCU/HKLM/Folders)       */
 /*   Tab 2: Windows Event Log & Crash Forensics (Native EventLog API)        */
@@ -248,7 +248,7 @@ void SysLab_ExportHealthReport(HWND hwndParent)
         "h1,h2{color:#f8fafc;margin-top:0}.score{font-size:44px;font-weight:700;color:#10b981}"
         "table{width:100%%;border-collapse:collapse}th,td{padding:8px 10px;border-bottom:1px solid #334155;text-align:left}"
         "th{color:#94a3b8;font-size:12px;text-transform:uppercase}</style></head><body>"
-        "<h1>WinMon v9.0 — System Diagnostic Report</h1>"
+        "<h1>WinMon v9.0 - System Diagnostic Report</h1>"
         "<p>Generated: %04u-%02u-%02u %02u:%02u:%02u | Active Power Plan: %s | AutoPilot Interventions: %d</p>"
         "<div class='card'><div class='score'>%d / 100 (%s)</div><p>%s</p>"
         "<p>CPU: %d | RAM: %d | Thermal: %d | Storage: %d | Network: %d | Security: %d</p></div>",
@@ -643,7 +643,7 @@ static void SlToggleStartupSelected(HWND owner)
         snprintf(confirm, sizeof(confirm),
                  "%s startup entry '%s'?\n\nFrom: HKCU\\%s\nTo:   HKCU\\%s\n\nThis change is 100%% reversible.",
                  it->enabled ? "Disable" : "Re-enable", it->name, srcKey, dstKey);
-        if (MessageBoxA(owner, confirm, "WinMon — Confirm Startup Change", MB_YESNO | MB_ICONQUESTION) != IDYES)
+        if (MessageBoxA(owner, confirm, "WinMon - Confirm Startup Change", MB_YESNO | MB_ICONQUESTION) != IDYES)
             return;
     }
 
@@ -1093,7 +1093,7 @@ static LRESULT CALLBACK SlTmCanvasProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
                 char sz[32], msgTxt[MAX_PATH + 96];
                 double pct = g_slTmView->size ? (100.0 * (double)g_slTmTiles[hit].node->size / (double)g_slTmView->size) : 0.0;
                 SlFormatBytes(g_slTmTiles[hit].node->size, sz, sizeof(sz));
-                snprintf(msgTxt, sizeof(msgTxt), "%s  (%s — %.1f%%)  %s",
+                snprintf(msgTxt, sizeof(msgTxt), "%s  (%s - %.1f%%)  %s",
                          g_slTmTiles[hit].node->fullPath, sz, pct,
                          g_slTmTiles[hit].node->isDir ? "[Click to drill down]" : "[Right-click: Explorer]");
                 SetWindowTextA(g_hSlTmStatus, msgTxt);
@@ -1778,7 +1778,7 @@ static LRESULT CALLBACK SlWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
         UiEnableHoverButton(g_hSlTmStop);
         UiEnableHoverButton(g_hSlTmUp);
         UiEnableHoverButton(g_hSlTmExplorer);
-        g_hSlTmStatus = CreateWindowExA(0, "STATIC", "Ready — enter any drive or folder and click Scan.", WS_CHILD | SS_LEFT | SS_CENTERIMAGE, 0, 0, 400, 20, hwnd, (HMENU)IDC_SL_TM_STATUS, hi, NULL);
+        g_hSlTmStatus = CreateWindowExA(0, "STATIC", "Ready - enter any drive or folder and click Scan.", WS_CHILD | SS_LEFT | SS_CENTERIMAGE, 0, 0, 400, 20, hwnd, (HMENU)IDC_SL_TM_STATUS, hi, NULL);
         g_hSlTmCanvas = CreateWindowExA(0, SL_TREEMAP_CLS, "", WS_CHILD, 0, 0, 400, 300, hwnd, NULL, hi, NULL);
 
         /* Tab 4: Benchmarks */
@@ -1907,7 +1907,7 @@ static LRESULT CALLBACK SlWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
         {
             char sz[32], txt[384];
             SlFormatBytes(newRoot->size, sz, sizeof(sz));
-            snprintf(txt, sizeof(txt), "Done: %.220s — Total %s (%ld files scanned). Click a folder tile to drill down.",
+            snprintf(txt, sizeof(txt), "Done: %.220s - Total %s (%ld files scanned). Click a folder tile to drill down.",
                      newRoot->fullPath, sz, (long)g_slTmFilesScanned);
             SetWindowTextA(g_hSlTmStatus, txt);
         }
@@ -2014,7 +2014,7 @@ static LRESULT CALLBACK SlWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                             "- Runs at Below Normal priority (reserving 1 core) so Windows stays responsive.\n"
                             "- Disk benchmark temporarily writes & deletes a 64 MB file in %TEMP%.\n"
                             "- You can click 'Stop' at any time.",
-                            "WinMon SysLab — Confirm Benchmark",
+                            "WinMon SysLab - Confirm Benchmark",
                             MB_YESNO | MB_ICONQUESTION) != IDYES)
                 return 0;
             InterlockedExchange(&g_slBenchCancel, 0);
@@ -2111,7 +2111,7 @@ void SysLab_Open(HWND hwndParent, int initialTab)
     }
 
     g_hSlWnd = CreateWindowExA(
-        0, SL_WND_CLASS, "WinMon SysLab — Health, Startup, Events, Treemap & Benchmarks",
+        0, SL_WND_CLASS, "WinMon SysLab - Health, Startup, Events, Treemap & Benchmarks",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 980, 640,
         hwndParent, NULL, hi, NULL);

@@ -2,7 +2,7 @@
 #include <stdint.h>
 
 /* ========================================================================= */
-/* 23_netpro_phase2.c — Phase 2 Network Engineering Engines                  */
+/* 23_netpro_phase2.c - Phase 2 Network Engineering Engines                  */
 /* ========================================================================= */
 
 static void p2_append(char *buf, size_t cap, size_t *off, const char *fmt, ...)
