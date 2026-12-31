@@ -1745,7 +1745,7 @@ void AtualizarMonitor()
     /* Actualiza a lista completa de processos (aba Processos) */
     g_totalProcessosBruto = totalListaProcessos;
     AtualizarHistoricoProcessos();
-    if (abaAtual == 7)
+    if (abaAtual == 7 || Popout_IsTabDetached(7))
         AtualizarListViewProcessos();
     else
     {
@@ -1755,7 +1755,7 @@ void AtualizarMonitor()
         AtualizarLabelContagemProc();
     }
 
-    if (abaAtual == 8 && !g_compactMode)
+    if ((abaAtual == 8 && !g_compactMode) || Popout_IsTabDetached(8))
         AtualizarLigacoes();
     else { /* deteccao de novas ligacoes continua ativa fora da aba (throttled a 3s) */
         static ULONGLONG s_lastBgCxTick = 0;

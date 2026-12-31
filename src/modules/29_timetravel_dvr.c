@@ -60,6 +60,7 @@ typedef struct
 } DvrFrame;
 
 static DvrFrame *g_dvrRing = NULL;
+static int g_dvrCap = 0;    /* allocated frame capacity (grows lazily up to DVR_MAX_FRAMES) */
 static int g_dvrHead = 0;   /* next write index */
 static int g_dvrCount = 0;  /* number of valid frames (<= DVR_MAX_FRAMES) */
 static int g_dvrRecording = 1;
@@ -81,13 +82,30 @@ static HWND g_hDvrBtnSpeed = NULL;
 
 static const int kDvrSpeeds[4] = {1, 2, 5, 10};
 
+static int DvrEnsureCap(int needed)
+{
+    int newCap;
+    DvrFrame *grown;
+    if (needed <= 0) needed = 1;
+    if (needed > DVR_MAX_FRAMES) needed = DVR_MAX_FRAMES;
+    if (g_dvrRing && g_dvrCap >= needed)
+        return 1;
+    newCap = (g_dvrCap > 0) ? g_dvrCap : 256;
+    while (newCap < needed)
+        newCap *= 2;
+    if (newCap > DVR_MAX_FRAMES)
+        newCap = DVR_MAX_FRAMES;
+    grown = (DvrFrame *)realloc(g_dvrRing, (size_t)newCap * sizeof(DvrFrame));
+    if (!grown)
+        return 0;
+    g_dvrRing = grown;
+    g_dvrCap = newCap;
+    return 1;
+}
+
 static int DvrEnsureAlloc(void)
 {
-    if (!g_dvrRing)
-    {
-        g_dvrRing = (DvrFrame *)calloc(DVR_MAX_FRAMES, sizeof(DvrFrame));
-    }
-    return g_dvrRing != NULL;
+    return DvrEnsureCap(g_dvrCount + 1);
 }
 
 /* Returns pointer to logical frame idx (0 = oldest, g_dvrCount-1 = newest) */
@@ -372,6 +390,8 @@ static void DvrLoadCsv(HWND hwnd)
                 f.procCount = 1;
             }
             strncpy_s(f.marker, sizeof(f.marker), marker, _TRUNCATE);
+            if (!DvrEnsureCap(loaded + 1))
+                break;
             g_dvrRing[loaded++] = f;
         }
     }
@@ -1094,6 +1114,7 @@ void Dvr_Cleanup(void)
         free(g_dvrRing);
         g_dvrRing = NULL;
     }
+    g_dvrCap = 0;
     g_dvrCount = 0;
     g_dvrHead = 0;
 }

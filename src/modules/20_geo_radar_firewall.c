@@ -5836,9 +5836,19 @@ void GeoRadar_SetVisible(int tabVisible)
             KillTimer(hGeoRadarPanel, TIMER_ID_GEO_ANIM);
             ShowWindow(hGeoRadarPanel, SW_HIDE);
         }
+        UiBackBufferFree(&g_geoBaseBB);
+        g_geoBaseValid = 0;
         if (hListViewLig)
             ShowWindow(hListViewLig, tabVisible ? SW_SHOW : SW_HIDE);
     }
+}
+
+void GeoRadar_ReleaseGdiBuffers(void)
+{
+    if (hGeoRadarPanel && IsWindow(hGeoRadarPanel))
+        KillTimer(hGeoRadarPanel, TIMER_ID_GEO_ANIM);
+    UiBackBufferFree(&g_geoBaseBB);
+    g_geoBaseValid = 0;
 }
 
 void GeoRadar_ToggleMode(void)
@@ -5849,7 +5859,7 @@ void GeoRadar_ToggleMode(void)
         SetWindowTextA(hBtnGeoToggle, g_geoMapMode ? "Table View" : "World Map");
         InvalidateRect(hBtnGeoToggle, NULL, FALSE);
     }
-    GeoRadar_SetVisible(abaAtual == 8);
+    GeoRadar_SetVisible(abaAtual == 8 || Popout_IsTabDetached(8));
     TtsAnunciarAcao(g_geoMapMode ? "Geo network world map enabled." : "Connections table view.");
 }
 

@@ -19,6 +19,7 @@ const char *GeoRadar_GetMapGeoJson(size_t *outLen);
 void GeoRadar_PingIp(const char *ip);
 void GeoRadar_CreateControls(HWND hwndPai);
 void GeoRadar_SetVisible(int tabVisible);
+void GeoRadar_ReleaseGdiBuffers(void);
 void GeoRadar_ToggleMode(void);
 void GeoRadar_Layout(int cx, int cy, int cw, int ch, int barH, int xBtn);
 void GeoRadar_PaletteAction(int action);

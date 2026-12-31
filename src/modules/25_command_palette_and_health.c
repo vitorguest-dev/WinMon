@@ -914,6 +914,36 @@ static void CpRebuildList(const char *rawQuery)
     CpAddIfMatch(query, "Security & Forensics Pro — DNS ETW, Baseline Diff, BSOD & Handles",
                  "Process-to-Domain DNS logger, System Diff, Minidump & Handle Finder", "SUITE", "Ctrl+I",
                  CP_ACT_CMD, ID_FORENSICS_PRO, 0, NULL);
+    CpAddIfMatch(query, "Window Manager & Multitasking — Switcher, Snap, Auto-Tile & Workspaces",
+                 "Live window CPU/RAM switcher, multi-monitor snap, Pin Top (Ctrl+Shift+T) & layouts", "SUITE", "Ctrl+W",
+                 CP_ACT_CMD, ID_WINDOW_MANAGER, 0, NULL);
+    CpAddIfMatch(query, "Multitasking: Auto-Tile Visible Windows on Current Monitor",
+                 "Arrange all open visible windows on this monitor into a clean grid", "WINDOW", "",
+                 CP_ACT_CMD, ID_WM_AUTOTILE_CMD, 0, NULL);
+    CpAddIfMatch(query, "Multitasking: Focus Mode (Solo Active Window)",
+                 "Minimize all other visible windows except the active one", "WINDOW", "",
+                 CP_ACT_CMD, ID_WM_SOLO_CMD, 0, NULL);
+    CpAddIfMatch(query, "Pop Out: Detach Current WinMon Tab into Floating Window",
+                 "Keep a single WinMon process while viewing tabs side-by-side", "POPOUT", "Ctrl+M",
+                 CP_ACT_CMD, ID_POPOUT_CURRENT, 0, NULL);
+    CpAddIfMatch(query, "Pop Out: Processes (Detachable Floating Window)",
+                 "Open live Processes table in its own resizable window (single instance)", "POPOUT", "",
+                 CP_ACT_CMD, ID_POPOUT_TAB_BASE + 7, 0, NULL);
+    CpAddIfMatch(query, "Pop Out: GPU Graph (Detachable Floating Window)",
+                 "Open live GPU monitor in its own resizable window (single instance)", "POPOUT", "",
+                 CP_ACT_CMD, ID_POPOUT_TAB_BASE + 6, 0, NULL);
+    CpAddIfMatch(query, "Pop Out: CPU Graph (Detachable Floating Window)",
+                 "Open live CPU monitor in its own resizable window (single instance)", "POPOUT", "",
+                 CP_ACT_CMD, ID_POPOUT_TAB_BASE + 1, 0, NULL);
+    CpAddIfMatch(query, "Pop Out: Memory Graph (Detachable Floating Window)",
+                 "Open live Memory monitor in its own resizable window (single instance)", "POPOUT", "",
+                 CP_ACT_CMD, ID_POPOUT_TAB_BASE + 2, 0, NULL);
+    CpAddIfMatch(query, "Pop Out: Connections & 3D World Map (Detachable Window)",
+                 "Open live Connections / World Map in its own window (single instance)", "POPOUT", "",
+                 CP_ACT_CMD, ID_POPOUT_TAB_BASE + 8, 0, NULL);
+    CpAddIfMatch(query, "Pop Out: Re-Dock All Floating WinMon Tabs",
+                 "Return all detached WinMon windows back into the main window", "POPOUT", "",
+                 CP_ACT_CMD, ID_POPOUT_REDOCK_ALL, 0, NULL);
     CpAddIfMatch(query, "Tactical Comms Console — Interactive Military Voice Officer",
                  "Live radio transcript, sitrep, threat check, RAM trim & natural commands", "SUITE", "",
                  CP_ACT_CMD, ID_VOICE_COMMS, 0, NULL);

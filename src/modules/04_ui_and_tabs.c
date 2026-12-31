@@ -110,7 +110,9 @@ void AplicarEstiloJanelaPrincipal(void)
     if (hBtnSysLab)     InvalidateRect(hBtnSysLab, NULL, FALSE);
     if (hBtnAutoPilot)  InvalidateRect(hBtnAutoPilot, NULL, FALSE);
     if (hBtnCmdPalette) InvalidateRect(hBtnCmdPalette, NULL, FALSE);
+    if (hBtnPopout)     InvalidateRect(hBtnPopout, NULL, FALSE);
     if (hBtnGeoToggle)  InvalidateRect(hBtnGeoToggle, NULL, FALSE);
+    Popout_ApplyThemeAll();
     if (hGeoRadarPanel) InvalidateRect(hGeoRadarPanel, NULL, FALSE);
     if (hBtnGraphPNG)   InvalidateRect(hBtnGraphPNG, NULL, FALSE);
     if (hBtnSettingsCredits) InvalidateRect(hBtnSettingsCredits, NULL, FALSE);
@@ -449,6 +451,11 @@ void MostrarAba(int indice)
 
     if (g_compactMode)
         return;
+    if (Popout_IsTabDetached(indice))
+    {
+        Popout_FocusTab(indice);
+        return;
+    }
     /* índices 1-6 mapeiam para os gráficos; índice 7 é o painel de processos */
     HWND graficos[] = {
         hGraphCPU, hGraphRAM, hGraphTemp, hGraphDisk, hGraphNet, hGraphGPU};
@@ -463,16 +470,20 @@ void MostrarAba(int indice)
     }
 
     if (hEdit)
-        ShowWindow(hEdit, (indice == 0 && g_dashShowRawLog) ? SW_SHOW : SW_HIDE);
+        ShowWindow(hEdit, (indice == 0 && g_dashShowRawLog && !Popout_IsTabDetached(0)) ? SW_SHOW : SW_HIDE);
 
-    if (hDashboard)
+    if (hDashboard && !Popout_IsTabDetached(0))
         ShowWindow(hDashboard, indice == 0 ? SW_SHOW : SW_HIDE);
+    if (indice != 0 && !Popout_IsTabDetached(0))
+        UiBackBufferFree(&g_uiDashBB);
 
     for (i = 0; i < 6; i++)
     {
-        if (graficos[i])
+        if (graficos[i] && !Popout_IsTabDetached(i + 1))
             ShowWindow(graficos[i], indice == i + 1 ? SW_SHOW : SW_HIDE);
     }
+    if ((indice < 1 || indice > 6) && !Popout_AnyGraphDetached())
+        UiBackBufferFree(&g_uiGraphBB);
 
     /* hGraphProcesses não tem aba própria — mantém-se sempre oculto */
     if (hGraphProcesses)
@@ -480,8 +491,11 @@ void MostrarAba(int indice)
 
     if (hBtnGraphPNG)
         ShowWindow(hBtnGraphPNG, (indice >= 1 && indice <= 6) ? SW_SHOW : SW_HIDE);
+    if (hBtnPopout)
+        ShowWindow(hBtnPopout, Popout_CanDetachTab(indice) ? SW_SHOW : SW_HIDE);
 
     /* painel de lista de processos: mostrar/esconder cada controlo */
+    if (!Popout_IsTabDetached(7))
     {
         int visProc = (indice == 7) ? SW_SHOW : SW_HIDE;
         if (hPainelProcessos)
@@ -499,6 +513,7 @@ void MostrarAba(int indice)
     }
 
     /* painel de ligacoes (aba 8) */
+    if (!Popout_IsTabDetached(8))
     {
         int visLig = (indice == 8) ? SW_SHOW : SW_HIDE;
         if (hPainelLig)
@@ -561,13 +576,15 @@ void RedimensionarConteudo(HWND hwnd)
             {hBtnSysLab,     58, 1},
             {hBtnAutoPilot,  72, 1},
             {hBtnCmdPalette, 90, 1},
+            {hBtnPopout,     66, 2},
             {hBtnGraphPNG,   76, 0}
         };
         int bi;
         for (bi = 0; bi < (int)(sizeof(hdrBtns) / sizeof(hdrBtns[0])); bi++)
         {
             if (!hdrBtns[bi].h) continue;
-            if (!hdrBtns[bi].always && !(abaAtual >= 1 && abaAtual <= 6)) continue;
+            if (hdrBtns[bi].always == 0 && !(abaAtual >= 1 && abaAtual <= 6)) continue;
+            if (hdrBtns[bi].always == 2 && !Popout_CanDetachTab(abaAtual)) { ShowWindow(hdrBtns[bi].h, SW_HIDE); continue; }
             if (rx - hdrBtns[bi].w >= minLeft)
             {
                 rx -= hdrBtns[bi].w;
@@ -608,6 +625,7 @@ void RedimensionarConteudo(HWND hwnd)
 
     rc = content;
 
+    if (!Popout_IsTabDetached(0))
     {
         int dashH = g_dashShowRawLog ? 266 : (rc.bottom - rc.top);
         if (dashH < 266) dashH = 266;
@@ -622,27 +640,27 @@ void RedimensionarConteudo(HWND hwnd)
                        TRUE);
     }
 
-    if (hGraphCPU)
+    if (hGraphCPU && !Popout_IsTabDetached(1))
         MoveWindow(hGraphCPU, rc.left, rc.top,
                    rc.right - rc.left, rc.bottom - rc.top, TRUE);
 
-    if (hGraphRAM)
+    if (hGraphRAM && !Popout_IsTabDetached(2))
         MoveWindow(hGraphRAM, rc.left, rc.top,
                    rc.right - rc.left, rc.bottom - rc.top, TRUE);
 
-    if (hGraphTemp)
+    if (hGraphTemp && !Popout_IsTabDetached(3))
         MoveWindow(hGraphTemp, rc.left, rc.top,
                    rc.right - rc.left, rc.bottom - rc.top, TRUE);
 
-    if (hGraphDisk)
+    if (hGraphDisk && !Popout_IsTabDetached(4))
         MoveWindow(hGraphDisk, rc.left, rc.top,
                    rc.right - rc.left, rc.bottom - rc.top, TRUE);
 
-    if (hGraphNet)
+    if (hGraphNet && !Popout_IsTabDetached(5))
         MoveWindow(hGraphNet, rc.left, rc.top,
                    rc.right - rc.left, rc.bottom - rc.top, TRUE);
 
-    if (hGraphGPU)
+    if (hGraphGPU && !Popout_IsTabDetached(6))
         MoveWindow(hGraphGPU, rc.left, rc.top,
                    rc.right - rc.left, rc.bottom - rc.top, TRUE);
 
@@ -653,6 +671,7 @@ void RedimensionarConteudo(HWND hwnd)
     /* Barra de pesquisa + ListView de processos */
     RedimensionarDefinicoes(&rc);
 
+    if (!Popout_IsTabDetached(7))
     {
         int pad = 14;
         int cx = rc.left + pad;
@@ -698,6 +717,7 @@ void RedimensionarConteudo(HWND hwnd)
     }
 
     /* Barra de filtro + ListView de ligacoes */
+    if (!Popout_IsTabDetached(8))
     {
         int pad = 14;
         int cx = rc.left + pad;

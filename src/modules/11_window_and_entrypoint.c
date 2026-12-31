@@ -193,6 +193,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         RegisterHotKey(hwnd, HOTKEY_ID_VOICE, HOTKEY_MOD_VOICE, HOTKEY_VK_VOICE);
         /* Ctrl+Shift+Space ativa o Push-to-Talk de comandos por voz (quando ativado). */
         RegisterHotKey(hwnd, HOTKEY_ID_PTT, HOTKEY_MOD_PTT, HOTKEY_VK_PTT);
+        /* Ctrl+Shift+T fixa/desafixa a janela ativa no topo (Always-on-Top). */
+        RegisterHotKey(hwnd, HOTKEY_ID_PIN_WIN, HOTKEY_MOD_PIN_WIN, HOTKEY_VK_PIN_WIN);
 
         return 0;
     }
@@ -487,6 +489,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
     case WM_CLOSE:
         /* Minimiza para tray em vez de terminar */
         ShowWindow(hwnd, SW_HIDE);
+        if (!Popout_IsTabDetached(0)) UiBackBufferFree(&g_uiDashBB);
+        if (!Popout_AnyGraphDetached()) UiBackBufferFree(&g_uiGraphBB);
+        UiBackBufferFree(&g_uiBtnBB);
+        if (!Popout_IsTabDetached(8)) GeoRadar_ReleaseGdiBuffers();
+        SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
         if (!trayIconAtivo)
         {
             Shell_NotifyIconA(NIM_ADD, &nid);
@@ -500,6 +507,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         if ((wParam & 0xFFF0) == SC_MINIMIZE)
         {
             ShowWindow(hwnd, SW_HIDE);
+            if (!Popout_IsTabDetached(0)) UiBackBufferFree(&g_uiDashBB);
+            if (!Popout_AnyGraphDetached()) UiBackBufferFree(&g_uiGraphBB);
+            UiBackBufferFree(&g_uiBtnBB);
+            if (!Popout_IsTabDetached(8)) GeoRadar_ReleaseGdiBuffers();
+            SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
 
             if (!trayIconAtivo)
             {
@@ -523,6 +535,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             }
             ShowWindow(hwnd, SW_SHOW);
             SetForegroundWindow(hwnd);
+            if (!g_compactMode && abaAtual == 8)
+                GeoRadar_SetVisible(1);
         }
         if (lParam == WM_RBUTTONUP)
         {
@@ -689,6 +703,36 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         if (LOWORD(wParam) == ID_FORENSICS_PRO)
         {
             ForensicsPro_Open(hwnd, 0);
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_WINDOW_MANAGER)
+        {
+            WindowManager_Open(hwnd);
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_WM_AUTOTILE_CMD)
+        {
+            WindowManager_AutoTileCurrentMonitor();
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_WM_SOLO_CMD)
+        {
+            WindowManager_FocusModeSolo(NULL);
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_POPOUT_CURRENT)
+        {
+            Popout_ToggleTab(abaAtual);
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_POPOUT_REDOCK_ALL)
+        {
+            Popout_RedockAll();
+            return 0;
+        }
+        if (LOWORD(wParam) >= ID_POPOUT_TAB_BASE && LOWORD(wParam) < ID_POPOUT_TAB_BASE + 9)
+        {
+            Popout_ToggleTab((int)(LOWORD(wParam) - ID_POPOUT_TAB_BASE));
             return 0;
         }
         if (LOWORD(wParam) == ID_WEBHOOK_CONFIG)
@@ -975,6 +1019,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             }
             ShowWindow(hwnd, SW_SHOW);
             SetForegroundWindow(hwnd);
+            if (!g_compactMode && abaAtual == 8)
+                GeoRadar_SetVisible(1);
             return 0;
         }
         if (LOWORD(wParam) == ID_TRAY_EXIT)
@@ -1016,6 +1062,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         else if ((int)wParam == HOTKEY_ID_PTT)
         {
             TtsTriggerPtt();
+        }
+        else if ((int)wParam == HOTKEY_ID_PIN_WIN)
+        {
+            WindowManager_TogglePinForeground();
         }
         return 0;
 
@@ -1062,12 +1112,17 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             TtsExecutarPesquisaPendente();
         return 0;
 
+    case WM_CONTEXTMENU:
+        Popout_HandleNavContextMenu(hwnd, (HWND)wParam, GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+        return 0;
+
     case WM_DESTROY:
         UnregisterHotKey(hwnd, HOTKEY_ID_OVERLAY);
         UnregisterHotKey(hwnd, HOTKEY_ID_COMPACT);
         UnregisterHotKey(hwnd, HOTKEY_ID_MARKER);
         UnregisterHotKey(hwnd, HOTKEY_ID_VOICE);
         UnregisterHotKey(hwnd, HOTKEY_ID_PTT);
+        UnregisterHotKey(hwnd, HOTKEY_ID_PIN_WIN);
         TtsTerminar();
         RemoteDash_Cleanup();
         GeoRadar_Cleanup();
@@ -1084,6 +1139,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         StorageLab_Cleanup();
         GamingPower_Cleanup();
         ForensicsPro_Cleanup();
+        WindowManager_Cleanup();
+        Popout_Cleanup();
         TtsCommsCleanup();
         KillTimer(hwnd, TIMER_ID);
         /* Nao destruir a lock nem finalizar Winsock enquanto um DNS inverso
@@ -1835,6 +1892,10 @@ static LRESULT CALLBACK CreditsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
     case WM_CLOSE:
         DestroyWindow(hwnd);
         return 0;
+    case WM_CONTEXTMENU:
+        Popout_HandleNavContextMenu(hwnd, (HWND)wParam, GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+        return 0;
+
     case WM_DESTROY:
         g_hCreditsWnd = NULL;
         return 0;
@@ -2081,7 +2142,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         {FVIRTKEY | FCONTROL, 'B', ID_PROFILES_LAB},
         {FVIRTKEY | FCONTROL, 'H', ID_STORAGE_LAB},
         {FVIRTKEY | FCONTROL, 'Y', ID_GAMING_POWER_LAB},
-        {FVIRTKEY | FCONTROL, 'I', ID_FORENSICS_PRO}};
+        {FVIRTKEY | FCONTROL, 'I', ID_FORENSICS_PRO},
+        {FVIRTKEY | FCONTROL, 'W', ID_WINDOW_MANAGER},
+        {FVIRTKEY | FCONTROL, 'M', ID_POPOUT_CURRENT}};
     HACCEL hAccel;
     MSG msg;
 

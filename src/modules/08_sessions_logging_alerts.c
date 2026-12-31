@@ -10,6 +10,8 @@ static int CompararDoubleSessao(const void *a, const void *b)
     return (x > y) - (x < y);
 }
 
+static size_t g_sessionSampleCap = 0;
+
 void SessaoIniciar(void)
 {
     if (!g_sessionLockReady)
@@ -23,7 +25,8 @@ void SessaoIniciar(void)
     g_sessionSampleCount = 0;
     g_sessionMarkerCount = 0;
     free(g_sessionSamples);
-    g_sessionSamples = (WinMonSample *)malloc(SESSION_MAX_SAMPLES * sizeof(WinMonSample));
+    g_sessionSamples = NULL;
+    g_sessionSampleCap = 0;
     LeaveCriticalSection(&g_sessionLock);
 }
 
@@ -41,11 +44,26 @@ void SessaoAdicionarAmostra(double cpu, double ram, double temp)
     if (g_session.amostras == 1 || cpu < g_session.minCpu) g_session.minCpu = cpu;
     if (g_session.amostras == 1 || ram < g_session.minRam) g_session.minRam = ram;
     if (g_session.amostras == 1 || temp < g_session.minTemp) g_session.minTemp = temp;
-    if (g_sessionSamples && g_sessionSampleCount < SESSION_MAX_SAMPLES)
+    if (g_sessionSampleCount < SESSION_MAX_SAMPLES)
     {
-        novo = &g_sessionSamples[g_sessionSampleCount++];
-        novo->tickMs = GetTickCount64(); GetLocalTime(&st); novo->timestamp = st;
-        novo->cpu = cpu; novo->ram = ram; novo->temp = temp;
+        if (g_sessionSampleCount >= g_sessionSampleCap)
+        {
+            size_t newCap = (g_sessionSampleCap == 0) ? 1024 : (g_sessionSampleCap * 2);
+            WinMonSample *grown;
+            if (newCap > SESSION_MAX_SAMPLES) newCap = SESSION_MAX_SAMPLES;
+            grown = (WinMonSample *)realloc(g_sessionSamples, newCap * sizeof(WinMonSample));
+            if (grown)
+            {
+                g_sessionSamples = grown;
+                g_sessionSampleCap = newCap;
+            }
+        }
+        if (g_sessionSamples && g_sessionSampleCount < g_sessionSampleCap)
+        {
+            novo = &g_sessionSamples[g_sessionSampleCount++];
+            novo->tickMs = GetTickCount64(); GetLocalTime(&st); novo->timestamp = st;
+            novo->cpu = cpu; novo->ram = ram; novo->temp = temp;
+        }
     }
     LeaveCriticalSection(&g_sessionLock);
 }
