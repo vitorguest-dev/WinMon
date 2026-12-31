@@ -11,22 +11,34 @@
 #define GEO_MAX_LAT         (82.0)
 
 /* ------------------------------------------------------------------------- */
-/* 1-Click Windows Firewall Block / Unblock                                  */
+/* 1-Click Windows Firewall Block / Unblock (Process & Remote IP + Sync)     */
 /* ------------------------------------------------------------------------- */
 static char g_fwBlockedExes[FW_BLOCKED_MAX][64];
 static int g_fwBlockedCount = 0;
+static char g_fwBlockedIps[FW_BLOCKED_MAX][64];
+static int g_fwBlockedIpCount = 0;
+static volatile LONG g_fwSyncRunning = 0;
+static int g_fwSyncStarted = 0;
+static void GeoEnsureLock(void);
+static CRITICAL_SECTION g_geoLock;
 
 int FwIsProcessBlocked(const char *exeName)
 {
-    int i;
+    int i, found = 0;
     if (!exeName || !exeName[0])
         return 0;
+    GeoEnsureLock();
+    EnterCriticalSection(&g_geoLock);
     for (i = 0; i < g_fwBlockedCount; i++)
     {
         if (_stricmp(g_fwBlockedExes[i], exeName) == 0)
-            return 1;
+        {
+            found = 1;
+            break;
+        }
     }
-    return 0;
+    LeaveCriticalSection(&g_geoLock);
+    return found;
 }
 
 static void FwMarkBlocked(const char *exeName, int blocked)
@@ -34,6 +46,8 @@ static void FwMarkBlocked(const char *exeName, int blocked)
     int i;
     if (!exeName || !exeName[0])
         return;
+    GeoEnsureLock();
+    EnterCriticalSection(&g_geoLock);
     for (i = 0; i < g_fwBlockedCount; i++)
     {
         if (_stricmp(g_fwBlockedExes[i], exeName) == 0)
@@ -44,11 +58,77 @@ static void FwMarkBlocked(const char *exeName, int blocked)
                         (size_t)(g_fwBlockedCount - 1 - i) * sizeof(g_fwBlockedExes[0]));
                 g_fwBlockedCount--;
             }
+            LeaveCriticalSection(&g_geoLock);
             return;
         }
     }
     if (blocked && g_fwBlockedCount < FW_BLOCKED_MAX)
         strncpy_s(g_fwBlockedExes[g_fwBlockedCount++], sizeof(g_fwBlockedExes[0]), exeName, _TRUNCATE);
+    LeaveCriticalSection(&g_geoLock);
+}
+
+int FwIsIpBlocked(const char *ip)
+{
+    int i, found = 0;
+    if (!ip || !ip[0])
+        return 0;
+    GeoEnsureLock();
+    EnterCriticalSection(&g_geoLock);
+    for (i = 0; i < g_fwBlockedIpCount; i++)
+    {
+        if (_stricmp(g_fwBlockedIps[i], ip) == 0)
+        {
+            found = 1;
+            break;
+        }
+    }
+    LeaveCriticalSection(&g_geoLock);
+    return found;
+}
+
+static void FwMarkIpBlocked(const char *ip, int blocked)
+{
+    int i;
+    if (!ip || !ip[0])
+        return;
+    GeoEnsureLock();
+    EnterCriticalSection(&g_geoLock);
+    for (i = 0; i < g_fwBlockedIpCount; i++)
+    {
+        if (_stricmp(g_fwBlockedIps[i], ip) == 0)
+        {
+            if (!blocked)
+            {
+                memmove(&g_fwBlockedIps[i], &g_fwBlockedIps[i + 1],
+                        (size_t)(g_fwBlockedIpCount - 1 - i) * sizeof(g_fwBlockedIps[0]));
+                g_fwBlockedIpCount--;
+            }
+            LeaveCriticalSection(&g_geoLock);
+            return;
+        }
+    }
+    if (blocked && g_fwBlockedIpCount < FW_BLOCKED_MAX)
+        strncpy_s(g_fwBlockedIps[g_fwBlockedIpCount++], sizeof(g_fwBlockedIps[0]), ip, _TRUNCATE);
+    LeaveCriticalSection(&g_geoLock);
+}
+
+static int FwIsSafeIp(const char *ip)
+{
+    const unsigned char *p = (const unsigned char *)ip;
+    int len = 0;
+    if (!ip || !ip[0])
+        return 0;
+    while (*p)
+    {
+        if (!((*p >= '0' && *p <= '9') || (*p >= 'a' && *p <= 'f') || (*p >= 'A' && *p <= 'F') ||
+              *p == '.' || *p == ':'))
+            return 0;
+        p++;
+        len++;
+        if (len > 45)
+            return 0;
+    }
+    return (len >= 3);
 }
 
 static int FwIsElevated(void)
@@ -252,6 +332,176 @@ void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName)
     }
 }
 
+void FwToggleIpBlock(HWND hwnd, const char *ip)
+{
+    char cmd[1024];
+    char msg[384];
+    int currentlyBlocked;
+
+    if (!FwIsSafeIp(ip))
+    {
+        MessageBoxA(hwnd, "Invalid remote IP address for firewall rule.", "WinMon Firewall", MB_OK | MB_ICONWARNING);
+        return;
+    }
+
+    currentlyBlocked = FwIsIpBlocked(ip);
+    if (!currentlyBlocked)
+    {
+        snprintf(msg, sizeof(msg),
+                 "Block all inbound & outbound traffic to/from remote IP:\n\n%s\n\nProceed?",
+                 ip);
+        if (MessageBoxA(hwnd, msg, "WinMon - IP Firewall Block", MB_YESNO | MB_ICONQUESTION) != IDYES)
+            return;
+
+        snprintf(cmd, sizeof(cmd),
+                 "advfirewall firewall delete rule name=\"WinMon IP Block: %s\"\r\n"
+                 "advfirewall firewall add rule name=\"WinMon IP Block: %s\" dir=out action=block remoteip=%s enable=yes\r\n"
+                 "advfirewall firewall add rule name=\"WinMon IP Block: %s\" dir=in action=block remoteip=%s enable=yes\r\n",
+                 ip, ip, ip, ip, ip);
+
+        if (FwRunNetshScript(hwnd, cmd))
+        {
+            FwMarkIpBlocked(ip, 1);
+            snprintf(msg, sizeof(msg), "Blocked IP %s in Windows Firewall.", ip);
+            TtsAnunciarAcao(msg);
+        }
+        else
+        {
+            MessageBoxA(hwnd, "IP firewall rule could not be added (UAC cancelled or access denied).",
+                        "WinMon Firewall", MB_OK | MB_ICONERROR);
+        }
+    }
+    else
+    {
+        snprintf(cmd, sizeof(cmd),
+                 "advfirewall firewall delete rule name=\"WinMon IP Block: %s\"\r\n",
+                 ip);
+        if (FwRunNetshScript(hwnd, cmd))
+        {
+            FwMarkIpBlocked(ip, 0);
+            snprintf(msg, sizeof(msg), "Unblocked IP %s in Windows Firewall.", ip);
+            TtsAnunciarAcao(msg);
+        }
+        else
+        {
+            MessageBoxA(hwnd, "Could not remove IP firewall rule (UAC cancelled or access denied).",
+                        "WinMon Firewall", MB_OK | MB_ICONERROR);
+        }
+    }
+}
+
+/* Reads existing WinMon firewall rules on startup so blocked state persists across restarts */
+static DWORD WINAPI FwLoadRulesThread(LPVOID param)
+{
+    SECURITY_ATTRIBUTES sa;
+    HANDLE hRead = NULL, hWrite = NULL;
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    char sysDir[MAX_PATH], cmdLine[MAX_PATH + 96];
+    char buf[4096], line[512];
+    size_t lineLen = 0;
+    DWORD bytesRead = 0;
+    (void)param;
+
+    ZeroMemory(&sa, sizeof(sa));
+    sa.nLength = sizeof(sa);
+    sa.bInheritHandle = TRUE;
+    if (!CreatePipe(&hRead, &hWrite, &sa, 0))
+    {
+        InterlockedExchange(&g_fwSyncRunning, 0);
+        return 0;
+    }
+    SetHandleInformation(hRead, HANDLE_FLAG_INHERIT, 0);
+
+    if (GetSystemDirectoryA(sysDir, sizeof(sysDir)))
+        snprintf(cmdLine, sizeof(cmdLine), "\"%s\\netsh.exe\" advfirewall firewall show rule name=all", sysDir);
+    else
+        strncpy_s(cmdLine, sizeof(cmdLine), "netsh.exe advfirewall firewall show rule name=all", _TRUNCATE);
+
+    ZeroMemory(&si, sizeof(si));
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+    si.hStdOutput = hWrite;
+    si.hStdError = hWrite;
+    si.wShowWindow = SW_HIDE;
+    ZeroMemory(&pi, sizeof(pi));
+
+    if (CreateProcessA(NULL, cmdLine, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
+    {
+        CloseHandle(hWrite);
+        hWrite = NULL;
+
+        while (ReadFile(hRead, buf, sizeof(buf), &bytesRead, NULL) && bytesRead > 0)
+        {
+            DWORD k;
+            for (k = 0; k < bytesRead; k++)
+            {
+                char ch = buf[k];
+                if (ch == '\r' || ch == '\n')
+                {
+                    if (lineLen > 0)
+                    {
+                        const char *p;
+                        line[lineLen] = '\0';
+                        if ((p = strstr(line, "WinMon IP Block: ")) != NULL)
+                        {
+                            char val[64];
+                            size_t n;
+                            p += 17;
+                            strncpy_s(val, sizeof(val), p, _TRUNCATE);
+                            n = strlen(val);
+                            while (n > 0 && (val[n - 1] == ' ' || val[n - 1] == '\t')) val[--n] = '\0';
+                            if (FwIsSafeIp(val))
+                                FwMarkIpBlocked(val, 1);
+                        }
+                        else if ((p = strstr(line, "WinMon Block: ")) != NULL)
+                        {
+                            char val[64];
+                            size_t n;
+                            p += 14;
+                            strncpy_s(val, sizeof(val), p, _TRUNCATE);
+                            n = strlen(val);
+                            while (n > 0 && (val[n - 1] == ' ' || val[n - 1] == '\t')) val[--n] = '\0';
+                            if (val[0])
+                                FwMarkBlocked(val, 1);
+                        }
+                        lineLen = 0;
+                    }
+                }
+                else if (lineLen + 1 < sizeof(line))
+                {
+                    line[lineLen++] = ch;
+                }
+            }
+        }
+        WaitForSingleObject(pi.hProcess, 2000);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+
+    if (hWrite) CloseHandle(hWrite);
+    if (hRead) CloseHandle(hRead);
+    InterlockedExchange(&g_fwSyncRunning, 0);
+    if (hGeoRadarPanel && IsWindow(hGeoRadarPanel) && g_geoMapMode)
+        InvalidateRect(hGeoRadarPanel, NULL, FALSE);
+    return 0;
+}
+
+static void FwSyncExistingRulesAsync(void)
+{
+    HANDLE th;
+    if (g_fwSyncStarted)
+        return;
+    g_fwSyncStarted = 1;
+    if (InterlockedCompareExchange(&g_fwSyncRunning, 1, 0) != 0)
+        return;
+    th = CreateThread(NULL, 0, FwLoadRulesThread, NULL, 0, NULL);
+    if (th)
+        CloseHandle(th);
+    else
+        InterlockedExchange(&g_fwSyncRunning, 0);
+}
+
 /* ------------------------------------------------------------------------- */
 /* GeoIP Cache, Async Batch Resolver & Async ICMP Ping RTT                   */
 /* ------------------------------------------------------------------------- */
@@ -264,6 +514,11 @@ typedef struct
     char cc[8];
     char city[40];
     char isp[56];
+    char org[56];
+    char asn[48];
+    int isProxy;
+    int isHosting;
+    long long updatedAt;
     int state; /* 0 = pending, 1 = resolved, -1 = failed */
 } GeoCacheEntry;
 
@@ -283,18 +538,26 @@ typedef struct
     char ports[48];
     int highRisk;
     int blocked;
+    int ipBlocked;
+    int isProxy;
+    int isHosting;
     double lat;
     double lon;
     char country[40];
     char cc[8];
     char city[40];
     char isp[56];
+    char org[56];
+    char asn[48];
     int connCount;
     int distKm;
     int rttMs; /* -3 = unmeasured, -2 = pinging, -1 = timeout, >=0 = ms */
     double kbps;
+    int anchorX;
+    int anchorY;
     int screenX;
     int screenY;
+    int spiderfied;
     int visible;
 } GeoMapNode;
 
@@ -317,19 +580,30 @@ enum
     GEO_FILTER_BLOCKED = 2
 };
 
+enum
+{
+    GEO_SORT_CONNS = 0,
+    GEO_SORT_KBPS  = 1,
+    GEO_SORT_RTT   = 2,
+    GEO_SORT_RISK  = 3
+};
+
 HWND hBtnGeoToggle = NULL;
 HWND hGeoRadarPanel = NULL;
 int g_geoMapMode = 0;
 
-static CRITICAL_SECTION g_geoLock;
 static int g_geoLockReady = 0;
 static GeoCacheEntry g_geoCache[GEO_CACHE_MAX];
 static int g_geoCacheCount = 0;
 static volatile LONG g_geoWorkerRunning = 0;
+static volatile LONG g_geoClosing = 0;
+static int g_geoDiskLoaded = 0;
+static long long g_geoHomeUpdatedAt = 0;
 
 static GeoRttEntry g_geoRttCache[GEO_RTT_CACHE_MAX];
 static int g_geoRttCount = 0;
 static volatile LONG g_geoPingThreads = 0;
+static volatile LONG g_geoPingAllRunning = 0;
 
 static int g_geoHomeReady = 0;
 static double g_geoHomeLat = 38.72;
@@ -392,6 +666,7 @@ static int g_geoShowNight = 1;
 static int g_geoShowRings = 0;
 static int g_geoShowPanel = 1;
 static int g_geoPanelScroll = 0;
+static int g_geoSortMode = GEO_SORT_CONNS;
 static int g_geoHoverHitHand = 0;
 static char *g_geoMapJsonCache = NULL;
 static size_t g_geoMapJsonLen = 0;
@@ -456,12 +731,19 @@ static RECT g_geoTogRings = {0, 0, 0, 0};
 static RECT g_geoTogPanel = {0, 0, 0, 0};
 
 static RECT g_geoBtnBlockRc = {0, 0, 0, 0};
+static RECT g_geoBtnBlockIpRc = {0, 0, 0, 0};
 static RECT g_geoBtnInspectRc = {0, 0, 0, 0};
 static RECT g_geoBtnTraceRc = {0, 0, 0, 0};
 static RECT g_geoBtnPingRc = {0, 0, 0, 0};
 static RECT g_geoBtnFilterRc = {0, 0, 0, 0};
 static RECT g_geoBtnKillRc = {0, 0, 0, 0};
 static RECT g_geoBtnClearRc = {0, 0, 0, 0};
+
+static RECT g_geoBtnPingAllRc = {0, 0, 0, 0};
+static RECT g_geoSortConnsRc = {0, 0, 0, 0};
+static RECT g_geoSortKbpsRc = {0, 0, 0, 0};
+static RECT g_geoSortRttRc = {0, 0, 0, 0};
+static RECT g_geoSortRiskRc = {0, 0, 0, 0};
 
 static GeoCountryStat g_geoCountries[16];
 static int g_geoCountryCount = 0;
@@ -687,6 +969,361 @@ static int GeoJsonExtractDouble(const char *obj, const char *key, double *outVal
     return 1;
 }
 
+static int GeoJsonExtractBool(const char *obj, const char *key, int *outVal)
+{
+    char pat[48];
+    const char *p;
+
+    snprintf(pat, sizeof(pat), "\"%s\":", key);
+    p = strstr(obj, pat);
+    if (!p)
+        return 0;
+    p += strlen(pat);
+    while (*p == ' ')
+        p++;
+    if (strncmp(p, "true", 4) == 0)
+    {
+        *outVal = 1;
+        return 1;
+    }
+    if (strncmp(p, "false", 5) == 0)
+    {
+        *outVal = 0;
+        return 1;
+    }
+    return 0;
+}
+
+static long long GeoNowUnixSec(void)
+{
+    FILETIME ft;
+    ULARGE_INTEGER ui;
+    GetSystemTimeAsFileTime(&ft);
+    ui.LowPart = ft.dwLowDateTime;
+    ui.HighPart = ft.dwHighDateTime;
+    return (long long)((ui.QuadPart - 116444736000000000ULL) / 10000000ULL);
+}
+
+static int GeoGetCacheFilePath(char *out, size_t outSz)
+{
+    char baseDir[MAX_PATH];
+    DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", baseDir, (DWORD)sizeof(baseDir));
+    if (n > 0 && n < MAX_PATH - 40)
+    {
+        char appDir[MAX_PATH];
+        snprintf(appDir, sizeof(appDir), "%.219s\\WinMon", baseDir);
+        CreateDirectoryA(appDir, NULL);
+        snprintf(out, outSz, "%.228s\\geoip_cache.tsv", appDir);
+        return 1;
+    }
+    n = GetTempPathA((DWORD)sizeof(baseDir), baseDir);
+    if (n > 0 && n < MAX_PATH - 32)
+    {
+        snprintf(out, outSz, "%.228swinmon_geoip_cache.tsv", baseDir);
+        return 1;
+    }
+    out[0] = '\0';
+    return 0;
+}
+
+static void GeoSanitizeTsv(const char *src, char *dst, size_t dstSz)
+{
+    size_t i = 0;
+    if (!src || dstSz < 2)
+    {
+        if (dst && dstSz > 0) dst[0] = '\0';
+        return;
+    }
+    while (*src && i + 1 < dstSz)
+    {
+        unsigned char c = (unsigned char)*src++;
+        dst[i++] = (c < 0x20 || c == '\t') ? ' ' : (char)c;
+    }
+    dst[i] = '\0';
+}
+
+static void GeoCacheLoadFromDisk(void)
+{
+    char path[MAX_PATH];
+    FILE *fp;
+    char line[1024];
+    long long nowSec = GeoNowUnixSec();
+    const long long kEntryTtlSec = 7LL * 86400LL;
+    const long long kHomeTtlSec  = 86400LL;
+
+    if (g_geoDiskLoaded)
+        return;
+    g_geoDiskLoaded = 1;
+
+    if (!GeoGetCacheFilePath(path, sizeof(path)))
+        return;
+    fp = fopen(path, "rb");
+    if (!fp)
+        return;
+
+    GeoEnsureLock();
+    EnterCriticalSection(&g_geoLock);
+    while (fgets(line, sizeof(line), fp) != NULL)
+    {
+        size_t len = strlen(line);
+        while (len > 0 && (line[len - 1] == '\r' || line[len - 1] == '\n'))
+            line[--len] = '\0';
+        if (len == 0 || line[0] == '#')
+            continue;
+
+        if (strncmp(line, "HOME\t", 5) == 0)
+        {
+            char *f[6] = {0};
+            int nf = 0;
+            char *p = line;
+            while (nf < 6 && p)
+            {
+                f[nf++] = p;
+                p = strchr(p, '\t');
+                if (p) *p++ = '\0';
+            }
+            if (nf >= 5)
+            {
+                long long ts = _strtoi64(f[4], NULL, 10);
+                if (ts > 0 && (nowSec - ts) <= kHomeTtlSec && (nowSec - ts) >= -3600)
+                {
+                    g_geoHomeLat = strtod(f[1], NULL);
+                    g_geoHomeLon = strtod(f[2], NULL);
+                    strncpy_s(g_geoHomeLabel, sizeof(g_geoHomeLabel), f[3], _TRUNCATE);
+                    g_geoHomeUpdatedAt = ts;
+                    g_geoHomeReady = 1;
+                }
+            }
+        }
+        else if (strncmp(line, "IP\t", 3) == 0 && g_geoCacheCount < GEO_CACHE_MAX)
+        {
+            char *f[14] = {0};
+            int nf = 0;
+            char *p = line;
+            while (nf < 14 && p)
+            {
+                f[nf++] = p;
+                p = strchr(p, '\t');
+                if (p) *p++ = '\0';
+            }
+            if (nf >= 13)
+            {
+                long long ts = _strtoi64(f[12], NULL, 10);
+                if (ts > 0 && (nowSec - ts) <= kEntryTtlSec && (nowSec - ts) >= -3600 && f[1][0])
+                {
+                    int k, dup = 0;
+                    for (k = 0; k < g_geoCacheCount; k++)
+                    {
+                        if (strcmp(g_geoCache[k].ip, f[1]) == 0) { dup = 1; break; }
+                    }
+                    if (!dup)
+                    {
+                        GeoCacheEntry *ce = &g_geoCache[g_geoCacheCount++];
+                        ZeroMemory(ce, sizeof(*ce));
+                        strncpy_s(ce->ip, sizeof(ce->ip), f[1], _TRUNCATE);
+                        ce->lat = strtod(f[2], NULL);
+                        ce->lon = strtod(f[3], NULL);
+                        strncpy_s(ce->cc, sizeof(ce->cc), f[4], _TRUNCATE);
+                        strncpy_s(ce->country, sizeof(ce->country), f[5], _TRUNCATE);
+                        strncpy_s(ce->city, sizeof(ce->city), f[6], _TRUNCATE);
+                        strncpy_s(ce->isp, sizeof(ce->isp), f[7], _TRUNCATE);
+                        strncpy_s(ce->org, sizeof(ce->org), f[8], _TRUNCATE);
+                        strncpy_s(ce->asn, sizeof(ce->asn), f[9], _TRUNCATE);
+                        ce->isProxy = atoi(f[10]) ? 1 : 0;
+                        ce->isHosting = atoi(f[11]) ? 1 : 0;
+                        ce->updatedAt = ts;
+                        ce->state = 1;
+                    }
+                }
+            }
+        }
+    }
+    LeaveCriticalSection(&g_geoLock);
+    fclose(fp);
+}
+
+static void GeoCacheSaveToDisk(void)
+{
+    char path[MAX_PATH], tmpPath[MAX_PATH + 8];
+    FILE *fp;
+    int i;
+    long long nowSec = GeoNowUnixSec();
+
+    if (!GeoGetCacheFilePath(path, sizeof(path)))
+        return;
+    snprintf(tmpPath, sizeof(tmpPath), "%s.tmp", path);
+    fp = fopen(tmpPath, "wb");
+    if (!fp)
+        return;
+
+    fprintf(fp, "#WINMON_GEO_V1\r\n");
+
+    GeoEnsureLock();
+    EnterCriticalSection(&g_geoLock);
+    if (g_geoHomeReady)
+    {
+        char lbl[64];
+        GeoSanitizeTsv(g_geoHomeLabel, lbl, sizeof(lbl));
+        fprintf(fp, "HOME\t%.5f\t%.5f\t%s\t%lld\r\n",
+                g_geoHomeLat, g_geoHomeLon, lbl,
+                g_geoHomeUpdatedAt > 0 ? g_geoHomeUpdatedAt : nowSec);
+    }
+    for (i = 0; i < g_geoCacheCount; i++)
+    {
+        const GeoCacheEntry *ce = &g_geoCache[i];
+        char cc[8], co[40], ci[40], isp[56], org[56], asn[48];
+        if (ce->state != 1)
+            continue;
+        GeoSanitizeTsv(ce->cc, cc, sizeof(cc));
+        GeoSanitizeTsv(ce->country, co, sizeof(co));
+        GeoSanitizeTsv(ce->city, ci, sizeof(ci));
+        GeoSanitizeTsv(ce->isp, isp, sizeof(isp));
+        GeoSanitizeTsv(ce->org, org, sizeof(org));
+        GeoSanitizeTsv(ce->asn, asn, sizeof(asn));
+        fprintf(fp, "IP\t%s\t%.5f\t%.5f\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%lld\r\n",
+                ce->ip, ce->lat, ce->lon, cc, co, ci, isp, org, asn,
+                ce->isProxy ? 1 : 0, ce->isHosting ? 1 : 0,
+                ce->updatedAt > 0 ? ce->updatedAt : nowSec);
+    }
+    LeaveCriticalSection(&g_geoLock);
+
+    fclose(fp);
+    MoveFileExA(tmpPath, path, MOVEFILE_REPLACE_EXISTING);
+}
+
+typedef struct
+{
+    char ips[48][64];
+    int count;
+} GeoPingAllList;
+
+static DWORD WINAPI GeoPingAllThread(LPVOID param)
+{
+    GeoPingAllList *lst = (GeoPingAllList *)param;
+    HANDLE hIcmp;
+    int i, j;
+
+    if (!lst)
+    {
+        InterlockedExchange(&g_geoPingAllRunning, 0);
+        return 0;
+    }
+
+    hIcmp = IcmpCreateFile();
+    if (hIcmp != INVALID_HANDLE_VALUE)
+    {
+        char sendData[16] = "WinMonGeoPing!";
+        BYTE replyBuf[sizeof(ICMP_ECHO_REPLY) + 64];
+
+        for (i = 0; i < lst->count; i++)
+        {
+            struct in_addr addr;
+            int rtt = -1;
+
+            if (InterlockedCompareExchange(&g_geoClosing, 0, 0) != 0)
+                break;
+
+            if (InetPtonA(AF_INET, lst->ips[i], &addr) == 1)
+            {
+                DWORD ret = IcmpSendEcho(hIcmp, addr.S_un.S_addr, sendData, sizeof(sendData),
+                                         NULL, replyBuf, sizeof(replyBuf), 650);
+                if (ret > 0)
+                {
+                    const ICMP_ECHO_REPLY *rep = (const ICMP_ECHO_REPLY *)replyBuf;
+                    if (rep->Status == IP_SUCCESS)
+                        rtt = (int)rep->RoundTripTime;
+                }
+            }
+
+            GeoEnsureLock();
+            EnterCriticalSection(&g_geoLock);
+            {
+                int slot = -1;
+                for (j = 0; j < g_geoRttCount; j++)
+                {
+                    if (strcmp(g_geoRttCache[j].ip, lst->ips[i]) == 0)
+                    {
+                        slot = j;
+                        break;
+                    }
+                }
+                if (slot < 0)
+                {
+                    slot = (g_geoRttCount < GEO_RTT_CACHE_MAX) ? g_geoRttCount++ : 0;
+                    strncpy_s(g_geoRttCache[slot].ip, sizeof(g_geoRttCache[slot].ip), lst->ips[i], _TRUNCATE);
+                }
+                g_geoRttCache[slot].rttMs = rtt;
+            }
+            LeaveCriticalSection(&g_geoLock);
+
+            for (j = 0; j < g_geoNodeCount; j++)
+            {
+                if (strcmp(g_geoNodes[j].ip, lst->ips[i]) == 0)
+                    g_geoNodes[j].rttMs = rtt;
+            }
+
+            if ((i % 2) == 1 && hGeoRadarPanel && IsWindow(hGeoRadarPanel) && g_geoMapMode)
+                InvalidateRect(hGeoRadarPanel, NULL, FALSE);
+        }
+        IcmpCloseHandle(hIcmp);
+    }
+
+    free(lst);
+    InterlockedExchange(&g_geoPingAllRunning, 0);
+    if (hGeoRadarPanel && IsWindow(hGeoRadarPanel) && g_geoMapMode)
+        InvalidateRect(hGeoRadarPanel, NULL, FALSE);
+    return 0;
+}
+
+static void GeoTriggerPingAll(void)
+{
+    GeoPingAllList *lst;
+    HANDLE th;
+    int i, k;
+
+    if (InterlockedCompareExchange(&g_geoPingAllRunning, 1, 0) != 0)
+        return;
+
+    lst = (GeoPingAllList *)calloc(1, sizeof(GeoPingAllList));
+    if (!lst)
+    {
+        InterlockedExchange(&g_geoPingAllRunning, 0);
+        return;
+    }
+
+    for (i = 0; i < g_geoNodeCount && lst->count < 48; i++)
+    {
+        int dup = 0;
+        if (!g_geoNodes[i].visible)
+            continue;
+        if (strchr(g_geoNodes[i].ip, ':') != NULL)
+            continue; /* ICMPv4 only */
+        for (k = 0; k < lst->count; k++)
+            if (strcmp(lst->ips[k], g_geoNodes[i].ip) == 0) { dup = 1; break; }
+        if (!dup)
+        {
+            strncpy_s(lst->ips[lst->count++], sizeof(lst->ips[0]), g_geoNodes[i].ip, _TRUNCATE);
+            g_geoNodes[i].rttMs = -2;
+        }
+    }
+
+    if (lst->count == 0)
+    {
+        free(lst);
+        InterlockedExchange(&g_geoPingAllRunning, 0);
+        return;
+    }
+
+    th = CreateThread(NULL, 0, GeoPingAllThread, lst, 0, NULL);
+    if (th)
+        CloseHandle(th);
+    else
+    {
+        free(lst);
+        InterlockedExchange(&g_geoPingAllRunning, 0);
+    }
+}
+
 static int GeoHttpRequest(const wchar_t *method, const wchar_t *path,
                           const char *postBody, char *respOut, size_t respSz)
 {
@@ -746,15 +1383,23 @@ done:
 
 static DWORD WINAPI GeoResolveThread(LPVOID param)
 {
-    char resp[32768];
+    const size_t respCap = 65536;
+    char *resp = (char *)malloc(respCap);
     char pendingIps[48][64];
     int pendingN = 0;
+    int dirtyDisk = 0;
     int i;
     (void)param;
 
+    if (!resp)
+    {
+        InterlockedExchange(&g_geoWorkerRunning, 0);
+        return 0;
+    }
+
     if (!g_geoHomeReady)
     {
-        if (GeoHttpRequest(L"GET", L"/json/?fields=status,country,countryCode,city,lat,lon", NULL, resp, sizeof(resp)))
+        if (GeoHttpRequest(L"GET", L"/json/?fields=status,country,countryCode,city,lat,lon", NULL, resp, respCap))
         {
             char status[16] = "", city[40] = "", cc[8] = "";
             double lat = 0, lon = 0;
@@ -769,7 +1414,9 @@ static DWORD WINAPI GeoResolveThread(LPVOID param)
                 g_geoHomeLon = lon;
                 if (city[0] && cc[0])
                     snprintf(g_geoHomeLabel, sizeof(g_geoHomeLabel), "You (%s, %s)", city, cc);
+                g_geoHomeUpdatedAt = GeoNowUnixSec();
                 g_geoHomeReady = 1;
+                dirtyDisk = 1;
                 LeaveCriticalSection(&g_geoLock);
             }
         }
@@ -793,16 +1440,19 @@ static DWORD WINAPI GeoResolveThread(LPVOID param)
             off += snprintf(body + off, sizeof(body) - (size_t)off, "%s\"%s\"", i > 0 ? "," : "", pendingIps[i]);
         snprintf(body + off, sizeof(body) - (size_t)off, "]");
 
-        if (GeoHttpRequest(L"POST", L"/batch?fields=query,status,country,countryCode,city,lat,lon,isp",
-                           body, resp, sizeof(resp)))
+        if (GeoHttpRequest(L"POST", L"/batch?fields=query,status,country,countryCode,city,lat,lon,isp,org,as,proxy,hosting",
+                           body, resp, respCap))
         {
             const char *cur = resp;
+            long long nowSec = GeoNowUnixSec();
             while ((cur = strchr(cur, '{')) != NULL)
             {
                 const char *end = strchr(cur, '}');
-                char obj[512];
+                char obj[1024];
                 size_t len;
-                char qip[64] = "", status[16] = "", country[40] = "", cc[8] = "", city[40] = "", isp[56] = "";
+                char qip[64] = "", status[16] = "", country[40] = "", cc[8] = "", city[40] = "";
+                char isp[56] = "", org[56] = "", asn[48] = "";
+                int isProxy = 0, isHosting = 0;
                 double lat = 0, lon = 0;
 
                 if (!end)
@@ -831,13 +1481,23 @@ static DWORD WINAPI GeoResolveThread(LPVOID param)
                             GeoJsonExtractStr(obj, "countryCode", cc, sizeof(cc));
                             GeoJsonExtractStr(obj, "city", city, sizeof(city));
                             GeoJsonExtractStr(obj, "isp", isp, sizeof(isp));
+                            GeoJsonExtractStr(obj, "org", org, sizeof(org));
+                            GeoJsonExtractStr(obj, "as", asn, sizeof(asn));
+                            GeoJsonExtractBool(obj, "proxy", &isProxy);
+                            GeoJsonExtractBool(obj, "hosting", &isHosting);
                             g_geoCache[i].lat = lat;
                             g_geoCache[i].lon = lon;
                             strncpy_s(g_geoCache[i].country, sizeof(g_geoCache[i].country), country, _TRUNCATE);
                             strncpy_s(g_geoCache[i].cc, sizeof(g_geoCache[i].cc), cc, _TRUNCATE);
                             strncpy_s(g_geoCache[i].city, sizeof(g_geoCache[i].city), city, _TRUNCATE);
                             strncpy_s(g_geoCache[i].isp, sizeof(g_geoCache[i].isp), isp, _TRUNCATE);
+                            strncpy_s(g_geoCache[i].org, sizeof(g_geoCache[i].org), org, _TRUNCATE);
+                            strncpy_s(g_geoCache[i].asn, sizeof(g_geoCache[i].asn), asn, _TRUNCATE);
+                            g_geoCache[i].isProxy = isProxy;
+                            g_geoCache[i].isHosting = isHosting;
+                            g_geoCache[i].updatedAt = nowSec;
                             g_geoCache[i].state = 1;
+                            dirtyDisk = 1;
                         }
                         else
                         {
@@ -862,6 +1522,10 @@ static DWORD WINAPI GeoResolveThread(LPVOID param)
             LeaveCriticalSection(&g_geoLock);
         }
     }
+
+    free(resp);
+    if (dirtyDisk && InterlockedCompareExchange(&g_geoClosing, 0, 0) == 0)
+        GeoCacheSaveToDisk();
 
     InterlockedExchange(&g_geoWorkerRunning, 0);
     if (hGeoRadarPanel && IsWindow(hGeoRadarPanel) && g_geoMapMode)
@@ -1092,9 +1756,9 @@ static void GeoAppendPort(char *portsBuf, size_t bufSz, const char *remoto)
 
 static int GeoNodeMatchesActiveFilter(const GeoMapNode *nd)
 {
-    if (g_geoFilterMode == GEO_FILTER_RISK && !nd->highRisk)
+    if (g_geoFilterMode == GEO_FILTER_RISK && !nd->highRisk && !nd->isProxy)
         return 0;
-    if (g_geoFilterMode == GEO_FILTER_BLOCKED && !nd->blocked)
+    if (g_geoFilterMode == GEO_FILTER_BLOCKED && !nd->blocked && !nd->ipBlocked)
         return 0;
     if (g_geoFilterCountry[0] && _stricmp(nd->cc, g_geoFilterCountry) != 0)
         return 0;
@@ -1198,13 +1862,18 @@ static void GeoRadar_SyncInternal(int forceSync)
             strncpy_s(nd->proto, sizeof(nd->proto), CxProtoTxt(c), _TRUNCATE);
             GeoAppendPort(nd->ports, sizeof(nd->ports), c->remoto);
             nd->highRisk = c->portaIncomum ? 1 : 0;
-            nd->blocked = FwIsProcessBlocked(c->proc);
+            nd->blocked = 0;
+            nd->ipBlocked = 0;
+            nd->isProxy = g_geoCache[cacheIdx].isProxy;
+            nd->isHosting = g_geoCache[cacheIdx].isHosting;
             nd->lat = g_geoCache[cacheIdx].lat;
             nd->lon = g_geoCache[cacheIdx].lon;
             strncpy_s(nd->country, sizeof(nd->country), g_geoCache[cacheIdx].country, _TRUNCATE);
             strncpy_s(nd->cc, sizeof(nd->cc), g_geoCache[cacheIdx].cc, _TRUNCATE);
             strncpy_s(nd->city, sizeof(nd->city), g_geoCache[cacheIdx].city, _TRUNCATE);
             strncpy_s(nd->isp, sizeof(nd->isp), g_geoCache[cacheIdx].isp, _TRUNCATE);
+            strncpy_s(nd->org, sizeof(nd->org), g_geoCache[cacheIdx].org, _TRUNCATE);
+            strncpy_s(nd->asn, sizeof(nd->asn), g_geoCache[cacheIdx].asn, _TRUNCATE);
             nd->connCount = 1;
             nd->distKm = GeoHaversineKm(g_geoHomeLat, g_geoHomeLon, nd->lat, nd->lon);
             nd->rttMs = -3;
@@ -1213,10 +1882,12 @@ static void GeoRadar_SyncInternal(int forceSync)
 
     LeaveCriticalSection(&g_geoLock);
 
-    /* Attach cached RTT values & live process bandwidth (KB/s) */
+    /* Attach firewall states, cached RTT values & live process bandwidth (KB/s) */
     for (i = 0; i < nextN; i++)
     {
         int p;
+        nextNodes[i].blocked = FwIsProcessBlocked(nextNodes[i].proc);
+        nextNodes[i].ipBlocked = FwIsIpBlocked(nextNodes[i].ip);
         nextNodes[i].rttMs = GeoRttLookup(nextNodes[i].ip);
         nextNodes[i].kbps = 0.0;
         for (p = 0; p < totalListaProcessos; p++)
@@ -1319,24 +1990,27 @@ int GeoRadar_BuildNodesJson(char *out, size_t outSz)
                     "\"home\":{\"lat\":%.3f,\"lon\":%.3f,\"label\":\"%s\"},\"nodes\":[",
                     g_geoHomeLat, g_geoHomeLon, hEsc);
 
-    for (i = 0; i < g_geoNodeCount && off < (int)outSz - 320; i++)
+    for (i = 0; i < g_geoNodeCount && off < (int)outSz - 420; i++)
     {
         const GeoMapNode *nd = &g_geoNodes[i];
-        char pEsc[80], cEsc[64], coEsc[64], ispEsc[80], ptEsc[64];
+        char pEsc[80], cEsc[64], coEsc[64], ispEsc[80], asnEsc[64], ptEsc[64];
         GeoJsonEsc(nd->proc, pEsc, sizeof(pEsc));
         GeoJsonEsc(nd->city, cEsc, sizeof(cEsc));
         GeoJsonEsc(nd->country, coEsc, sizeof(coEsc));
         GeoJsonEsc(nd->isp, ispEsc, sizeof(ispEsc));
+        GeoJsonEsc(nd->asn, asnEsc, sizeof(asnEsc));
         GeoJsonEsc(nd->ports, ptEsc, sizeof(ptEsc));
         off += snprintf(out + off, outSz - (size_t)off,
                         "%s{\"ip\":\"%s\",\"proc\":\"%s\",\"pid\":%lu,\"proto\":\"%s\",\"ports\":\"%s\","
                         "\"lat\":%.3f,\"lon\":%.3f,\"city\":\"%s\",\"country\":\"%s\",\"cc\":\"%s\","
-                        "\"isp\":\"%s\",\"conns\":%d,\"dist\":%d,\"rtt\":%d,\"kbps\":%.1f,\"risk\":%d,\"blocked\":%d}",
+                        "\"isp\":\"%s\",\"asn\":\"%s\",\"proxy\":%d,\"hosting\":%d,"
+                        "\"conns\":%d,\"dist\":%d,\"rtt\":%d,\"kbps\":%.1f,\"risk\":%d,\"blocked\":%d,\"ipBlocked\":%d}",
                         i > 0 ? "," : "",
                         nd->ip, pEsc, (unsigned long)nd->pid, nd->proto, ptEsc,
-                        nd->lat, nd->lon, cEsc, coEsc, nd->cc, ispEsc,
+                        nd->lat, nd->lon, cEsc, coEsc, nd->cc, ispEsc, asnEsc,
+                        nd->isProxy ? 1 : 0, nd->isHosting ? 1 : 0,
                         nd->connCount, nd->distKm, nd->rttMs, nd->kbps,
-                        nd->highRisk ? 1 : 0, nd->blocked ? 1 : 0);
+                        nd->highRisk ? 1 : 0, nd->blocked ? 1 : 0, nd->ipBlocked ? 1 : 0);
     }
     off += snprintf(out + off, outSz - (size_t)off, "]");
     return off;
@@ -2751,11 +3425,13 @@ static void GeoCopySummaryToClipboard(HWND hwnd)
         if (!GeoNodeMatchesActiveFilter(nd))
             continue;
         off += snprintf(buf + off, sizeof(buf) - (size_t)off,
-                        "%s (PID %lu) -> %s [%s] %s, %s (%s) | %d km | %s%s\r\n",
+                        "%s (PID %lu) -> %s [%s] %s, %s (%s) | %d km | %s%s%s%s%s\r\n",
                         nd->proc, (unsigned long)nd->pid, nd->ip, nd->ports,
                         nd->city[0] ? nd->city : "?", nd->country, nd->cc,
                         nd->distKm, nd->isp,
-                        nd->blocked ? " [BLOCKED]" : nd->highRisk ? " [HIGH-RISK]" : "");
+                        nd->asn[0] ? " | " : "", nd->asn,
+                        nd->ipBlocked ? " [IP-BLOCKED]" : nd->blocked ? " [APP-BLOCKED]" : "",
+                        nd->isProxy ? " [PROXY/VPN]" : nd->highRisk ? " [HIGH-RISK]" : "");
     }
     CopiarTextoClipboard(hwnd, buf);
 }
@@ -2817,6 +3493,8 @@ static void GeoShowContextMenu(HWND hwnd, POINT clientPt)
         AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
         snprintf(txt, sizeof(txt), snap.blocked ? "Unblock %s in Windows Firewall" : "Block %s in Windows Firewall", snap.proc);
         AppendMenuA(hMenu, MF_STRING | (snap.pid <= 4 ? MF_GRAYED : 0), 101, txt);
+        snprintf(txt, sizeof(txt), snap.ipBlocked ? "Unblock IP %s in Windows Firewall" : "Block IP %s in Windows Firewall", snap.ip);
+        AppendMenuA(hMenu, MF_STRING, 111, txt);
         AppendMenuA(hMenu, MF_STRING | (snap.pid <= 4 ? MF_GRAYED : 0), 102, "Security Inspect (Signature & SHA-256)...");
         AppendMenuA(hMenu, MF_STRING | (snap.pid <= 4 ? MF_GRAYED : 0), 103, "Open Process History");
         AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
@@ -2837,6 +3515,11 @@ static void GeoShowContextMenu(HWND hwnd, POINT clientPt)
         {
         case 101:
             FwToggleProcessBlock(hMainWindow, snap.pid, snap.proc);
+            GeoRadar_SyncConnections();
+            InvalidateRect(hwnd, NULL, FALSE);
+            break;
+        case 111:
+            FwToggleIpBlock(hMainWindow, snap.ip);
             GeoRadar_SyncConnections();
             InvalidateRect(hwnd, NULL, FALSE);
             break;
@@ -2919,6 +3602,7 @@ static void GeoShowContextMenu(HWND hwnd, POINT clientPt)
         AppendMenuA(hMenu, MF_STRING | (g_geoShowRings ? MF_CHECKED : 0), 215, "Show Distance Range Rings & Sweep (G)");
         AppendMenuA(hMenu, MF_STRING | (g_geoShowPanel ? MF_CHECKED : 0), 207, "Show Live Side Panel (P)");
         AppendMenuA(hMenu, MF_SEPARATOR, 0, NULL);
+        AppendMenuA(hMenu, MF_STRING, 220, "Ping All Visible Endpoints");
         AppendMenuA(hMenu, MF_STRING, 208, "Copy Geo-Radar Summary to Clipboard");
 
         cmd = (UINT)TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON, scrPt.x, scrPt.y, 0, hwnd, NULL);
@@ -2942,6 +3626,7 @@ static void GeoShowContextMenu(HWND hwnd, POINT clientPt)
         case 206: g_geoShowNight = !g_geoShowNight; break;
         case 215: g_geoShowRings = !g_geoShowRings; break;
         case 207: g_geoShowPanel = !g_geoShowPanel; break;
+        case 220: GeoTriggerPingAll(); break;
         case 208: GeoCopySummaryToClipboard(hwnd); break;
         case 209:
             if (hovC >= 0 && hovC < GEO_MAP_COUNTRY_COUNT)
@@ -2980,10 +3665,13 @@ static int GeoPointOverInteractive(POINT pt)
         PtInRect(&g_geoTogHeat, pt) || PtInRect(&g_geoTogNight, pt) ||
         PtInRect(&g_geoTogRings, pt) || PtInRect(&g_geoTogPanel, pt) ||
         PtInRect(&g_geoMiniMapRc, pt) || PtInRect(&g_geoBtnBlockRc, pt) ||
+        PtInRect(&g_geoBtnBlockIpRc, pt) ||
         PtInRect(&g_geoBtnInspectRc, pt) || PtInRect(&g_geoBtnTraceRc, pt) ||
         PtInRect(&g_geoBtnPingRc, pt) ||
         PtInRect(&g_geoBtnFilterRc, pt) || PtInRect(&g_geoBtnKillRc, pt) ||
-        PtInRect(&g_geoBtnClearRc, pt))
+        PtInRect(&g_geoBtnClearRc, pt) || PtInRect(&g_geoBtnPingAllRc, pt) ||
+        PtInRect(&g_geoSortConnsRc, pt) || PtInRect(&g_geoSortKbpsRc, pt) ||
+        PtInRect(&g_geoSortRttRc, pt) || PtInRect(&g_geoSortRiskRc, pt))
         return 1;
 
     for (i = 0; i < g_geoCountryCount; i++)
@@ -3618,6 +4306,13 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                 InvalidateRect(hwnd, NULL, FALSE);
                 return 0;
             }
+            if (PtInRect(&g_geoBtnBlockIpRc, pt))
+            {
+                FwToggleIpBlock(hMainWindow, snap.ip);
+                GeoRadar_SyncConnections();
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
             if (PtInRect(&g_geoBtnInspectRc, pt))
             {
                 if (snap.pid > 4)
@@ -3664,6 +4359,17 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         /* Side panel interactions */
         if (g_geoShowPanel && PtInRect(&g_geoPanelRc, pt))
         {
+            if (PtInRect(&g_geoBtnPingAllRc, pt))
+            {
+                GeoTriggerPingAll();
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
+            if (PtInRect(&g_geoSortConnsRc, pt)) { g_geoSortMode = GEO_SORT_CONNS; g_geoPanelScroll = 0; InvalidateRect(hwnd, NULL, FALSE); return 0; }
+            if (PtInRect(&g_geoSortKbpsRc, pt))  { g_geoSortMode = GEO_SORT_KBPS;  g_geoPanelScroll = 0; InvalidateRect(hwnd, NULL, FALSE); return 0; }
+            if (PtInRect(&g_geoSortRttRc, pt))   { g_geoSortMode = GEO_SORT_RTT;   g_geoPanelScroll = 0; InvalidateRect(hwnd, NULL, FALSE); return 0; }
+            if (PtInRect(&g_geoSortRiskRc, pt))  { g_geoSortMode = GEO_SORT_RISK;  g_geoPanelScroll = 0; InvalidateRect(hwnd, NULL, FALSE); return 0; }
+
             for (i = 0; i < g_geoCountryCount; i++)
             {
                 if (PtInRect(&g_geoCountries[i].barRc, pt))
@@ -3863,8 +4569,11 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             int k, foundC = -1;
 
             GeoProjectAny(nd->lon, nd->lat, 1.0, mapRc, &dst);
+            nd->anchorX = dst.x;
+            nd->anchorY = dst.y;
             nd->screenX = dst.x;
             nd->screenY = dst.y;
+            nd->spiderfied = 0;
             nd->visible = GeoNodeMatchesActiveFilter(nd);
 
             if (nd->cc[0])
@@ -3874,8 +4583,8 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                     if (_stricmp(kGeoMapCountries[k].cc, nd->cc) == 0)
                     {
                         countryFlags[k] |= 1;
-                        if (nd->highRisk) countryFlags[k] |= 2;
-                        if (nd->blocked)  countryFlags[k] |= 4;
+                        if (nd->highRisk || nd->isProxy) countryFlags[k] |= 2;
+                        if (nd->blocked || nd->ipBlocked) countryFlags[k] |= 4;
                         break;
                     }
                 }
@@ -3892,7 +4601,7 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                 {
                     g_geoCountries[foundC].nodeCount++;
                     g_geoCountries[foundC].connTotal += nd->connCount;
-                    if (nd->highRisk) g_geoCountries[foundC].riskCount++;
+                    if (nd->highRisk || nd->isProxy) g_geoCountries[foundC].riskCount++;
                     g_geoCountries[foundC].sumLat += nd->lat;
                     g_geoCountries[foundC].sumLon += nd->lon;
                 }
@@ -3901,6 +4610,50 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             {
                 visibleNodes++;
                 totalConns += nd->connCount;
+            }
+        }
+
+        /* Anti-overlap spiderfy pass: spread co-located visible nodes around a small ring */
+        {
+            unsigned char visited[GEO_NODES_MAX];
+            ZeroMemory(visited, sizeof(visited));
+            for (i = 0; i < g_geoNodeCount; i++)
+            {
+                int group[GEO_NODES_MAX];
+                int gN = 0, j;
+                if (visited[i] || !g_geoNodes[i].visible)
+                    continue;
+                if (g_geoMode3D && !GeoProject3D(g_geoNodes[i].lon, g_geoNodes[i].lat, 1.0, mapRc, NULL, NULL))
+                    continue;
+                visited[i] = 1;
+                group[gN++] = i;
+                for (j = i + 1; j < g_geoNodeCount; j++)
+                {
+                    int dx, dy;
+                    if (visited[j] || !g_geoNodes[j].visible)
+                        continue;
+                    if (g_geoMode3D && !GeoProject3D(g_geoNodes[j].lon, g_geoNodes[j].lat, 1.0, mapRc, NULL, NULL))
+                        continue;
+                    dx = g_geoNodes[j].anchorX - g_geoNodes[i].anchorX;
+                    dy = g_geoNodes[j].anchorY - g_geoNodes[i].anchorY;
+                    if (dx * dx + dy * dy <= 36)
+                    {
+                        visited[j] = 1;
+                        group[gN++] = j;
+                    }
+                }
+                if (gN > 1)
+                {
+                    double ringR = (gN <= 4) ? 12.0 : (gN <= 8 ? 15.0 : 19.0);
+                    for (j = 0; j < gN; j++)
+                    {
+                        double ang = (2.0 * GEO_PI * (double)j) / (double)gN - GEO_PI * 0.5;
+                        GeoMapNode *gn = &g_geoNodes[group[j]];
+                        gn->screenX = gn->anchorX + (int)(cos(ang) * ringR + (cos(ang) >= 0 ? 0.5 : -0.5));
+                        gn->screenY = gn->anchorY + (int)(sin(ang) * ringR + (sin(ang) >= 0 ? 0.5 : -0.5));
+                        gn->spiderfied = 1;
+                    }
+                }
             }
         }
         uniqueCountries = g_geoCountryCount;
@@ -3988,9 +4741,9 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                 COLORREF baseCol;
                 int baseR;
                 if (!nd->visible) continue;
-                baseCol = nd->blocked ? RGB(249, 115, 22)
-                        : nd->highRisk ? RGB(239, 68, 68)
-                                       : RGB(56, 189, 248);
+                baseCol = (nd->blocked || nd->ipBlocked) ? RGB(249, 115, 22)
+                        : (nd->highRisk || nd->isProxy) ? RGB(239, 68, 68)
+                                                        : RGB(56, 189, 248);
                 baseR = 16 + nd->connCount * 4;
                 if (baseR > 42) baseR = 42;
                 {
@@ -4071,9 +4824,9 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                 const GeoMapNode *nd = &g_geoNodes[i];
                 COLORREF col;
                 if (!nd->visible || i == g_geoHoverIdx || i == g_geoSelectIdx) continue;
-                col = nd->blocked ? RGB(249, 115, 22)
-                    : nd->highRisk ? RGB(239, 68, 68)
-                                   : RGB(56, 189, 248);
+                col = (nd->blocked || nd->ipBlocked) ? RGB(249, 115, 22)
+                    : (nd->highRisk || nd->isProxy) ? RGB(239, 68, 68)
+                                                    : RGB(56, 189, 248);
                 if (g_geoMode3D)
                 {
                     double lift = 0.04 + (nd->distKm > 4000 ? 0.11 : (double)nd->distKm / 36000.0);
@@ -4084,7 +4837,7 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                 }
                 else
                 {
-                    POINT dst = {nd->screenX, nd->screenY};
+                    POINT dst = {nd->anchorX, nd->anchorY};
                     GeoDrawBezierArc(dc, homePt, dst, col, oceanCol, nd->connCount,
                                      g_geoAnimPhase + (float)i * 0.17f, 0);
                 }
@@ -4094,9 +4847,9 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                 const GeoMapNode *nd = &g_geoNodes[i];
                 COLORREF col;
                 if (!nd->visible || (i != g_geoHoverIdx && i != g_geoSelectIdx)) continue;
-                col = nd->blocked ? RGB(249, 115, 22)
-                    : nd->highRisk ? RGB(239, 68, 68)
-                                   : RGB(56, 189, 248);
+                col = (nd->blocked || nd->ipBlocked) ? RGB(249, 115, 22)
+                    : (nd->highRisk || nd->isProxy) ? RGB(239, 68, 68)
+                                                    : RGB(56, 189, 248);
                 if (g_geoMode3D)
                 {
                     double lift = 0.05 + (nd->distKm > 4000 ? 0.13 : (double)nd->distKm / 32000.0);
@@ -4107,7 +4860,7 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                 }
                 else
                 {
-                    POINT dst = {nd->screenX, nd->screenY};
+                    POINT dst = {nd->anchorX, nd->anchorY};
                     GeoDrawBezierArc(dc, homePt, dst, col, oceanCol, nd->connCount,
                                      g_geoAnimPhase + (float)i * 0.17f, 1);
                 }
@@ -4129,14 +4882,31 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             if (!nd->visible) continue;
             if (g_geoMode3D && !GeoProject3D(nd->lon, nd->lat, 1.0, mapRc, NULL, NULL))
                 continue;
-            col = nd->blocked ? RGB(249, 115, 22)
-                : nd->highRisk ? RGB(239, 68, 68)
-                               : RGB(56, 189, 248);
+            col = (nd->blocked || nd->ipBlocked) ? RGB(249, 115, 22)
+                : (nd->highRisk || nd->isProxy) ? RGB(239, 68, 68)
+                                                : RGB(56, 189, 248);
             r = 4 + (nd->connCount >= 5 ? 2 : (nd->connCount >= 2 ? 1 : 0));
             if (hl) r += 2;
 
+            /* Subtle spiderfy connector back to shared datacenter/city anchor */
+            if (nd->spiderfied)
+            {
+                HPEN spPen = CreatePen(PS_SOLID, 1, UiBlendColor(col, oceanCol, hl ? 210 : 125));
+                HBRUSH spBr = CreateSolidBrush(UiBlendColor(col, oceanCol, 165));
+                HPEN op = (HPEN)SelectObject(dc, spPen);
+                HBRUSH ob = (HBRUSH)SelectObject(dc, spBr);
+                MoveToEx(dc, nd->anchorX, nd->anchorY, NULL);
+                LineTo(dc, nd->screenX, nd->screenY);
+                SelectObject(dc, GetStockObject(NULL_PEN));
+                Ellipse(dc, nd->anchorX - 2, nd->anchorY - 2, nd->anchorX + 3, nd->anchorY + 3);
+                SelectObject(dc, op);
+                SelectObject(dc, ob);
+                DeleteObject(spPen);
+                DeleteObject(spBr);
+            }
+
             /* Subtle outer ring for selected/hovered or high-risk nodes */
-            if (hl || nd->highRisk)
+            if (hl || nd->highRisk || nd->isProxy)
             {
                 int rr = r + (hl ? 5 : 3);
                 HPEN rp = CreatePen(PS_SOLID, 1, UiBlendColor(col, oceanCol, hl ? 210 : 120));
@@ -4295,9 +5065,9 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                     double ny = (GEO_MAX_LAT - g_geoNodes[i].lat) / (GEO_MAX_LAT - GEO_MIN_LAT);
                     int x = mm.left + 2 + (int)(nx * (mw - 4));
                     int y = mm.top + 2 + (int)(ny * (mh - 4));
-                    COLORREF c = g_geoNodes[i].blocked ? RGB(249, 115, 22)
-                               : g_geoNodes[i].highRisk ? RGB(239, 68, 68)
-                                                        : RGB(56, 189, 248);
+                    COLORREF c = (g_geoNodes[i].blocked || g_geoNodes[i].ipBlocked) ? RGB(249, 115, 22)
+                               : (g_geoNodes[i].highRisk || g_geoNodes[i].isProxy) ? RGB(239, 68, 68)
+                                                                                   : RGB(56, 189, 248);
                     HBRUSH nb = CreateSolidBrush(c);
                     SelectObject(dc, nb);
                     Ellipse(dc, x - 2, y - 2, x + 2, y + 2);
@@ -4360,8 +5130,9 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             UiDrawRoundedRect(dc, pill, 8, g_ui.isDark ? RGB(17, 24, 39) : RGB(255, 255, 255), g_ui.border, 1);
             snprintf(hud, sizeof(hud), "%s  |  %d Nodes (%d conns)  |  %d Countries  |  %d Blocked%s",
                      g_geoMode3D ? "LIVE 3D GLOBE" : "LIVE 2D RADAR",
-                     visibleNodes, totalConns, uniqueCountries, g_fwBlockedCount,
+                     visibleNodes, totalConns, uniqueCountries, g_fwBlockedCount + g_fwBlockedIpCount,
                      InterlockedCompareExchange(&g_geoWorkerRunning, 0, 0) ? "  |  Resolving..."
+                     : InterlockedCompareExchange(&g_geoPingAllRunning, 0, 0) ? "  |  Pinging all..."
                      : InterlockedCompareExchange(&g_geoTraceRunning, 0, 0) ? "  |  Tracing route..." : "");
             SetTextColor(dc, g_ui.textPrimary);
             DrawTextA(dc, hud, -1, &pill, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
@@ -4472,6 +5243,11 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
 
         /* Collapsible Right-Side Live Drawer (Top Countries + Active Endpoints) */
         g_geoListRowCount = 0;
+        SetRectEmpty(&g_geoBtnPingAllRc);
+        SetRectEmpty(&g_geoSortConnsRc);
+        SetRectEmpty(&g_geoSortKbpsRc);
+        SetRectEmpty(&g_geoSortRttRc);
+        SetRectEmpty(&g_geoSortRiskRc);
         if (showDrawer)
         {
             RECT pr = g_geoPanelRc;
@@ -4559,15 +5335,45 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             }
             y += 8;
 
-            /* Section 2: Active Endpoints (scrollable) */
+            /* Section 2: Active Endpoints (sortable + Ping All) */
             {
-                RECT hdr = {pr.left + 10, y, pr.right - 10, y + 18};
+                RECT hdr = {pr.left + 10, y, pr.right - 72, y + 18};
                 char title[48];
+                int pingingAll = (InterlockedCompareExchange(&g_geoPingAllRunning, 0, 0) != 0);
                 snprintf(title, sizeof(title), "Active Endpoints (%d)", visibleNodes);
                 SelectObject(dc, g_fontSubheading ? g_fontSubheading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
                 SetTextColor(dc, g_ui.textPrimary);
-                DrawTextA(dc, title, -1, &hdr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+                DrawTextA(dc, title, -1, &hdr, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+
+                SetRect(&g_geoBtnPingAllRc, pr.right - 68, y - 1, pr.right - 8, y + 18);
+                SelectObject(dc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+                GeoDrawChip(dc, g_geoBtnPingAllRc, pingingAll ? "Ping..." : "Ping All",
+                            pingingAll, PtInRect(&g_geoBtnPingAllRc, g_geoMousePos), RGB(14, 165, 233));
                 y += 22;
+            }
+
+            /* Sort chips row: Conns | KB/s | RTT | Risk */
+            {
+                int sx = pr.left + 8;
+                int availW = (pr.right - pr.left) - 16;
+                int gap = 4;
+                int cw = (availW - gap * 3) / 4;
+                int sh = 19;
+                SelectObject(dc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
+                SetRect(&g_geoSortConnsRc, sx, y, sx + cw, y + sh); sx += cw + gap;
+                SetRect(&g_geoSortKbpsRc,  sx, y, sx + cw, y + sh); sx += cw + gap;
+                SetRect(&g_geoSortRttRc,   sx, y, sx + cw, y + sh); sx += cw + gap;
+                SetRect(&g_geoSortRiskRc,  sx, y, pr.right - 8, y + sh);
+
+                GeoDrawChip(dc, g_geoSortConnsRc, "Conns", g_geoSortMode == GEO_SORT_CONNS,
+                            PtInRect(&g_geoSortConnsRc, g_geoMousePos), g_ui.accent);
+                GeoDrawChip(dc, g_geoSortKbpsRc, "KB/s", g_geoSortMode == GEO_SORT_KBPS,
+                            PtInRect(&g_geoSortKbpsRc, g_geoMousePos), RGB(16, 185, 129));
+                GeoDrawChip(dc, g_geoSortRttRc, "RTT", g_geoSortMode == GEO_SORT_RTT,
+                            PtInRect(&g_geoSortRttRc, g_geoMousePos), RGB(217, 119, 6));
+                GeoDrawChip(dc, g_geoSortRiskRc, "Risk", g_geoSortMode == GEO_SORT_RISK,
+                            PtInRect(&g_geoSortRiskRc, g_geoMousePos), RGB(220, 38, 38));
+                y += sh + 5;
             }
 
             SelectObject(dc, g_fontSmall ? g_fontSmall : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
@@ -4580,6 +5386,48 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                 for (i = 0; i < g_geoNodeCount; i++)
                     if (g_geoNodes[i].visible)
                         visIdxList[visN++] = i;
+
+                /* Sort visible endpoints according to active sort mode */
+                for (i = 0; i < visN; i++)
+                {
+                    int j;
+                    for (j = i + 1; j < visN; j++)
+                    {
+                        const GeoMapNode *a = &g_geoNodes[visIdxList[i]];
+                        const GeoMapNode *b = &g_geoNodes[visIdxList[j]];
+                        int swap = 0;
+                        if (g_geoSortMode == GEO_SORT_KBPS)
+                        {
+                            if (b->kbps > a->kbps + 0.01 || (fabs(b->kbps - a->kbps) <= 0.01 && b->connCount > a->connCount))
+                                swap = 1;
+                        }
+                        else if (g_geoSortMode == GEO_SORT_RTT)
+                        {
+                            int ra = (a->rttMs >= 0) ? a->rttMs : -1;
+                            int rb = (b->rttMs >= 0) ? b->rttMs : -1;
+                            if (rb > ra || (rb == ra && b->connCount > a->connCount))
+                                swap = 1;
+                        }
+                        else if (g_geoSortMode == GEO_SORT_RISK)
+                        {
+                            int sa = (a->blocked || a->ipBlocked ? 4 : 0) + (a->highRisk ? 2 : 0) + (a->isProxy ? 2 : 0) + (a->isHosting ? 1 : 0);
+                            int sb = (b->blocked || b->ipBlocked ? 4 : 0) + (b->highRisk ? 2 : 0) + (b->isProxy ? 2 : 0) + (b->isHosting ? 1 : 0);
+                            if (sb > sa || (sb == sa && b->connCount > a->connCount))
+                                swap = 1;
+                        }
+                        else /* GEO_SORT_CONNS */
+                        {
+                            if (b->connCount > a->connCount || (b->connCount == a->connCount && b->kbps > a->kbps))
+                                swap = 1;
+                        }
+                        if (swap)
+                        {
+                            int tmp = visIdxList[i];
+                            visIdxList[i] = visIdxList[j];
+                            visIdxList[j] = tmp;
+                        }
+                    }
+                }
 
                 if (availRows < 1) availRows = 1;
                 if (g_geoPanelScroll > visN - availRows)
@@ -4594,9 +5442,9 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                     RECT rRow = {pr.left + 6, y, pr.right - 6, y + rowH - 2};
                     int isSel = (idx == g_geoSelectIdx);
                     int isHov = (idx == g_geoHoverIdx);
-                    COLORREF dotCol = nd->blocked ? RGB(249, 115, 22)
-                                    : nd->highRisk ? RGB(239, 68, 68)
-                                                   : RGB(56, 189, 248);
+                    COLORREF dotCol = (nd->blocked || nd->ipBlocked) ? RGB(249, 115, 22)
+                                    : (nd->highRisk || nd->isProxy) ? RGB(239, 68, 68)
+                                                                    : RGB(56, 189, 248);
 
                     if (g_geoListRowCount < GEO_NODES_MAX)
                     {
@@ -4621,19 +5469,45 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                     }
 
                     {
-                        char topL[80], subL[96], rtTxt[24];
-                        RECT r1 = {rRow.left + 18, rRow.top + 2, rRow.right - 38, rRow.top + 18};
+                        char topL[80], subL[112], rtTxt[24];
+                        COLORREF rtCol = g_ui.textSecondary;
+                        RECT r1 = {rRow.left + 18, rRow.top + 2, rRow.right - 52, rRow.top + 18};
                         RECT r2 = {rRow.left + 18, rRow.top + 17, rRow.right - 6, rRow.bottom - 2};
-                        RECT r3 = {rRow.right - 38, rRow.top + 2, rRow.right - 6, rRow.top + 18};
+                        RECT r3 = {rRow.right - 52, rRow.top + 2, rRow.right - 6, rRow.top + 18};
 
                         snprintf(topL, sizeof(topL), "%s", nd->proc);
-                        snprintf(rtTxt, sizeof(rtTxt), "x%d", nd->connCount);
-                        snprintf(subL, sizeof(subL), "%s, %s  |  %d km",
-                                 nd->city[0] ? nd->city : "?", nd->cc[0] ? nd->cc : "?", nd->distKm);
+                        if (g_geoSortMode == GEO_SORT_KBPS)
+                        {
+                            if (nd->kbps >= 1024.0) snprintf(rtTxt, sizeof(rtTxt), "%.1fM", nd->kbps / 1024.0);
+                            else snprintf(rtTxt, sizeof(rtTxt), "%.1fK", nd->kbps);
+                            if (nd->kbps >= 50.0) rtCol = RGB(16, 185, 129);
+                        }
+                        else if (g_geoSortMode == GEO_SORT_RTT || nd->rttMs >= 0)
+                        {
+                            if (nd->rttMs >= 0)
+                            {
+                                snprintf(rtTxt, sizeof(rtTxt), "%dms", nd->rttMs);
+                                rtCol = (nd->rttMs < 40) ? RGB(16, 185, 129)
+                                      : (nd->rttMs < 120) ? RGB(245, 158, 11)
+                                                          : RGB(239, 68, 68);
+                            }
+                            else if (nd->rttMs == -2)
+                                snprintf(rtTxt, sizeof(rtTxt), "...");
+                            else
+                                snprintf(rtTxt, sizeof(rtTxt), "x%d", nd->connCount);
+                        }
+                        else
+                        {
+                            snprintf(rtTxt, sizeof(rtTxt), "x%d", nd->connCount);
+                        }
+
+                        snprintf(subL, sizeof(subL), "%s, %s  |  %d km%s",
+                                 nd->city[0] ? nd->city : "?", nd->cc[0] ? nd->cc : "?", nd->distKm,
+                                 nd->ipBlocked ? " [IP]" : nd->isProxy ? " [VPN]" : "");
 
                         SetTextColor(dc, g_ui.textPrimary);
                         DrawTextA(dc, topL, -1, &r1, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-                        SetTextColor(dc, g_ui.textSecondary);
+                        SetTextColor(dc, rtCol);
                         DrawTextA(dc, rtTxt, -1, &r3, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
                         SetTextColor(dc, g_ui.textMuted);
                         DrawTextA(dc, subL, -1, &r2, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
@@ -4660,7 +5534,9 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
 
             SetRect(&box, tx, ty, tx + tw, ty + th);
             UiDrawRoundedRect(dc, box, 8, g_ui.tooltipBg,
-                              nd->blocked ? RGB(249, 115, 22) : nd->highRisk ? RGB(239, 68, 68) : g_ui.accent, 1);
+                              (nd->blocked || nd->ipBlocked) ? RGB(249, 115, 22)
+                              : (nd->highRisk || nd->isProxy) ? RGB(239, 68, 68)
+                                                              : g_ui.accent, 1);
 
             if (nd->rttMs >= 0) snprintf(rttBuf, sizeof(rttBuf), " | %d ms", nd->rttMs);
             else if (nd->rttMs == -2) snprintf(rttBuf, sizeof(rttBuf), " | ping...");
@@ -4671,8 +5547,12 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             snprintf(l2, sizeof(l2), "%s, %s (%s)  |  %d km%s  |  %.1f KB/s",
                      nd->city[0] ? nd->city : "?", nd->country, nd->cc, nd->distKm, rttBuf, nd->kbps);
             snprintf(l3, sizeof(l3), "%s %s  |  %s", nd->ip, nd->ports, CxDnsNome(nd->remoto));
-            snprintf(l4, sizeof(l4), "%s%s", nd->isp[0] ? nd->isp : "Unknown ISP",
-                     nd->blocked ? "  [BLOCKED]" : nd->highRisk ? "  [HIGH-RISK]" : "");
+            snprintf(l4, sizeof(l4), "%s%s%s%s%s",
+                     nd->asn[0] ? nd->asn : (nd->isp[0] ? nd->isp : "Unknown ISP"),
+                     nd->ipBlocked ? "  [IP BLOCKED]" : nd->blocked ? "  [APP BLOCKED]" : "",
+                     nd->isProxy ? "  [PROXY/VPN]" : "",
+                     nd->isHosting ? "  [HOSTING]" : "",
+                     nd->highRisk ? "  [HIGH-RISK]" : "");
 
             {
                 RECT r1 = {box.left + 10, box.top + 6,  box.right - 10, box.top + 26};
@@ -4687,7 +5567,9 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                 DrawTextA(dc, l2, -1, &r2, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
                 SetTextColor(dc, g_ui.textMuted);
                 DrawTextA(dc, l3, -1, &r3, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-                SetTextColor(dc, nd->blocked ? RGB(249, 115, 22) : nd->highRisk ? RGB(248, 113, 113) : g_ui.textSecondary);
+                SetTextColor(dc, (nd->blocked || nd->ipBlocked) ? RGB(249, 115, 22)
+                                 : (nd->highRisk || nd->isProxy) ? RGB(248, 113, 113)
+                                                                 : g_ui.textSecondary);
                 DrawTextA(dc, l4, -1, &r4, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
             }
         }
@@ -4803,6 +5685,7 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
 
         /* Enhanced Bottom Action Bar when a node is selected */
         SetRectEmpty(&g_geoBtnBlockRc);
+        SetRectEmpty(&g_geoBtnBlockIpRc);
         SetRectEmpty(&g_geoBtnInspectRc);
         SetRectEmpty(&g_geoBtnTraceRc);
         SetRectEmpty(&g_geoBtnPingRc);
@@ -4813,18 +5696,19 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
         {
             const GeoMapNode *nd = &g_geoNodes[g_geoSelectIdx];
             RECT bar = {10, rc.bottom - 52, rc.right - 10, rc.bottom - 8};
-            char infoTop[220], infoSub[260], rttTxt[24], traceTxt[72] = "";
+            char infoTop[220], infoSub[320], rttTxt[24], traceTxt[72] = "";
             int bx = bar.right - 8;
 
             UiDrawRoundedRect(dc, bar, 10, g_ui.bgCard, g_ui.border, 1);
 
-            SetRect(&g_geoBtnClearRc, bx - 50, bar.top + 8, bx, bar.bottom - 8); bx -= 56;
-            SetRect(&g_geoBtnKillRc, bx - 54, bar.top + 8, bx, bar.bottom - 8); bx -= 60;
-            SetRect(&g_geoBtnFilterRc, bx - 52, bar.top + 8, bx, bar.bottom - 8); bx -= 58;
-            SetRect(&g_geoBtnPingRc, bx - 48, bar.top + 8, bx, bar.bottom - 8); bx -= 54;
-            SetRect(&g_geoBtnTraceRc, bx - 54, bar.top + 8, bx, bar.bottom - 8); bx -= 60;
-            SetRect(&g_geoBtnInspectRc, bx - 60, bar.top + 8, bx, bar.bottom - 8); bx -= 66;
-            SetRect(&g_geoBtnBlockRc, bx - 114, bar.top + 8, bx, bar.bottom - 8);
+            SetRect(&g_geoBtnClearRc, bx - 46, bar.top + 8, bx, bar.bottom - 8); bx -= 51;
+            SetRect(&g_geoBtnKillRc, bx - 44, bar.top + 8, bx, bar.bottom - 8); bx -= 49;
+            SetRect(&g_geoBtnFilterRc, bx - 48, bar.top + 8, bx, bar.bottom - 8); bx -= 53;
+            SetRect(&g_geoBtnPingRc, bx - 44, bar.top + 8, bx, bar.bottom - 8); bx -= 49;
+            SetRect(&g_geoBtnTraceRc, bx - 48, bar.top + 8, bx, bar.bottom - 8); bx -= 53;
+            SetRect(&g_geoBtnInspectRc, bx - 54, bar.top + 8, bx, bar.bottom - 8); bx -= 59;
+            SetRect(&g_geoBtnBlockIpRc, bx - 76, bar.top + 8, bx, bar.bottom - 8); bx -= 81;
+            SetRect(&g_geoBtnBlockRc, bx - 84, bar.top + 8, bx, bar.bottom - 8);
 
             if (nd->rttMs >= 0) snprintf(rttTxt, sizeof(rttTxt), "%d ms", nd->rttMs);
             else if (nd->rttMs == -2) snprintf(rttTxt, sizeof(rttTxt), "pinging...");
@@ -4845,8 +5729,11 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             snprintf(infoTop, sizeof(infoTop), "%s (PID %lu)  ->  %s, %s (%s)  |  %s%s",
                      nd->proc, (unsigned long)nd->pid,
                      nd->city[0] ? nd->city : "?", nd->country, nd->cc, nd->ip, nd->ports);
-            snprintf(infoSub, sizeof(infoSub), "ISP: %s  |  Dist: %d km  |  RTT: %s%s  |  %.1f KB/s",
-                     nd->isp[0] ? nd->isp : "Unknown", nd->distKm, rttTxt, traceTxt, nd->kbps);
+            snprintf(infoSub, sizeof(infoSub), "%s  |  Dist: %d km  |  RTT: %s%s  |  %.1f KB/s%s%s",
+                     nd->asn[0] ? nd->asn : (nd->isp[0] ? nd->isp : "Unknown ISP"),
+                     nd->distKm, rttTxt, traceTxt, nd->kbps,
+                     nd->isProxy ? "  [PROXY/VPN]" : "",
+                     nd->isHosting ? "  [HOSTING]" : "");
             {
                 RECT tr1 = {bar.left + 12, bar.top + 4, g_geoBtnBlockRc.left - 10, bar.top + 23};
                 RECT tr2 = {bar.left + 12, bar.top + 23, g_geoBtnBlockRc.left - 10, bar.bottom - 4};
@@ -4863,7 +5750,14 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                               nd->blocked ? RGB(16, 185, 129) : RGB(220, 38, 38),
                               nd->blocked ? RGB(16, 185, 129) : RGB(220, 38, 38), 1);
             SetTextColor(dc, RGB(255, 255, 255));
-            DrawTextA(dc, nd->blocked ? "Unblock FW" : "Block Firewall", -1, &g_geoBtnBlockRc,
+            DrawTextA(dc, nd->blocked ? "Unblock App" : "Block App", -1, &g_geoBtnBlockRc,
+                      DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+            UiDrawRoundedRect(dc, g_geoBtnBlockIpRc, 6,
+                              nd->ipBlocked ? RGB(16, 185, 129) : RGB(234, 88, 12),
+                              nd->ipBlocked ? RGB(16, 185, 129) : RGB(234, 88, 12), 1);
+            SetTextColor(dc, RGB(255, 255, 255));
+            DrawTextA(dc, nd->ipBlocked ? "Unblock IP" : "Block IP", -1, &g_geoBtnBlockIpRc,
                       DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
             GeoDrawChip(dc, g_geoBtnInspectRc, "Inspect", 0, PtInRect(&g_geoBtnInspectRc, g_geoMousePos), g_ui.accent);
@@ -4914,6 +5808,9 @@ void GeoRadar_CreateControls(HWND hwndPai)
     hGeoRadarPanel = CreateWindowExA(0, "WinMonGeoRadarClass", "",
                                      WS_CHILD | WS_BORDER | WS_TABSTOP,
                                      0, 0, 100, 100, hwndPai, NULL, hi, NULL);
+
+    GeoCacheLoadFromDisk();
+    FwSyncExistingRulesAsync();
 }
 
 void GeoRadar_SetVisible(int tabVisible)
@@ -4994,6 +5891,7 @@ void GeoRadar_PaletteAction(int action)
 
 void GeoRadar_Cleanup(void)
 {
+    InterlockedExchange(&g_geoClosing, 1);
     if (hGeoRadarPanel && IsWindow(hGeoRadarPanel))
         KillTimer(hGeoRadarPanel, TIMER_ID_GEO_ANIM);
     UiBackBufferFree(&g_geoBaseBB);
@@ -5008,16 +5906,21 @@ void GeoRadar_Cleanup(void)
     {
         int w = 0;
         InterlockedIncrement(&g_geoTraceGen);
+        GeoCacheSaveToDisk();
         while ((InterlockedCompareExchange(&g_geoWorkerRunning, 0, 0) ||
                 InterlockedCompareExchange(&g_geoTraceRunning, 0, 0) ||
-                InterlockedCompareExchange(&g_geoPingThreads, 0, 0) > 0) && w < 120)
+                InterlockedCompareExchange(&g_geoPingThreads, 0, 0) > 0 ||
+                InterlockedCompareExchange(&g_geoPingAllRunning, 0, 0) ||
+                InterlockedCompareExchange(&g_fwSyncRunning, 0, 0)) && w < 150)
         {
             Sleep(10);
             w++;
         }
         if (InterlockedCompareExchange(&g_geoWorkerRunning, 0, 0) == 0 &&
             InterlockedCompareExchange(&g_geoTraceRunning, 0, 0) == 0 &&
-            InterlockedCompareExchange(&g_geoPingThreads, 0, 0) == 0)
+            InterlockedCompareExchange(&g_geoPingThreads, 0, 0) == 0 &&
+            InterlockedCompareExchange(&g_geoPingAllRunning, 0, 0) == 0 &&
+            InterlockedCompareExchange(&g_fwSyncRunning, 0, 0) == 0)
         {
             DeleteCriticalSection(&g_geoLock);
             g_geoLockReady = 0;

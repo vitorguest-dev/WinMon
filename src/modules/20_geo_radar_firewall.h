@@ -5,8 +5,10 @@
 #define IDC_CX_GEO_TOGGLE   6055
 #endif
 int FwIsProcessBlocked(const char *exeName);
+int FwIsIpBlocked(const char *ip);
 int FwGetExePath(DWORD pid, const char *exeName, char *outPath, size_t outSz);
 void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName);
+void FwToggleIpBlock(HWND hwnd, const char *ip);
 extern HWND hBtnGeoToggle;
 extern HWND hGeoRadarPanel;
 extern int g_geoMapMode;

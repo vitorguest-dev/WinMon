@@ -1757,7 +1757,7 @@ static LRESULT CALLBACK CreditsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
             RECT sr = {pad, y + 30, w - pad, y + 50};
             SelectObject(hdc, g_fontBrand ? g_fontBrand : g_fontHeading);
             SetTextColor(hdc, g_ui.textPrimary);
-            DrawTextA(hdc, "WinMon: Credits & Acknowledgements", -1, &tr, DT_LEFT | DT_SINGLELINE);
+            DrawTextA(hdc, "WinMon: Credits and Acknowledgements", -1, &tr, DT_LEFT | DT_SINGLELINE);
 
             SelectObject(hdc, g_fontSmall ? g_fontSmall : g_fontBody);
             SetTextColor(hdc, g_ui.textMuted);
@@ -1799,7 +1799,7 @@ static LRESULT CALLBACK CreditsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
                       L"Dedicated to family and close friends for their constant encouragement, patience, "
                       L"and support:\r\n\r\n"
                       L"F\x00E1tima Gomes, Diogo Cunha, "
-                      L"Daniela Mendes, Gustavo Guimarães, Henrique Noronha, Lucas Fernandes, Friends from ESTG, "
+                      L"Daniela Mendes, Gustavo Guimarães, Henrique Noronha, Lucas Fernandes, Friends and professors from ESTG, "
                       L"Friends and researchers from INESC TEC.",
                       -1, &b, DT_LEFT | DT_WORDBREAK);
             y = card.bottom + 14;
