@@ -48,7 +48,7 @@ The main window is organized into 15 primary tabs (**Overview, CPU, Memory, Temp
 | **Interactive Analytical Charts** | Double-buffered GDI charts with multi-band vertical gradient fills, optional Chaikin smooth curves (`Smooth`), 10-sample Moving Average trendline (`MA`), live P95 guide line and automatic Peak callout (`P95`), live pause/resume (`Freeze`), `30s / 1m / 5m / Max` time presets, zoom/pan, `Shift+Drag` range measurement band, dual vertical/horizontal crosshair with Y-axis value tag, session markers, PNG export, visible-window CSV export, and clipboard stats copy |
 | **Overview Dashboard** | 6 live KPI cards with smoothed sparklines and live endpoint glow, proportional status bars, clickable jump to detailed charts, and live clickable **Health Score** pill |
 | **Processes and Deep Process Inspector** | Virtualized process list with instant filtering, sorting, grouped view, parent/child tree view, real-time **TCP Network** and **Disk R/W (`GetProcessIoCounters`)** columns, priority/affinity controls, and a 4-tab read-only **Deep Process Inspector** (Identity/Memory/I/O/Exploit Mitigations `DEP/ASLR/CFG/ACG`, Loaded DLLs, Active Threads, Network Sockets, and TXT report export) |
-| **Connections, Geo-Radar and Firewall** | Active TCP/UDP socket monitor with async reverse DNS, unusual-port highlighting, animated GDI vector world map with batched GeoIP arcs, and one-click Windows Firewall process block/unblock |
+| **Connections, 3D Geo-Radar and Firewall** | Active TCP/UDP socket monitor with async reverse DNS, unusual-port highlighting, interactive **3D Orthographic Globe & 2D Natural Earth 50m map** (day/night terminator, submarine cables, orbiting satellites, major IXP/cloud hubs, async multi-hop ICMP traceroute), **ASN/Org/VPN-Proxy/Hosting IP intelligence**, persistent disk GeoIP cache, anti-overlap node spiderfy, sortable live drawer with **Ping All**, and 1-click **Process & Remote IP Windows Firewall** block/unblock with rule persistence |
 | **Command Palette and Health Engine (`Ctrl+P`)** | Spotlight-style fuzzy-search launcher covering 45+ tabs, suites, utilities, and live running processes; paired with a continuous Welford Z-score anomaly detector (0-100 Health Score, Grade A+ to F, >3.2 sigma spike attribution) and linear-regression process memory leak detector (MB/min slope) |
 | **WinMon AutoPilot (`Ctrl+G`)** | Persistent rule engine (`winmon_rules.ini`) with sustain duration and cooldown, Smart ProBalance background CPU hog tamer, RAM Working Set Optimizer (`EmptyWorkingSet`), Windows Power Plan switcher (`powrprof.dll`), and live audit log — protected by **Safe Mode ON by default** |
 | **WinMon SysLab (`Ctrl+F`)** | 5-tab forensics and benchmarking workstation: **Health and Anomalies** (GDI circular gauge + HTML diagnostic report), **Startup Manager / Autoruns** (HKCU/HKLM/Startup folders with reversible HKCU toggle and Authenticode check), **Event Log and Crash Forensics** (native `OpenEventLogA`/`ReadEventLogA` with BSOD/crash filter + CSV), **Interactive Disk Space Treemap** (async scanner + GDI treemap with drill-down), and **Hardware Benchmark Lab** (low-priority cancellable CPU 1T/MT, RAM GB/s, and Disk Seq/4K IOPS) |
@@ -63,6 +63,11 @@ The main window is organized into 15 primary tabs (**Overview, CPU, Memory, Temp
 | **Remote Mobile Dashboard, Prometheus & Webhooks** | Embedded Winsock2 HTTP/SSE server + pure-C ISO 18004 QR Code renderer for phone monitoring, Prometheus `/metrics` exporter, versioned JSON API (`/api/v1/metrics`, `/api/v1/health`, `/api/v1/processes`), and native `WinHTTP` Webhooks (Discord, Slack, ntfy.sh, Generic JSON) |
 | **Gaming, Power & Audio Lab (`Ctrl+Y`)** | Anti-cheat safe ETW DXGI/D3D FPS & Frame-Time monitor (FPS, 1% Low, 0.1% Low, waveform + HUD Overlay FPS column), Battery Wattmeter & Wear/Cycles (`IOCTL_BATTERY`) + Wake-Up/Power Requests inspector, WASAPI per-process Audio VU Radar, and HID Mouse Polling Rate (Hz) tester |
 | **Security & Forensics Pro (`Ctrl+I`)** | Live Process-to-Domain DNS Logger (`ETW Microsoft-Windows-DNS-Client`), System Baseline & Drift Detector (`Drivers`/`Services`/`Autoruns`/`hosts` diff), BSOD Minidump Analyzer (Kernel `PAGEDU64` & User `MDMP` via `dbghelp.dll`), and Global Handle Inspector (`NtQuerySystemInformation`) |
+| **Single-Instance Pop-Out Tabs (`Ctrl+M`)** | Detach any live tab (**Overview, CPU, Memory, Temperature, Disk, Network, GPU, Processes, Connections/Map**) into independent resizable floating windows inside the **same single WinMon process** (zero extra process, zero duplicate polling), with per-window **Pin Top**, **Re-Dock**, and sidebar right-click menu |
+| **Window Manager & Multitasking (`Ctrl+W`)** | Live Windows window switcher with real-time CPU%, RAM MB, monitor index, `[PIN]` and `[HUNG]` detection; multi-monitor **Snap** (halves, quadrants, thirds, center, next monitor) and **Auto-Tile** grid; **Always-on-Top** (`Ctrl+Shift+T` global hotkey) & transparency (`50%–100%`); **Focus Solo** mode; and 4 persistent **Workspace Layouts** |
+| **PC X-Ray Hardware Blueprint (`Ctrl+X`)** | Animated live PCB cockpit displaying your detected hardware: per-core CPU die heatmap + GHz/temp, GPU card with dual load-driven spinning fans + engines/VRAM, 4-DIMM RAM array, Storage I/O & NIC activity LEDs, and glowing animated motherboard bus traces |
+| **Live Process Constellation (`Ctrl+Q`)** | Real-time interactive 2D system graph linking **CPU, RAM, DISK, and NET** resource hubs to the top 24 active processes (node size = RAM, glow = CPU, animated edges, parent-child links), with resource filters, hover tooltips, and 1-click **Inspect / Lower Priority / Firewall / Kill** |
+| **Local Telemetry Copilot (`Ctrl+Z`)** | 100% private local assistant connecting to **Ollama** (`127.0.0.1:11434`, with auto model detection via `/api/tags`) backed by live WinMon telemetry context, plus a built-in **Offline Telemetry Engine** fallback when Ollama is not running |
 | **Overlay, Compact Mode and Voice Assistant** | Always-on-top customizable HUD overlay with multi-profile persistence, transparency, and click-through; compact floating mini-mode (`Ctrl+K`); native SAPI 5 / OneCore TTS assistant with priority queue and fullscreen quiet mode |
 
 > Hardware metric availability (CPU/drive temperatures, GPU engines, fan RPM) depends on platform sensors, drivers, and Windows WMI/PDH providers.
@@ -73,9 +78,9 @@ The main window is organized into 15 primary tabs (**Overview, CPU, Memory, Temp
 
 ### Compilation and Module Model
 
-WinMon is structured as **30 independent C11 translation units** (`src/main.c` plus 29 modules under `src/modules/`), each pairing a `.c` implementation file with a `.h` public interface header (plus the embedded vector map data header `20_world_map_data.h`).
+WinMon is structured as **41 independent C11 translation units** (`src/main.c` plus 40 modules under `src/modules/`), each pairing a `.c` implementation file with a `.h` public interface header (plus the embedded vector map and infrastructure headers `20_world_map_data.h` and `20_geo_infra_data.h`).
 
-- `src/winmon.h` serves as the central shared header: it imports standard Windows SDK headers, defines shared core types (`ProcessoInfo`, `HistoricoMonitor`, `MainUiConfig`, `OvPerfil`, `TrayConfig`, `WinServiceInfo`), declares `extern` global state owned by `src/main.c`, and includes every module header in canonical dependency order (`00` through `28`).
+- `src/winmon.h` serves as the central shared header: it imports standard Windows SDK headers, defines shared core types (`ProcessoInfo`, `HistoricoMonitor`, `MainUiConfig`, `OvPerfil`, `TrayConfig`, `WinServiceInfo`), declares `extern` global state owned by `src/main.c`, and includes every module header in canonical dependency order (`00` through `39`).
 - Each module compiles independently into `build/obj/modules/<name>.o` and is linked together with `build/obj/main.o` and `build/winmon_res.o` (application icon and UAC/DPI manifest) into `build/WinMon.exe`.
 - Optional or newer Windows APIs (`powrprof.dll` power schemes, `GetProcessMitigationPolicy`, `SetDefaultDllDirectories`, `SetProcessDpiAwarenessContext`, TCP EStats) are resolved dynamically via `GetProcAddress` with `LOAD_LIBRARY_SEARCH_SYSTEM32` hardening to avoid DLL hijacking and maintain broad Windows 10/11 compatibility.
 
@@ -124,8 +129,9 @@ WinMon strictly separates UI rendering from blocking or long-running probes:
 
 ### Rendering and Theme Pipeline
 
-- All custom-drawn surfaces (Overview Dashboard, main charts, hover buttons, navigation rail, Command Palette, Health Gauge, Disk Treemap, Benchmark Scorecard, Latency Monitor, Geo-Radar, and Overlay) use **persistent double-buffered GDI back-buffers (`UiBackBuffer`)** to eliminate flicker.
-- `00_ui_theme.c` centralizes 4 complete palettes (**Dark, Light, OLED, System**) with DWM title-bar dark-mode frame synchronization (`UiApplyWindowFrame`) and automatic theme refresh on `WM_SETTINGCHANGE`.
+- All custom-drawn surfaces (Overview Dashboard, main charts, hover buttons, navigation rail, Command Palette, Health Gauge, Disk Treemap, Benchmark Scorecard, Latency Monitor, Geo-Radar, PC X-Ray, Process Constellation, and Overlay) use **persistent double-buffered GDI back-buffers (`UiBackBuffer`)** to eliminate flicker.
+- Inactive tab GDI back-buffers (`g_uiDashBB`, `g_uiGraphBB`, `g_geoBaseBB`) are automatically released when switching tabs or minimizing to the system tray (unless kept open in a floating Pop-Out window), and large ring buffers (`g_sessionSamples`, `g_dvrRing`) grow lazily on demand to keep idle RAM footprint low.
+- `00_ui_theme.c` centralizes 8 complete palettes (**Dark, Light, OLED, System, Cyberpunk, Nord, Emerald, Solarized**) with DWM title-bar dark-mode frame synchronization (`UiApplyWindowFrame`) and automatic theme refresh on `WM_SETTINGCHANGE`.
 
 ### Safety-by-Default and Explicit Consent
 
@@ -189,6 +195,7 @@ WinMon/
         ├── 17_voice_tts.{c,h}
         ├── 18_disk_health.{c,h}
         ├── 19_remote_dashboard.{c,h}
+        ├── 20_geo_infra_data.h
         ├── 20_geo_radar_firewall.{c,h}
         ├── 20_world_map_data.h
         ├── 21_security_inspector.{c,h}
@@ -198,7 +205,18 @@ WinMon/
         ├── 25_command_palette_and_health.{c,h}
         ├── 26_autopilot_rules.{c,h}
         ├── 27_syslab_forensics.{c,h}
-        └── 28_latency_and_proc_inspector.{c,h}
+        ├── 28_latency_and_proc_inspector.{c,h}
+        ├── 29_timetravel_dvr.{c,h}
+        ├── 30_control_center.{c,h}
+        ├── 31_profiles_bottleneck.{c,h}
+        ├── 32_filewatcher_storage.{c,h}
+        ├── 33_gaming_power_audio.{c,h}
+        ├── 34_forensics_pro.{c,h}
+        ├── 35_window_manager.{c,h}
+        ├── 36_popout_tabs.{c,h}
+        ├── 37_pc_xray.{c,h}
+        ├── 38_constellation.{c,h}
+        └── 39_local_copilot.{c,h}
 ```
 
 ---
@@ -229,7 +247,7 @@ WinMon/
 | `17_voice_tts.{c,h}` | Native SAPI 5 / OneCore voice assistant with priority queue and fullscreen quiet mode |
 | `18_disk_health.{c,h}` | Native NVMe and S.M.A.R.T. health telemetry via `DeviceIoControl` |
 | `19_remote_dashboard.{c,h}` | Embedded Winsock2 HTTP/SSE server, pure-C ISO 18004 QR Code generator, and responsive mobile dashboard |
-| `20_geo_radar_firewall.{c,h}` | Vector world map radar (`20_world_map_data.h`), batched GeoIP resolution, and one-click Windows Firewall rule control |
+| `20_geo_radar_firewall.{c,h}` | Interactive 3D Globe & 2D Natural Earth map (`20_world_map_data.h`, `20_geo_infra_data.h`), satellites/cables/servers, multi-hop traceroute, ASN/Proxy intelligence, persistent disk GeoIP cache, anti-overlap spiderfy, sortable drawer + Ping All, and persistent 1-click Process & Remote IP Windows Firewall rules |
 | `21_security_inspector.{c,h}` | Camera/Mic privacy radar, Authenticode verifier (`WinVerifyTrust`), SHA-256 (CNG) + VirusTotal, and Restart Manager locked-file finder |
 | `22_netpro_suite.{c,h}` | NetPro Suite unified 9-tab window and Phase 1 engines (Live MTR, Raw Packet Sniffer `.pcap`, Wi-Fi Spectrum Analyzer) |
 | `23_netpro_phase2.{c,h}` | NetPro Phase 2 engines (DNS Pro wire `dig` / propagation / DoH & Leak, HTTP/TLS Waterfall + X.509, Bufferbloat + Mini-iPerf LAN) |
@@ -244,6 +262,11 @@ WinMon/
 | `32_filewatcher_storage.{c,h}` | Live File Watcher (`ReadDirectoryChangesW`) & Safe Storage Cleanup Lab (`Ctrl+H`) with read-only scan and explicit confirmation |
 | `33_gaming_power_audio.{c,h}` | Gaming, Power & Audio Lab (`Ctrl+Y`): ETW DXGI/D3D FPS & 1% Low (integrated into HUD Overlay), Battery Wattmeter/Wear & Wake-Up Inspector, WASAPI Audio VU Radar & HID Polling Rate (Hz) |
 | `34_forensics_pro.{c,h}` | Security & Forensics Pro (`Ctrl+I`): Live ETW DNS-Client Process-to-Domain Logger, System Baseline & Drift Diff, BSOD Minidump Analyzer (`PAGEDU64`/`MDMP`), and Global Handle Inspector |
+| `35_window_manager.{c,h}` | Window Manager & Multitasking (`Ctrl+W`): Live window switcher with CPU/RAM, multi-monitor snap & Auto-Tile, Always-on-Top (`Ctrl+Shift+T`), transparency, Solo Focus mode, and persistent Workspaces |
+| `36_popout_tabs.{c,h}` | Single-instance detachable Pop-Out Tabs (`Ctrl+M`): reparents live tabs into independent floating windows with Pin Top & Re-Dock inside the same WinMon process |
+| `37_pc_xray.{c,h}` | PC X-Ray (`Ctrl+X`): animated live hardware blueprint (per-core CPU die heatmap, spinning GPU fans, 4-DIMM RAM array, NVMe/NIC LEDs, animated motherboard buses) |
+| `38_constellation.{c,h}` | Live Process Constellation (`Ctrl+Q`): interactive 2D system graph linking CPU/RAM/Disk/Net hubs to active processes with 1-click actions |
+| `39_local_copilot.{c,h}` | Local Telemetry Copilot (`Ctrl+Z`): private local Ollama AI client (`/api/tags` + `/api/chat`) with live telemetry context and built-in Offline Telemetry Engine |
 
 ---
 
@@ -262,6 +285,11 @@ WinMon/
 | `Ctrl+Y` | Open Gaming, Power & Audio Lab (ETW FPS, Battery Watts, Wake-Ups, WASAPI VU, HID Hz) |
 | `Ctrl+I` | Open Security & Forensics Pro (Live DNS ETW, Baseline Diff, BSOD Minidump, Handles) |
 | `Ctrl+N` | Open WinMon NetPro Suite (9 network engineering tools) |
+| `Ctrl+M` | Pop Out / Re-Dock current tab into a single-instance floating window |
+| `Ctrl+W` | Open Window Manager & Multitasking (Switcher, Snap, Auto-Tile, Workspaces) |
+| `Ctrl+X` | Open PC X-Ray (Animated Live Hardware Blueprint) |
+| `Ctrl+Q` | Open Live Process Constellation (Interactive System Graph) |
+| `Ctrl+Z` | Open Local Telemetry Copilot (Ollama AI & Offline Diagnostics) |
 | `Ctrl+S` | Export system text snapshot |
 | `Ctrl+L` | Start / stop continuous CSV telemetry log |
 | `Ctrl+A` | Configure alert thresholds |
@@ -274,6 +302,7 @@ WinMon/
 | `Ctrl+Shift+C` | Global hotkey: toggle compact mode |
 | `Ctrl+Shift+M` | Global hotkey: record timestamped session marker |
 | `Ctrl+Shift+V` | Global hotkey: toggle voice synthesis |
+| `Ctrl+Shift+T` | Global hotkey: pin / unpin active window Always-on-Top |
 | `Shift+Drag` (on charts) | Measure time span, Avg, P95, Peak, and Delta over a selected range |
 
 ---

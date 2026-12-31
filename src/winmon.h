@@ -575,5 +575,8 @@ extern HWND hOverlayToast;
 #include "modules/34_forensics_pro.h"
 #include "modules/35_window_manager.h"
 #include "modules/36_popout_tabs.h"
+#include "modules/37_pc_xray.h"
+#include "modules/38_constellation.h"
+#include "modules/39_local_copilot.h"
 
 #endif /* WINMON_MAIN_H */

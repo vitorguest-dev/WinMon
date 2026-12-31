@@ -944,6 +944,15 @@ static void CpRebuildList(const char *rawQuery)
     CpAddIfMatch(query, "Pop Out: Re-Dock All Floating WinMon Tabs",
                  "Return all detached WinMon windows back into the main window", "POPOUT", "",
                  CP_ACT_CMD, ID_POPOUT_REDOCK_ALL, 0, NULL);
+    CpAddIfMatch(query, "PC X-Ray — Animated Live Hardware Blueprint",
+                 "Per-core CPU die heatmap, spinning GPU fans, DIMM RAM array, NVMe & NIC buses", "SUITE", "Ctrl+X",
+                 CP_ACT_CMD, ID_PC_XRAY, 0, NULL);
+    CpAddIfMatch(query, "Live Process Constellation — Interactive System Nervous System",
+                 "Real-time visual graph linking CPU/RAM/Disk/Net hubs to active processes", "SUITE", "Ctrl+Q",
+                 CP_ACT_CMD, ID_CONSTELLATION, 0, NULL);
+    CpAddIfMatch(query, "Local Telemetry Copilot — Ollama AI & Offline Diagnostics",
+                 "Ask natural-language questions backed by live WinMon telemetry (100% local)", "SUITE", "Ctrl+Z",
+                 CP_ACT_CMD, ID_LOCAL_COPILOT, 0, NULL);
     CpAddIfMatch(query, "Tactical Comms Console — Interactive Military Voice Officer",
                  "Live radio transcript, sitrep, threat check, RAM trim & natural commands", "SUITE", "",
                  CP_ACT_CMD, ID_VOICE_COMMS, 0, NULL);

@@ -735,6 +735,21 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             Popout_ToggleTab((int)(LOWORD(wParam) - ID_POPOUT_TAB_BASE));
             return 0;
         }
+        if (LOWORD(wParam) == ID_PC_XRAY)
+        {
+            PcXray_Open(hwnd);
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_CONSTELLATION)
+        {
+            Constellation_Open(hwnd);
+            return 0;
+        }
+        if (LOWORD(wParam) == ID_LOCAL_COPILOT)
+        {
+            LocalCopilot_Open(hwnd);
+            return 0;
+        }
         if (LOWORD(wParam) == ID_WEBHOOK_CONFIG)
         {
             Webhook_OpenConfigDialog(hwnd);
@@ -1141,6 +1156,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         ForensicsPro_Cleanup();
         WindowManager_Cleanup();
         Popout_Cleanup();
+        PcXray_Cleanup();
+        Constellation_Cleanup();
+        LocalCopilot_Cleanup();
         TtsCommsCleanup();
         KillTimer(hwnd, TIMER_ID);
         /* Nao destruir a lock nem finalizar Winsock enquanto um DNS inverso
@@ -2144,7 +2162,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         {FVIRTKEY | FCONTROL, 'Y', ID_GAMING_POWER_LAB},
         {FVIRTKEY | FCONTROL, 'I', ID_FORENSICS_PRO},
         {FVIRTKEY | FCONTROL, 'W', ID_WINDOW_MANAGER},
-        {FVIRTKEY | FCONTROL, 'M', ID_POPOUT_CURRENT}};
+        {FVIRTKEY | FCONTROL, 'M', ID_POPOUT_CURRENT},
+        {FVIRTKEY | FCONTROL, 'X', ID_PC_XRAY},
+        {FVIRTKEY | FCONTROL, 'Q', ID_CONSTELLATION},
+        {FVIRTKEY | FCONTROL, 'Z', ID_LOCAL_COPILOT}};
     HACCEL hAccel;
     MSG msg;
 
