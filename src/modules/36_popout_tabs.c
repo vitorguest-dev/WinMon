@@ -11,7 +11,7 @@
 /* ========================================================================= */
 
 #define POPOUT_WND_CLASS   "WinMonPopoutTabClass"
-#define POPOUT_MAX_TABS    9
+#define POPOUT_MAX_TABS    NUM_ABAS
 #define POPOUT_TOPBAR_H    30
 
 #define IDC_POP_PIN        9601
@@ -32,7 +32,7 @@ static int g_popClassReg = 0;
 
 int Popout_CanDetachTab(int tabIdx)
 {
-    return (tabIdx >= 0 && tabIdx < POPOUT_MAX_TABS);
+    return (tabIdx >= 0 && tabIdx < 9) || (tabIdx == 15);
 }
 
 int Popout_IsTabDetached(int tabIdx)
@@ -112,6 +112,16 @@ static void PopoutReparentControls(int tabIdx, HWND newParent, int show)
         if (hGeoRadarPanel) { SetParent(hGeoRadarPanel, newParent); }
         GeoRadar_SetVisible(show ? 1 : (abaAtual == 8));
         break;
+    case 15:
+    {
+        HWND hTopo = Topology_GetPanelHwnd();
+        if (hTopo)
+        {
+            SetParent(hTopo, newParent);
+            Topology_Show(show ? 1 : (abaAtual == 15));
+        }
+        break;
+    }
     }
 }
 
@@ -203,6 +213,12 @@ static void PopoutLayoutTab(int tabIdx, HWND hwnd)
         if (hLabelLigCount) MoveWindow(hLabelLigCount, xCnt, cy + 2, wCnt, 24, TRUE);
         if (hListViewLig && ch > barH)
             MoveWindow(hListViewLig, cx, cy + barH, cw, ch - barH, TRUE);
+        break;
+    }
+    case 15:
+    {
+        RECT tr = {0, topY, w, h};
+        Topology_Layout(&tr);
         break;
     }
     }
@@ -372,8 +388,8 @@ void Popout_DetachTab(int tabIdx)
             g_popClassReg = 1;
     }
 
-    initW = (tabIdx == 7 || tabIdx == 8) ? 940 : (tabIdx == 0 ? 900 : 760);
-    initH = (tabIdx == 7 || tabIdx == 8) ? 580 : (tabIdx == 0 ? 540 : 440);
+    initW = (tabIdx == 7 || tabIdx == 8 || tabIdx == 15) ? 980 : (tabIdx == 0 ? 900 : 760);
+    initH = (tabIdx == 7 || tabIdx == 8 || tabIdx == 15) ? 620 : (tabIdx == 0 ? 540 : 440);
     snprintf(title, sizeof(title), "WinMon - %s", UiNomeAbaLocalizado(tabIdx));
 
     g_pop[tabIdx].pinned = 0;

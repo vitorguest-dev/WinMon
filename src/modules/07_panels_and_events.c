@@ -673,7 +673,7 @@ void CriarAbas(HWND hwnd)
 {
     TCITEMA item;
     const char *nomes[] = {
-        "Overview", "CPU", "Memory", "Temperature", "Disk", "Network", "GPU", "Processes", "Connections", "Settings", "Local Network", "Services", "Battery", "Fans", "System"};
+        "Overview", "CPU", "Memory", "Temperature", "Disk", "Network", "GPU", "Processes", "Connections", "Settings", "Local Network", "Services", "Battery", "Fans", "System", "Topology"};
     int i;
 
     hTab = CreateWindowExA(
@@ -693,7 +693,7 @@ void CriarAbas(HWND hwnd)
 
     {
         const char *navNomes[] = {
-            "Overview", "CPU", "Memory", "Temperature", "Disk", "Network", "GPU", "Processes", "Connections", "Settings", "Local Network", "Services", "Battery", "Fans", "System"};
+            "Overview", "CPU", "Memory", "Temperature", "Disk", "Network", "GPU", "Processes", "Connections", "Settings", "Local Network", "Services", "Battery", "Fans", "System", "Topology"};
 
         for (i = 0; i < NUM_ABAS; i++)
         {
@@ -769,6 +769,7 @@ void CriarAbas(HWND hwnd)
     WM_ServicesCreatePanel(hwnd);
     HardwareExtrasCriar(hwnd);
     SistemaInfoCriar(hwnd);
+    Topology_CreatePanel(hwnd);
 
     hCompact = CreateWindowExA(
         0, "WinMonCompactClass", "",

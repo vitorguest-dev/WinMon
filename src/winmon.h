@@ -130,9 +130,10 @@ extern const IID LOCAL_IID_IWbemLocator;
 #define TAB_ENERGIA 2013
 #define TAB_VENTOINHAS 2014
 #define TAB_SISTEMA 2015
+#define TAB_TOPOLOGIA 2016
 #define WM_SYSINFO_DONE (WM_APP + 30) /* aba Sistema: texto WMI pronto (15_system_info.inc) */
 #define NAV_LARGURA 204
-#define NUM_ABAS 15
+#define NUM_ABAS 16
 #define ALERT_HISTORY_MAX 100
 #define MAX_TEMP_ZONAS 16
 #define BALLOON_COOLDOWN_SEGUNDOS 30
@@ -578,5 +579,6 @@ extern HWND hOverlayToast;
 #include "modules/37_pc_xray.h"
 #include "modules/38_constellation.h"
 #include "modules/39_local_copilot.h"
+#include "modules/40_topology.h"
 
 #endif /* WINMON_MAIN_H */

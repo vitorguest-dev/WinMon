@@ -327,7 +327,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
 
         if (dis && dis->CtlType == ODT_BUTTON)
         {
-            if (dis->CtlID >= TAB_RESUMO && dis->CtlID <= TAB_SISTEMA)
+            if (dis->CtlID >= TAB_RESUMO && dis->CtlID <= TAB_TOPOLOGIA)
             {
                 DesenharBotaoNavegacao(dis);
                 return TRUE;
@@ -618,7 +618,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         if (RedeLocalComando(hwnd, LOWORD(wParam), HIWORD(wParam)))
             return 0;
         if (LOWORD(wParam) >= TAB_RESUMO &&
-            LOWORD(wParam) <= TAB_SISTEMA &&
+            LOWORD(wParam) <= TAB_TOPOLOGIA &&
             HIWORD(wParam) == BN_CLICKED)
         {
             int indice = LOWORD(wParam) - TAB_RESUMO;
@@ -1209,6 +1209,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         }
 
         WM_ServicesCleanup();
+        Topology_Cleanup();
         PostQuitMessage(0);
         return 0;
     }

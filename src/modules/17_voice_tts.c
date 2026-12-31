@@ -3127,7 +3127,7 @@ const char *UiNomeAbaLocalizado(int indice)
     static const char *en[NUM_ABAS] = {
         "Overview", "CPU", "Memory", "Temperature", "Disk", "Network",
         "GPU", "Processes", "Connections", "Settings", "Local Network",
-        "Services", "Battery", "Fans", "System"};
+        "Services", "Battery", "Fans", "System", "Topology"};
 
     if (indice < 0 || indice >= NUM_ABAS)
         return "";

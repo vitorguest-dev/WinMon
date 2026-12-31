@@ -1770,5 +1770,6 @@ void AtualizarMonitor()
 
     AtualizarOverlay();
     AtualizarCompacto();
+    Topology_Tick();
 }
 

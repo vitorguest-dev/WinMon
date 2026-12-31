@@ -827,7 +827,7 @@ static void CpRebuildList(const char *rawQuery)
     static const char *kTabNames[NUM_ABAS] = {
         "Overview", "CPU", "Memory", "Temperature", "Disk", "Network", "GPU",
         "Processes", "Connections", "Settings", "Local Network", "Services",
-        "Battery", "Fans", "System"
+        "Battery", "Fans", "System", "Topology"
     };
     char queryBuf[128] = "";
     const char *query = queryBuf;

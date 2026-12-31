@@ -113,6 +113,7 @@ void AplicarEstiloJanelaPrincipal(void)
     if (hBtnPopout)     InvalidateRect(hBtnPopout, NULL, FALSE);
     if (hBtnGeoToggle)  InvalidateRect(hBtnGeoToggle, NULL, FALSE);
     Popout_ApplyThemeAll();
+    Topology_ApplyTheme();
     if (hGeoRadarPanel) InvalidateRect(hGeoRadarPanel, NULL, FALSE);
     if (hBtnGraphPNG)   InvalidateRect(hBtnGraphPNG, NULL, FALSE);
     if (hBtnSettingsCredits) InvalidateRect(hBtnSettingsCredits, NULL, FALSE);
@@ -534,6 +535,8 @@ void MostrarAba(int indice)
     WM_ServicesShow(indice == 11);
     HardwareExtrasMostrar(indice);
     SistemaInfoMostrar(indice);
+    if (!Popout_IsTabDetached(15))
+        Topology_Show(indice == 15);
 
     AtualizarDefinicoesVisibilidade();
     InvalidateRect(hMainWindow, NULL, TRUE);
@@ -602,14 +605,17 @@ void RedimensionarConteudo(HWND hwnd)
     /* Sidebar navigation items with clean vertical rhythm */
     {
         int i;
-        int ny = 72;
+        int ny = 70;
+        int compactRail = (rc.bottom < 610);
+        int btnH = compactRail ? 27 : 29;
+        int step = compactRail ? 29 : 31;
         for (i = 0; i < NUM_ABAS; i++)
         {
             if (i == 7 || i == 10 || i == 9)
-                ny += 6; /* subtle grouping breath */
+                ny += (compactRail ? 4 : 6); /* subtle grouping breath */
             if (hNav[i])
-                MoveWindow(hNav[i], 10, ny, NAV_LARGURA - 20, 30, TRUE);
-            ny += 32;
+                MoveWindow(hNav[i], 10, ny, NAV_LARGURA - 20, btnH, TRUE);
+            ny += step;
         }
     }
 
@@ -769,5 +775,7 @@ void RedimensionarConteudo(HWND hwnd)
     HardwareExtrasLayout(&rc);
     SistemaInfoLayout(&rc);
     WM_ServicesLayout(&rc);
+    if (!Popout_IsTabDetached(15))
+        Topology_Layout(&rc);
 }
 
