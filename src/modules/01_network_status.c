@@ -558,7 +558,6 @@ int g_processSeriesCount = 0;
 DWORD g_processDetailPid = 0;
 char g_processDetailName[MAX_PATH] = {0};
 HWND hProcessDetail = NULL;
-HWND hBtnGraphPNG = NULL;
 HWND hCompact = NULL;
 
 int g_compactMode = 0;

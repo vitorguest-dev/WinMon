@@ -110,12 +110,10 @@ void AplicarEstiloJanelaPrincipal(void)
     if (hBtnSysLab)     InvalidateRect(hBtnSysLab, NULL, FALSE);
     if (hBtnAutoPilot)  InvalidateRect(hBtnAutoPilot, NULL, FALSE);
     if (hBtnCmdPalette) InvalidateRect(hBtnCmdPalette, NULL, FALSE);
-    if (hBtnPopout)     InvalidateRect(hBtnPopout, NULL, FALSE);
     if (hBtnGeoToggle)  InvalidateRect(hBtnGeoToggle, NULL, FALSE);
     Popout_ApplyThemeAll();
     Topology_ApplyTheme();
     if (hGeoRadarPanel) InvalidateRect(hGeoRadarPanel, NULL, FALSE);
-    if (hBtnGraphPNG)   InvalidateRect(hBtnGraphPNG, NULL, FALSE);
     if (hBtnSettingsCredits) InvalidateRect(hBtnSettingsCredits, NULL, FALSE);
 
     if (hGraphCPU)       InvalidateRect(hGraphCPU, NULL, FALSE);
@@ -150,8 +148,6 @@ void AplicarIdiomaInterface(void)
         SetWindowTextA(hBtnOverlay, "Overlay [Ctrl+Shift+O]");
     if (hBtnCfgOverlay)
         SetWindowTextA(hBtnCfgOverlay, "Setup");
-    if (hBtnGraphPNG)
-        SetWindowTextA(hBtnGraphPNG, "Export PNG");
     if (hSettingsTitle)
         SetWindowTextA(hSettingsTitle, "EXOCET Settings");
 
@@ -446,6 +442,8 @@ cleanup:
 /* Abas                                                                      */
 /* ------------------------------------------------------------------------- */
 
+static void PosicionarBotoesCabecalho(HWND hwnd);
+
 void MostrarAba(int indice)
 {
     int i;
@@ -490,10 +488,7 @@ void MostrarAba(int indice)
     if (hGraphProcesses)
         ShowWindow(hGraphProcesses, SW_HIDE);
 
-    if (hBtnGraphPNG)
-        ShowWindow(hBtnGraphPNG, (indice >= 1 && indice <= 6) ? SW_SHOW : SW_HIDE);
-    if (hBtnPopout)
-        ShowWindow(hBtnPopout, Popout_CanDetachTab(indice) ? SW_SHOW : SW_HIDE);
+    PosicionarBotoesCabecalho(hMainWindow);
 
     /* painel de lista de processos: mostrar/esconder cada controlo */
     if (!Popout_IsTabDetached(7))
@@ -548,12 +543,54 @@ void MostrarAba(int indice)
 }
 
 
+static void PosicionarBotoesCabecalho(HWND hwnd)
+{
+    RECT rc;
+    int btnY = (HEADER_ALTURA - 28) / 2;
+    int rx;
+    int minLeft = NAV_LARGURA + 166;
+    struct { HWND h; int w; } hdrBtns[] = {
+        {hBtnCfgOverlay, 56},
+        {hBtnOverlay,    88},
+        {hBtnInterval,   88},
+        {hBtnTheme,      82},
+        {hBtnVoice,      72},
+        {hBtnCmdPalette, 90},
+        {hBtnRemote,     64},
+        {hBtnSecurity,   66},
+        {hBtnNetPro,     60},
+        {hBtnSysLab,     58},
+        {hBtnAutoPilot,  72}
+    };
+    int bi;
+
+    if (!hwnd || g_compactMode)
+        return;
+
+    GetClientRect(hwnd, &rc);
+    rx = rc.right - 12;
+
+    for (bi = 0; bi < (int)(sizeof(hdrBtns) / sizeof(hdrBtns[0])); bi++)
+    {
+        if (!hdrBtns[bi].h) continue;
+        if (rx - hdrBtns[bi].w >= minLeft)
+        {
+            rx -= hdrBtns[bi].w;
+            MoveWindow(hdrBtns[bi].h, rx, btnY, hdrBtns[bi].w, 28, TRUE);
+            if (!IsWindowVisible(hdrBtns[bi].h)) ShowWindow(hdrBtns[bi].h, SW_SHOW);
+            rx -= 5;
+        }
+        else
+        {
+            ShowWindow(hdrBtns[bi].h, SW_HIDE);
+        }
+    }
+}
+
 void RedimensionarConteudo(HWND hwnd)
 {
     RECT rc;
     RECT content;
-    int btnY = (HEADER_ALTURA - 28) / 2;
-    int rx;
     GetClientRect(hwnd, &rc);
 
     if (g_compactMode)
@@ -564,43 +601,7 @@ void RedimensionarConteudo(HWND hwnd)
     }
 
     /* Top header bar controls (right-aligned with compact responsive spacing) */
-    rx = rc.right - 12;
-    {
-        int minLeft = NAV_LARGURA + 166;
-        struct { HWND h; int w; int always; } hdrBtns[] = {
-            {hBtnCfgOverlay, 56, 1},
-            {hBtnOverlay,    88, 1},
-            {hBtnInterval,   88, 1},
-            {hBtnTheme,      82, 1},
-            {hBtnVoice,      72, 1},
-            {hBtnRemote,     64, 1},
-            {hBtnSecurity,   66, 1},
-            {hBtnNetPro,     60, 1},
-            {hBtnSysLab,     58, 1},
-            {hBtnAutoPilot,  72, 1},
-            {hBtnCmdPalette, 90, 1},
-            {hBtnPopout,     66, 2},
-            {hBtnGraphPNG,   76, 0}
-        };
-        int bi;
-        for (bi = 0; bi < (int)(sizeof(hdrBtns) / sizeof(hdrBtns[0])); bi++)
-        {
-            if (!hdrBtns[bi].h) continue;
-            if (hdrBtns[bi].always == 0 && !(abaAtual >= 1 && abaAtual <= 6)) continue;
-            if (hdrBtns[bi].always == 2 && !Popout_CanDetachTab(abaAtual)) { ShowWindow(hdrBtns[bi].h, SW_HIDE); continue; }
-            if (rx - hdrBtns[bi].w >= minLeft)
-            {
-                rx -= hdrBtns[bi].w;
-                MoveWindow(hdrBtns[bi].h, rx, btnY, hdrBtns[bi].w, 28, TRUE);
-                if (!IsWindowVisible(hdrBtns[bi].h)) ShowWindow(hdrBtns[bi].h, SW_SHOW);
-                rx -= 5;
-            }
-            else
-            {
-                ShowWindow(hdrBtns[bi].h, SW_HIDE);
-            }
-        }
-    }
+    PosicionarBotoesCabecalho(hwnd);
 
     /* Sidebar navigation items with clean vertical rhythm */
     {

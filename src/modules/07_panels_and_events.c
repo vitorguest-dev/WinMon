@@ -848,20 +848,6 @@ void CriarAbas(HWND hwnd)
         hwnd, (HMENU)(UINT_PTR)ID_COMMAND_PALETTE,
         GetModuleHandle(NULL), NULL);
 
-    hBtnPopout = CreateWindowExA(
-        0, "BUTTON", "Pop Out",
-        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
-        0, 0, 68, 28,
-        hwnd, (HMENU)(UINT_PTR)ID_POPOUT_CURRENT,
-        GetModuleHandle(NULL), NULL);
-
-    hBtnGraphPNG = CreateWindowExA(
-        0, "BUTTON", "Export PNG",
-        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
-        0, 0, 84, 28,
-        hwnd, (HMENU)(UINT_PTR)ID_EXPORT_GRAPH_PNG,
-        GetModuleHandle(NULL), NULL);
-
     hBtnCfgOverlay = CreateWindowExA(
         0, "BUTTON", "Setup",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_OWNERDRAW,
@@ -879,8 +865,6 @@ void CriarAbas(HWND hwnd)
     UiEnableHoverButton(hBtnSysLab);
     UiEnableHoverButton(hBtnAutoPilot);
     UiEnableHoverButton(hBtnCmdPalette);
-    UiEnableHoverButton(hBtnPopout);
-    UiEnableHoverButton(hBtnGraphPNG);
     UiEnableHoverButton(hBtnCfgOverlay);
 
     MostrarAba(0);

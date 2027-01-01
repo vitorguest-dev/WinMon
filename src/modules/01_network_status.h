@@ -53,7 +53,6 @@ extern int g_processSeriesCount;
 extern DWORD g_processDetailPid;
 extern char g_processDetailName[MAX_PATH];
 extern HWND hProcessDetail;
-extern HWND hBtnGraphPNG;
 extern HWND hCompact;
 #define COMPACT_WIDTH 430
 #define COMPACT_HEIGHT 224

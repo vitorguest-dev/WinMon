@@ -26,7 +26,6 @@ typedef struct
     HWND hBtnDock;
 } PopoutSlot;
 
-HWND hBtnPopout = NULL;
 static PopoutSlot g_pop[POPOUT_MAX_TABS];
 static int g_popClassReg = 0;
 

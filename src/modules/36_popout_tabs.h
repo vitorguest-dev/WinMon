@@ -5,8 +5,6 @@
 #define ID_POPOUT_REDOCK_ALL 1039
 #define ID_POPOUT_TAB_BASE   1040 /* 1040..1048 -> tabs 0..8 */
 
-extern HWND hBtnPopout;
-
 int  Popout_CanDetachTab(int tabIdx);
 int  Popout_IsTabDetached(int tabIdx);
 int  Popout_AnyGraphDetached(void);
