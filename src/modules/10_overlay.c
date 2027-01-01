@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* 10 overlay */
 /* ------------------------------------------------------------------------- */
@@ -106,7 +106,7 @@ void GravarPerfisOverlay(void)
     int i;
 
     if (RegCreateKeyExA(HKEY_CURRENT_USER,
-                        "Software\\WinMon\\Overlay", 0, NULL,
+                        "Software\\EXOCET\\Overlay", 0, NULL,
                         REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, NULL, &hkBase, NULL) == ERROR_SUCCESS)
     {
         DWORD v = (DWORD)ovPerfilActivo;
@@ -123,7 +123,7 @@ void GravarPerfisOverlay(void)
         char subchave[64];
         HKEY hk;
         snprintf(subchave, sizeof(subchave),
-                 "Software\\WinMon\\Overlay\\Perfis\\%d", i);
+                 "Software\\EXOCET\\Overlay\\Perfis\\%d", i);
 
         if (RegCreateKeyExA(HKEY_CURRENT_USER, subchave, 0, NULL,
                             REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, NULL, &hk, NULL) != ERROR_SUCCESS)
@@ -197,7 +197,7 @@ void CarregarPerfisOverlay(void)
     InicializarPerfisOverlay();
 
     if (RegOpenKeyExA(HKEY_CURRENT_USER,
-                      "Software\\WinMon\\Overlay", 0, KEY_QUERY_VALUE, &hkBase) != ERROR_SUCCESS)
+                      "Software\\EXOCET\\Overlay", 0, KEY_QUERY_VALUE, &hkBase) != ERROR_SUCCESS)
         return;
 
     sz = sizeof(DWORD);
@@ -224,7 +224,7 @@ void CarregarPerfisOverlay(void)
         char subchave[64];
         HKEY hk;
         snprintf(subchave, sizeof(subchave),
-                 "Software\\WinMon\\Overlay\\Perfis\\%d", i);
+                 "Software\\EXOCET\\Overlay\\Perfis\\%d", i);
 
         if (RegOpenKeyExA(HKEY_CURRENT_USER, subchave, 0, KEY_QUERY_VALUE, &hk) != ERROR_SUCCESS)
             continue;
@@ -1275,7 +1275,7 @@ static INT_PTR CALLBACK DialogoConfigOverlayProc(HWND hDlg, UINT uMsg,
         {
             if (ovNumPerfis >= OV_MAX_PERFIS)
             {
-                MessageBoxA(hDlg, "Profile limit reached.", "WinMon", MB_OK | MB_ICONWARNING);
+                MessageBoxA(hDlg, "Profile limit reached.", "EXOCET", MB_OK | MB_ICONWARNING);
                 return TRUE;
             }
             ovPerfis[ovNumPerfis] = ovPerfis[ovPerfilActivo];
@@ -1501,7 +1501,7 @@ void MostrarDialogoConfigOverlay(HWND hwndPai)
 }
 
 
-/* Notificacao WinMon posicionada imediatamente abaixo do overlay. */
+/* Notificacao EXOCET posicionada imediatamente abaixo do overlay. */
 #define OV_TOAST_TIMER 0x7A31
 static char ovToastTitulo[128];
 static char ovToastMensagem[384];
@@ -1532,11 +1532,11 @@ void MostrarAlertaAbaixoOverlay(const char *titulo, const char *mensagem)
 {
     WNDCLASSA wc; RECT wr; int x, y, w, h = 76;
     if (!hOverlay || !overlayAtivo) return;
-    strncpy_s(ovToastTitulo, sizeof(ovToastTitulo), titulo ? titulo : "WinMon", _TRUNCATE);
+    strncpy_s(ovToastTitulo, sizeof(ovToastTitulo), titulo ? titulo : "EXOCET", _TRUNCATE);
     strncpy_s(ovToastMensagem, sizeof(ovToastMensagem), mensagem ? mensagem : "", _TRUNCATE);
-    if (!GetClassInfoA(GetModuleHandleA(NULL), "WinMonOverlayToast", &wc)) {
+    if (!GetClassInfoA(GetModuleHandleA(NULL), "ExocetOverlayToast", &wc)) {
         ZeroMemory(&wc, sizeof(wc)); wc.lpfnWndProc = OverlayToastProc;
-        wc.hInstance = GetModuleHandleA(NULL); wc.lpszClassName = "WinMonOverlayToast";
+        wc.hInstance = GetModuleHandleA(NULL); wc.lpszClassName = "ExocetOverlayToast";
         wc.hbrBackground = NULL; wc.hCursor = LoadCursor(NULL, IDC_ARROW);
         RegisterClassA(&wc);
     }
@@ -1544,7 +1544,7 @@ void MostrarAlertaAbaixoOverlay(const char *titulo, const char *mensagem)
     GetWindowRect(hOverlay, &wr); w = wr.right - wr.left;
     x = wr.left; y = wr.bottom + 5;
     hOverlayToast = CreateWindowExA(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-        "WinMonOverlayToast", "WinMon Alert", WS_POPUP, x, y, w, h,
+        "ExocetOverlayToast", "EXOCET Alert", WS_POPUP, x, y, w, h,
         NULL, NULL, GetModuleHandleA(NULL), NULL);
     if (!hOverlayToast) return;
     SetLayeredWindowAttributes(hOverlayToast, 0, 238, LWA_ALPHA);
@@ -1579,7 +1579,7 @@ void CriarOverlay(void)
 
     hOverlay = CreateWindowExA(
         WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-        OVERLAY_CLASS_NAME, "WinMon Overlay",
+        OVERLAY_CLASS_NAME, "EXOCET Overlay",
         WS_POPUP,
         x, y, ovTotalW, ovTotalH,
         NULL, NULL, hInst, NULL);

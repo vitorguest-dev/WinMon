@@ -1,5 +1,5 @@
-#ifndef WINMON_MAIN_H
-#define WINMON_MAIN_H
+#ifndef EXOCET_MAIN_H
+#define EXOCET_MAIN_H
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -90,7 +90,7 @@ extern const IID LOCAL_IID_IWbemLocator;
 #define ID_SESSION_RESET 1015
 #define ID_SETTINGS_HELP 8021
 #define ID_NET_EXTRAS 1016 /* abre as ferramentas de rede (12_network_extras.inc) */
-#define OVERLAY_CLASS_NAME "WinMonOverlayClass"
+#define OVERLAY_CLASS_NAME "ExocetOverlayClass"
 #define HOTKEY_ID_OVERLAY 1
 #define HOTKEY_ID_COMPACT 2
 #define HOTKEY_MOD_OVERLAY (MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT)
@@ -581,4 +581,4 @@ extern HWND hOverlayToast;
 #include "modules/39_local_copilot.h"
 #include "modules/40_topology.h"
 
-#endif /* WINMON_MAIN_H */
+#endif /* EXOCET_MAIN_H */

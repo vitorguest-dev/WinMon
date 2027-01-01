@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 
 #define WM_REMOTE_STATUS_UPD (WM_APP + 41)
@@ -795,66 +795,66 @@ void RemoteDash_UpdateSnapshot(void)
                  (unsigned long long)hs.samplesAnalyzed, sumEsc);
 
         poff += snprintf(promBuf + poff, sizeof(promBuf) - (size_t)poff,
-            "# HELP winmon_cpu_usage_percent Total CPU usage percentage\n"
-            "# TYPE winmon_cpu_usage_percent gauge\n"
-            "winmon_cpu_usage_percent %.2f\n"
-            "# HELP winmon_cpu_frequency_mhz Effective CPU frequency in MHz\n"
-            "# TYPE winmon_cpu_frequency_mhz gauge\n"
-            "winmon_cpu_frequency_mhz %.1f\n"
-            "# HELP winmon_ram_usage_percent Physical RAM usage percentage\n"
-            "# TYPE winmon_ram_usage_percent gauge\n"
-            "winmon_ram_usage_percent %.2f\n"
-            "# HELP winmon_gpu_usage_percent GPU 3D engine usage percentage\n"
-            "# TYPE winmon_gpu_usage_percent gauge\n"
-            "winmon_gpu_usage_percent %.2f\n"
-            "# HELP winmon_vram_used_megabytes GPU VRAM used in MB\n"
-            "# TYPE winmon_vram_used_megabytes gauge\n"
-            "winmon_vram_used_megabytes %.1f\n"
-            "# HELP winmon_vram_total_megabytes GPU VRAM total in MB\n"
-            "# TYPE winmon_vram_total_megabytes gauge\n"
-            "winmon_vram_total_megabytes %.1f\n"
-            "# HELP winmon_temperature_celsius Maximum thermal sensor temperature\n"
-            "# TYPE winmon_temperature_celsius gauge\n"
-            "winmon_temperature_celsius %.1f\n"
-            "# HELP winmon_disk_read_bytes_per_second Disk read throughput B/s\n"
-            "# TYPE winmon_disk_read_bytes_per_second gauge\n"
-            "winmon_disk_read_bytes_per_second %.0f\n"
-            "# HELP winmon_disk_write_bytes_per_second Disk write throughput B/s\n"
-            "# TYPE winmon_disk_write_bytes_per_second gauge\n"
-            "winmon_disk_write_bytes_per_second %.0f\n"
-            "# HELP winmon_network_down_bytes_per_second Network download B/s\n"
-            "# TYPE winmon_network_down_bytes_per_second gauge\n"
-            "winmon_network_down_bytes_per_second %.0f\n"
-            "# HELP winmon_network_up_bytes_per_second Network upload B/s\n"
-            "# TYPE winmon_network_up_bytes_per_second gauge\n"
-            "winmon_network_up_bytes_per_second %.0f\n"
-            "# HELP winmon_ping_milliseconds Gateway ICMP latency in ms\n"
-            "# TYPE winmon_ping_milliseconds gauge\n"
-            "winmon_ping_milliseconds %.2f\n"
-            "# HELP winmon_uptime_seconds System uptime in seconds\n"
-            "# TYPE winmon_uptime_seconds counter\n"
-            "winmon_uptime_seconds %llu\n"
-            "# HELP winmon_health_score WinMon system health score (0-100)\n"
-            "# TYPE winmon_health_score gauge\n"
-            "winmon_health_score %d\n"
-            "# HELP winmon_alert_active Whether a threshold alert is currently active\n"
-            "# TYPE winmon_alert_active gauge\n"
-            "winmon_alert_active %d\n"
-            "# HELP winmon_processes_total Number of running processes\n"
-            "# TYPE winmon_processes_total gauge\n"
-            "winmon_processes_total %d\n"
-            "# HELP winmon_fps_current Current DXGI/D3D frames per second\n"
-            "# TYPE winmon_fps_current gauge\n"
-            "winmon_fps_current %.1f\n"
-            "# HELP winmon_fps_1pct_low 1%% low FPS\n"
-            "# TYPE winmon_fps_1pct_low gauge\n"
-            "winmon_fps_1pct_low %.1f\n"
-            "# HELP winmon_battery_percent Battery charge percentage\n"
-            "# TYPE winmon_battery_percent gauge\n"
-            "winmon_battery_percent %d\n"
-            "# HELP winmon_battery_watts Battery power rate in Watts\n"
-            "# TYPE winmon_battery_watts gauge\n"
-            "winmon_battery_watts %.2f\n",
+            "# HELP exocet_cpu_usage_percent Total CPU usage percentage\n"
+            "# TYPE exocet_cpu_usage_percent gauge\n"
+            "exocet_cpu_usage_percent %.2f\n"
+            "# HELP exocet_cpu_frequency_mhz Effective CPU frequency in MHz\n"
+            "# TYPE exocet_cpu_frequency_mhz gauge\n"
+            "exocet_cpu_frequency_mhz %.1f\n"
+            "# HELP exocet_ram_usage_percent Physical RAM usage percentage\n"
+            "# TYPE exocet_ram_usage_percent gauge\n"
+            "exocet_ram_usage_percent %.2f\n"
+            "# HELP exocet_gpu_usage_percent GPU 3D engine usage percentage\n"
+            "# TYPE exocet_gpu_usage_percent gauge\n"
+            "exocet_gpu_usage_percent %.2f\n"
+            "# HELP exocet_vram_used_megabytes GPU VRAM used in MB\n"
+            "# TYPE exocet_vram_used_megabytes gauge\n"
+            "exocet_vram_used_megabytes %.1f\n"
+            "# HELP exocet_vram_total_megabytes GPU VRAM total in MB\n"
+            "# TYPE exocet_vram_total_megabytes gauge\n"
+            "exocet_vram_total_megabytes %.1f\n"
+            "# HELP exocet_temperature_celsius Maximum thermal sensor temperature\n"
+            "# TYPE exocet_temperature_celsius gauge\n"
+            "exocet_temperature_celsius %.1f\n"
+            "# HELP exocet_disk_read_bytes_per_second Disk read throughput B/s\n"
+            "# TYPE exocet_disk_read_bytes_per_second gauge\n"
+            "exocet_disk_read_bytes_per_second %.0f\n"
+            "# HELP exocet_disk_write_bytes_per_second Disk write throughput B/s\n"
+            "# TYPE exocet_disk_write_bytes_per_second gauge\n"
+            "exocet_disk_write_bytes_per_second %.0f\n"
+            "# HELP exocet_network_down_bytes_per_second Network download B/s\n"
+            "# TYPE exocet_network_down_bytes_per_second gauge\n"
+            "exocet_network_down_bytes_per_second %.0f\n"
+            "# HELP exocet_network_up_bytes_per_second Network upload B/s\n"
+            "# TYPE exocet_network_up_bytes_per_second gauge\n"
+            "exocet_network_up_bytes_per_second %.0f\n"
+            "# HELP exocet_ping_milliseconds Gateway ICMP latency in ms\n"
+            "# TYPE exocet_ping_milliseconds gauge\n"
+            "exocet_ping_milliseconds %.2f\n"
+            "# HELP exocet_uptime_seconds System uptime in seconds\n"
+            "# TYPE exocet_uptime_seconds counter\n"
+            "exocet_uptime_seconds %llu\n"
+            "# HELP exocet_health_score EXOCET system health score (0-100)\n"
+            "# TYPE exocet_health_score gauge\n"
+            "exocet_health_score %d\n"
+            "# HELP exocet_alert_active Whether a threshold alert is currently active\n"
+            "# TYPE exocet_alert_active gauge\n"
+            "exocet_alert_active %d\n"
+            "# HELP exocet_processes_total Number of running processes\n"
+            "# TYPE exocet_processes_total gauge\n"
+            "exocet_processes_total %d\n"
+            "# HELP exocet_fps_current Current DXGI/D3D frames per second\n"
+            "# TYPE exocet_fps_current gauge\n"
+            "exocet_fps_current %.1f\n"
+            "# HELP exocet_fps_1pct_low 1%% low FPS\n"
+            "# TYPE exocet_fps_1pct_low gauge\n"
+            "exocet_fps_1pct_low %.1f\n"
+            "# HELP exocet_battery_percent Battery charge percentage\n"
+            "# TYPE exocet_battery_percent gauge\n"
+            "exocet_battery_percent %d\n"
+            "# HELP exocet_battery_watts Battery power rate in Watts\n"
+            "# TYPE exocet_battery_watts gauge\n"
+            "exocet_battery_watts %.2f\n",
             ultimoCpuPercent, ultimoCpuFreqMHz, ultimoRamPercent, ultimoGpuPercent,
             ultimaVramUsadaMB >= 0.0 ? ultimaVramUsadaMB : 0.0, g_vramTotalMB,
             tempMax, ultimoDiskRead, ultimoDiskWrite, ultimoNetDown, ultimoNetUp,
@@ -983,7 +983,7 @@ static const char kRemoteHtmlPart1[] =
     "<meta name='theme-color' content='#0b0f17'><meta name='apple-mobile-web-app-capable' content='yes'>"
     "<meta name='apple-mobile-web-app-status-bar-style' content='black-translucent'>"
     "<link rel='icon' href=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%233b82f6'/><path d='M5 20l5-8 5 6 4-10 8 12' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>\">"
-    "<title>WinMon Live</title><style>"
+    "<title>EXOCET Live</title><style>"
     ":root{--bg:#0b0f17;--card:#141a26;--bdr:#222c3e;--txt:#e8eef8;--mut:#8b9bb4;--acc:#3b82f6;--ok:#10b981;--warn:#f59e0b;--err:#ef4444;--hd:#101521;--bar:#1f293b;}"
     "body.oled{--bg:#000000;--card:#090b10;--bdr:#1a202c;--hd:#05070a;--bar:#141923;}"
     "body.light{--bg:#f1f5f9;--card:#ffffff;--bdr:#cbd5e1;--txt:#0f172a;--mut:#64748b;--hd:#e2e8f0;--bar:#e2e8f0;}"
@@ -1052,10 +1052,10 @@ static const char kRemoteHtmlPart1[] =
     "</style></head><body>";
 
 static const char kRemoteHtmlPart2[] =
-    "<div id='pinGate' class='gate'><div class='gcard'><h2>WinMon Remote PIN</h2><p>Enter the 8-character PIN shown in WinMon</p>"
+    "<div id='pinGate' class='gate'><div class='gcard'><h2>EXOCET Remote PIN</h2><p>Enter the 8-character PIN shown in EXOCET</p>"
     "<input id='pinInp' class='inp' maxlength='16' placeholder='PIN' onkeydown=\"if(event.key==='Enter')submitPin()\">"
     "<button class='btn on' style='width:100%;padding:9px' onclick='submitPin()'>Connect</button></div></div>"
-    "<div class='hdr'><div class='brand'><div id='dot' class='dot'></div><div><h1><span id='host'>WinMon Live</span><span id='hPill' class='hpill'>--</span></h1><div class='sub' id='up'>Connecting...</div></div></div>"
+    "<div class='hdr'><div class='brand'><div id='dot' class='dot'></div><div><h1><span id='host'>EXOCET Live</span><span id='hPill' class='hpill'>--</span></h1><div class='sub' id='up'>Connecting...</div></div></div>"
     "<div class='acts'>"
     "<button id='bPause' class='btn' onclick='togPause()'>Live</button>"
     "<button id='bWake' class='btn' onclick='togWake()'>Awake</button>"
@@ -1136,11 +1136,11 @@ static const char kRemoteHtmlPart3[] =
     "document.getElementById('procs').innerHTML=arr.length?arr.map(p=>`<div class='row'><div class='pn'>${esc(p.name)}<span class='pid'>PID ${p.pid}</span></div><div>${p.cpu.toFixed(1)}%</div><div>${p.ram}M</div><div>${p.net>=1?p.net.toFixed(0)+'K':'-'}</div><div><button class='kill' onclick='killP(${p.pid},\"${esc(p.name)}\")'>Kill</button></div></div>`).join(''):'<div class=\"row\"><div class=\"sub\">No matching processes</div></div>';}"
     "function render(d){if(paused)return;"
     "document.getElementById('dot').className='dot';"
-    "document.getElementById('host').textContent=d.host||'WinMon Live';"
+    "document.getElementById('host').textContent=d.host||'EXOCET Live';"
     "if(typeof d.health==='number'){const hp=document.getElementById('hPill');hp.textContent=(d.grade||'')+' '+d.health;const hc=d.health>=80?'#10b981':d.health>=60?'#f59e0b':'#ef4444';hp.style.color=hc;hp.style.borderColor=hc+'66';hp.style.background=hc+'22';}"
     "document.getElementById('up').textContent=fmtUp(d.uptime||0)+' \u2022 Live 1Hz';"
     "document.getElementById('alrt').style.display=d.alert?'block':'none';"
-    "if(lastAlertN>=0&&(d.alertN||0)>lastAlertN){navigator.vibrate?.([120,60,120]);toast('New WinMon system alert!');}lastAlertN=d.alertN||0;"
+    "if(lastAlertN>=0&&(d.alertN||0)>lastAlertN){navigator.vibrate?.([120,60,120]);toast('New EXOCET system alert!');}lastAlertN=d.alertN||0;"
     "document.getElementById('bOv').className='btn'+(d.overlay?' on':'');"
     "let stHtml='';if(d.fps>=0)stHtml+=`<span class='chip' style='border-color:#a855f7'>FPS <b>${d.fps.toFixed(0)}</b> <span class='sub'>1% ${d.fps1>=0?d.fps1.toFixed(0):'-'}</span></span>`;"
     "if(d.bat>=0)stHtml+=`<span class='chip'>Battery <b>${d.bat}%</b> <span class='sub'>${d.watts>0?d.watts.toFixed(1)+'W ':''}${d.ac?'AC':'DC'}</span></span>`;"
@@ -1158,14 +1158,14 @@ static const char kRemoteHtmlPart3[] =
     "if(d.alerts&&d.alerts.length){document.getElementById('alSec').style.display='block';document.getElementById('alRows').innerHTML=d.alerts.map(a=>`<div class='row al'><div>${esc(a.t)}</div><div><span class='badge b-risk'>${esc(a.res)}</span></div><div class='pn'>${esc(a.proc||'-')}</div><div>${a.val.toFixed(0)} / ${a.lim.toFixed(0)}</div></div>`).join('');}"
     "if(d.procs){lastProcs=d.procs;renderProcs();}"
     "}"
-    "async function apiPost(url){if(!PIN){showGate();return null;}const r=await fetch(url,{method:'POST',headers:{'X-WinMon-Pin':PIN}});if(r.status===401){showGate();return null;}const j=await r.json();toast(j.msg||'Done');return j;}"
+    "async function apiPost(url){if(!PIN){showGate();return null;}const r=await fetch(url,{method:'POST',headers:{'X-Exocet-Pin':PIN}});if(r.status===401){showGate();return null;}const j=await r.json();toast(j.msg||'Done');return j;}"
     "async function act(cmd){await apiPost('/api/action?cmd='+encodeURIComponent(cmd));if(cmd==='lanscan')setTimeout(fetchNet,2500);}"
     "async function killP(pid,nm){if(!confirm('Terminate '+nm+' (PID '+pid+')?'))return;await apiPost('/api/kill?pid='+pid);setTimeout(fetchNet,800);}"
     "async function fwBlk(pid,nm){await apiPost('/api/firewall?pid='+pid+'&proc='+encodeURIComponent(nm));setTimeout(fetchNet,1500);}"
     "async function fwIp(ip){await apiPost('/api/fwip?ip='+encodeURIComponent(ip));setTimeout(fetchNet,1500);}"
     "async function pingIp(ip){await apiPost('/api/ping?ip='+encodeURIComponent(ip));setTimeout(fetchNet,1200);}"
-    "async function fetchNet(){if(!PIN)return;try{const r=await fetch('/api/network',{headers:{'X-WinMon-Pin':PIN}});if(r.status===401){showGate();return;}if(!r.ok)return;netData=await r.json();renderNet();renderMapMeta();}catch(_){}}"
-    "async function ensureMapGeo(){if(mapPolys||!PIN)return;try{const r=await fetch('/api/mapgeo',{headers:{'X-WinMon-Pin':PIN}});if(r.ok)mapPolys=await r.json();}catch(_){}}"
+    "async function fetchNet(){if(!PIN)return;try{const r=await fetch('/api/network',{headers:{'X-Exocet-Pin':PIN}});if(r.status===401){showGate();return;}if(!r.ok)return;netData=await r.json();renderNet();renderMapMeta();}catch(_){}}"
+    "async function ensureMapGeo(){if(mapPolys||!PIN)return;try{const r=await fetch('/api/mapgeo',{headers:{'X-Exocet-Pin':PIN}});if(r.ok)mapPolys=await r.json();}catch(_){}}"
     "function renderNet(){if(!netData)return;const w=netData.wifi||{},st=netData.stats||{};"
     "document.getElementById('nWifi').textContent=w.on?(w.ssid+' ('+w.sig+'%)'):(w.ping>=0?'Wired '+w.ping.toFixed(0)+'ms':'Wired');"
     "document.getElementById('nThr').textContent=((st.netD||0)+(st.netU||0)).toFixed(2)+' MB/s';"
@@ -1217,7 +1217,7 @@ static const char kRemoteHtmlPart3[] =
     "c.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);M.drag=false;pDist=0;});"
     "window.addEventListener('resize',resizeMap);})();"
     "function connect(){if(es){try{es.close();}catch(_){}}if(!PIN){showGate();return;}es=new EventSource('/api/stream?pin='+encodeURIComponent(PIN));es.onmessage=e=>{try{render(JSON.parse(e.data))}catch(_){}};es.onerror=()=>{if(!paused)document.getElementById('dot').className='dot off';document.getElementById('up').textContent='Reconnecting...';es.close();setTimeout(connect,2000);};}"
-    "function startLive(){if(!PIN){showGate();return;}fetch('/api/metrics',{headers:{'X-WinMon-Pin':PIN}}).then(r=>{if(r.status===401){showGate();return Promise.reject();}return r.ok?r.json():Promise.reject();}).then(d=>{render(d);connect();}).catch(()=>{});}"
+    "function startLive(){if(!PIN){showGate();return;}fetch('/api/metrics',{headers:{'X-Exocet-Pin':PIN}}).then(r=>{if(r.status===401){showGate();return Promise.reject();}return r.ok?r.json():Promise.reject();}).then(d=>{render(d);connect();}).catch(()=>{});}"
     "startLive();setInterval(()=>{if(curTab!=='ov'&&!paused)fetchNet();},2500);requestAnimationFrame(drawMap);"
     "</script></body></html>";
 
@@ -1278,11 +1278,11 @@ static void RemoteExtractPin(const char *req, const char *path, char *out, size_
 {
     const char *p;
     out[0] = '\0';
-    /* Prefer X-WinMon-Pin HTTP header */
+    /* Prefer X-Exocet-Pin HTTP header */
     for (p = req; p && *p; )
     {
         const char *nl = strstr(p, "\r\n");
-        if (_strnicmp(p, "X-WinMon-Pin:", 13) == 0)
+        if (_strnicmp(p, "X-Exocet-Pin:", 13) == 0)
         {
             const char *v = p + 13;
             size_t i = 0;
@@ -2122,7 +2122,7 @@ static LRESULT CALLBACK RemoteDashWndProc(HWND hwnd, UINT msg, WPARAM wParam, LP
                 if (g_remRunning)
                     RemoteDash_Stop();
                 else if (!RemoteDash_Start())
-                    MessageBoxA(hwnd, "Could not bind HTTP server port (8765-8774).", "WinMon", MB_OK | MB_ICONERROR);
+                    MessageBoxA(hwnd, "Could not bind HTTP server port (8765-8774).", "EXOCET", MB_OK | MB_ICONERROR);
                 return 0;
             case IDC_REM_COPY:
                 if (g_remRunning && g_remUrl[0])
@@ -2181,7 +2181,7 @@ void RemoteDash_OpenDialog(HWND hwndPai)
         wc.lpfnWndProc = RemoteDashWndProc;
         wc.hInstance = GetModuleHandle(NULL);
         wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-        wc.lpszClassName = "WinMonRemoteDashClass";
+        wc.lpszClassName = "ExocetRemoteDashClass";
         if (RegisterClassA(&wc))
             clsReg = 1;
     }
@@ -2199,8 +2199,8 @@ void RemoteDash_OpenDialog(HWND hwndPai)
 
     hRemoteDlg = CreateWindowExA(
         WS_EX_DLGMODALFRAME,
-        "WinMonRemoteDashClass",
-        "WinMon - Remote Dashboard, Prometheus & Webhooks",
+        "ExocetRemoteDashClass",
+        "EXOCET - Remote Dashboard, Prometheus & Webhooks",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
         CW_USEDEFAULT, CW_USEDEFAULT, 486, 514,
         hwndPai, NULL, GetModuleHandle(NULL), NULL);
@@ -2229,7 +2229,7 @@ static volatile LONG g_whInFlight = 0;
 void Webhook_LoadConfig(void)
 {
     char path[MAX_PATH];
-    CaminhoDados("winmon.ini", path, sizeof(path));
+    CaminhoDados("exocet.ini", path, sizeof(path));
     g_whCfg.enabled = GetPrivateProfileIntA("Webhooks", "Enabled", 0, path) ? 1 : 0;
     g_whCfg.cooldownSec = GetPrivateProfileIntA("Webhooks", "CooldownSec", 30, path);
     if (g_whCfg.cooldownSec < 5) g_whCfg.cooldownSec = 5;
@@ -2243,7 +2243,7 @@ void Webhook_LoadConfig(void)
 void Webhook_SaveConfig(void)
 {
     char path[MAX_PATH], num[32];
-    CaminhoDados("winmon.ini", path, sizeof(path));
+    CaminhoDados("exocet.ini", path, sizeof(path));
     WritePrivateProfileStringA("Webhooks", "Enabled", g_whCfg.enabled ? "1" : "0", path);
     snprintf(num, sizeof(num), "%d", g_whCfg.cooldownSec);
     WritePrivateProfileStringA("Webhooks", "CooldownSec", num, path);
@@ -2294,13 +2294,13 @@ static DWORD WINAPI WebhookWorkerThread(LPVOID param)
     if (isDiscord)
     {
         snprintf(payload, sizeof(payload),
-                 "{\"username\":\"WinMon (%s)\",\"content\":\"**[%s] %s**\\n%s\\n_CPU %.1f%% | RAM %.1f%%_\"}",
+                 "{\"username\":\"EXOCET (%s)\",\"content\":\"**[%s] %s**\\n%s\\n_CPU %.1f%% | RAM %.1f%%_\"}",
                  hEsc, job->category, tEsc, mEsc, ultimoCpuPercent, ultimoRamPercent);
     }
     else if (isSlack)
     {
         snprintf(payload, sizeof(payload),
-                 "{\"text\":\"*WinMon [%s] %s* (%s)\\n%s (CPU %.1f%% | RAM %.1f%%)\"}",
+                 "{\"text\":\"*EXOCET [%s] %s* (%s)\\n%s (CPU %.1f%% | RAM %.1f%%)\"}",
                  job->category, tEsc, hEsc, mEsc, ultimoCpuPercent, ultimoRamPercent);
     }
     else if (isNtfy)
@@ -2312,7 +2312,7 @@ static DWORD WINAPI WebhookWorkerThread(LPVOID param)
     else
     {
         snprintf(payload, sizeof(payload),
-                 "{\"source\":\"WinMon\",\"host\":\"%s\",\"category\":\"%s\",\"title\":\"%s\","
+                 "{\"source\":\"EXOCET\",\"host\":\"%s\",\"category\":\"%s\",\"title\":\"%s\","
                  "\"message\":\"%s\",\"cpu\":%.1f,\"ram\":%.1f}",
                  hEsc, job->category, tEsc, mEsc, ultimoCpuPercent, ultimoRamPercent);
     }
@@ -2328,7 +2328,7 @@ static DWORD WINAPI WebhookWorkerThread(LPVOID param)
 
         if (WinHttpCrackUrl(wUrl, 0, 0, &uc) && wHost[0])
         {
-            hSess = WinHttpOpen(L"WinMon-Webhook/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+            hSess = WinHttpOpen(L"EXOCET-Webhook/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                 WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
             if (hSess)
             {
@@ -2342,7 +2342,7 @@ static DWORD WINAPI WebhookWorkerThread(LPVOID param)
                     if (hReq)
                     {
                         const wchar_t *hdr = isNtfy
-                            ? L"Content-Type: text/plain; charset=utf-8\r\nTitle: WinMon Alert\r\n"
+                            ? L"Content-Type: text/plain; charset=utf-8\r\nTitle: EXOCET Alert\r\n"
                             : L"Content-Type: application/json; charset=utf-8\r\n";
                         WinHttpSendRequest(hReq, hdr, (DWORD)-1L,
                                            (LPVOID)payload, (DWORD)strlen(payload),
@@ -2389,7 +2389,7 @@ void Webhook_SendAsync(const char *category, const char *title, const char *mess
 
     strncpy_s(job->url, sizeof(job->url), g_whCfg.url, _TRUNCATE);
     strncpy_s(job->category, sizeof(job->category), category ? category : "ALERT", _TRUNCATE);
-    strncpy_s(job->title, sizeof(job->title), title ? title : "WinMon Alert", _TRUNCATE);
+    strncpy_s(job->title, sizeof(job->title), title ? title : "EXOCET Alert", _TRUNCATE);
     strncpy_s(job->message, sizeof(job->message), message ? message : "", _TRUNCATE);
 
     g_whLastSentTick = now;
@@ -2438,13 +2438,13 @@ static INT_PTR CALLBACK WebhookCfgDlgProc(HWND hDlg, UINT msg, WPARAM wp, LPARAM
             {
                 MessageBoxA(hDlg, "Enter a valid http:// or https:// webhook URL first\n"
                                   "(Discord, Slack, ntfy.sh, or Generic JSON endpoint).",
-                            "WinMon Webhooks", MB_OK | MB_ICONWARNING);
+                            "EXOCET Webhooks", MB_OK | MB_ICONWARNING);
                 return TRUE;
             }
             strncpy_s(g_whCfg.url, sizeof(g_whCfg.url), url, _TRUNCATE);
-            Webhook_SendAsync("TEST", "WinMon Webhook Test",
-                              "Connection verified from WinMon Native Workstation.", 1);
-            MessageBoxA(hDlg, "Test webhook dispatched asynchronously.", "WinMon Webhooks", MB_OK | MB_ICONINFORMATION);
+            Webhook_SendAsync("TEST", "EXOCET Webhook Test",
+                              "Connection verified from EXOCET Native Workstation.", 1);
+            MessageBoxA(hDlg, "Test webhook dispatched asynchronously.", "EXOCET Webhooks", MB_OK | MB_ICONINFORMATION);
             return TRUE;
         }
         if (id == IDOK)
@@ -2496,7 +2496,7 @@ void Webhook_OpenConfigDialog(HWND hwndParent)
     dt->x = 0; dt->y = 0; dt->cx = 276; dt->cy = 136;
     p += sizeof(DLGTEMPLATE) / sizeof(WORD);
     *p++ = 0; *p++ = 0;
-    WH_WRITE_W(L"WinMon - Native Webhooks (Discord / Slack / ntfy / JSON)");
+    WH_WRITE_W(L"EXOCET - Native Webhooks (Discord / Slack / ntfy / JSON)");
     *p++ = 9;
     WH_WRITE_W(L"Segoe UI");
 

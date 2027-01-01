@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* ========================================================================= */
 /* 25_command_palette_and_health.c                                           */
@@ -419,13 +419,13 @@ int HealthEngine_DetectMemoryLeaks(HealthLeakSuspect *out, int maxCount)
 
 /* ------------------------------------------------------------------------- */
 /* Part 2: Universal Fuzzy-Search Command Palette (Ctrl+P) - Power Edition   */
-/*   - 135+ integrated WinMon, 3D Globe, NetPro, SysLab & Windows commands   */
+/*   - 135+ integrated EXOCET, 3D Globe, NetPro, SysLab & Windows commands   */
 /*   - Category filter pills (click or Tab key) + Recent command history     */
 /*   - Inline calculator (= expr), unit converter (16gb, 1000mbps, 75c)      */
 /*   - Quick action prefixes: kill/deep/sec/block <proc>, ping <host>        */
 /* ------------------------------------------------------------------------- */
 
-#define CP_WND_CLASS   "WinMonCommandPaletteClass"
+#define CP_WND_CLASS   "ExocetCommandPaletteClass"
 #define IDC_CP_SEARCH  9101
 #define CP_MAX_RESULTS 320
 #define CP_MAX_RECENT  8
@@ -887,13 +887,13 @@ static void CpRebuildList(const char *rawQuery)
     /* ===================================================================== */
     /* 1. FLAGSHIP SUITES (8)                                                */
     /* ===================================================================== */
-    CpAddIfMatch(query, "WinMon SysLab - Health, Startup, Events, Treemap & Benchmarks",
+    CpAddIfMatch(query, "EXOCET SysLab - Health, Startup, Events, Treemap & Benchmarks",
                  "Open 5-tab Forensics & Hardware Benchmark Workstation", "SUITE", "Ctrl+F",
                  CP_ACT_SYSLAB_TAB, 0, 0, NULL);
-    CpAddIfMatch(query, "WinMon AutoPilot - Automation Rules, ProBalance & RAM Optimizer",
+    CpAddIfMatch(query, "EXOCET AutoPilot - Automation Rules, ProBalance & RAM Optimizer",
                  "Automated process priority, working set trimmer & power plans", "SUITE", "Ctrl+G",
                  CP_ACT_CMD, ID_AUTOPILOT_SUITE, 0, NULL);
-    CpAddIfMatch(query, "WinMon NetPro Suite - 9 Network Engineering Tools",
+    CpAddIfMatch(query, "EXOCET NetPro Suite - 9 Network Engineering Tools",
                  "MTR, Packet Sniffer, Wi-Fi Spectrum, DNS, HTTP Waterfall, Speed & ARP", "SUITE", "Ctrl+N",
                  CP_ACT_NETPRO_TAB, 0, 0, NULL);
     CpAddIfMatch(query, "Latency Monitor - Real-Time Micro-Stutter & Scheduler Jitter",
@@ -923,8 +923,8 @@ static void CpRebuildList(const char *rawQuery)
     CpAddIfMatch(query, "Multitasking: Focus Mode (Solo Active Window)",
                  "Minimize all other visible windows except the active one", "WINDOW", "",
                  CP_ACT_CMD, ID_WM_SOLO_CMD, 0, NULL);
-    CpAddIfMatch(query, "Pop Out: Detach Current WinMon Tab into Floating Window",
-                 "Keep a single WinMon process while viewing tabs side-by-side", "POPOUT", "Ctrl+M",
+    CpAddIfMatch(query, "Pop Out: Detach Current EXOCET Tab into Floating Window",
+                 "Keep a single EXOCET process while viewing tabs side-by-side", "POPOUT", "Ctrl+M",
                  CP_ACT_CMD, ID_POPOUT_CURRENT, 0, NULL);
     CpAddIfMatch(query, "Pop Out: Processes (Detachable Floating Window)",
                  "Open live Processes table in its own resizable window (single instance)", "POPOUT", "",
@@ -941,8 +941,8 @@ static void CpRebuildList(const char *rawQuery)
     CpAddIfMatch(query, "Pop Out: Connections & 3D World Map (Detachable Window)",
                  "Open live Connections / World Map in its own window (single instance)", "POPOUT", "",
                  CP_ACT_CMD, ID_POPOUT_TAB_BASE + 8, 0, NULL);
-    CpAddIfMatch(query, "Pop Out: Re-Dock All Floating WinMon Tabs",
-                 "Return all detached WinMon windows back into the main window", "POPOUT", "",
+    CpAddIfMatch(query, "Pop Out: Re-Dock All Floating EXOCET Tabs",
+                 "Return all detached EXOCET windows back into the main window", "POPOUT", "",
                  CP_ACT_CMD, ID_POPOUT_REDOCK_ALL, 0, NULL);
     CpAddIfMatch(query, "PC X-Ray - Animated Live Hardware Blueprint",
                  "Per-core CPU die heatmap, spinning GPU fans, DIMM RAM array, NVMe & NIC buses", "SUITE", "Ctrl+X",
@@ -951,13 +951,13 @@ static void CpRebuildList(const char *rawQuery)
                  "Real-time visual graph linking CPU/RAM/Disk/Net hubs to active processes", "SUITE", "Ctrl+Q",
                  CP_ACT_CMD, ID_CONSTELLATION, 0, NULL);
     CpAddIfMatch(query, "Local Telemetry Copilot - Ollama AI & Offline Diagnostics",
-                 "Ask natural-language questions backed by live WinMon telemetry (100% local)", "SUITE", "Ctrl+Z",
+                 "Ask natural-language questions backed by live EXOCET telemetry (100% local)", "SUITE", "Ctrl+Z",
                  CP_ACT_CMD, ID_LOCAL_COPILOT, 0, NULL);
     CpAddIfMatch(query, "Tactical Comms Console - Interactive Military Voice Officer",
                  "Live radio transcript, sitrep, threat check, RAM trim & natural commands", "SUITE", "",
                  CP_ACT_CMD, ID_VOICE_COMMS, 0, NULL);
     CpAddIfMatch(query, "Network Extras - Bandwidth, Port Scanner & Diagnostics",
-                 "Open WinMon Network Extras floating toolkit", "SUITE", "",
+                 "Open EXOCET Network Extras floating toolkit", "SUITE", "",
                  CP_ACT_CMD, ID_NET_EXTRAS, 0, NULL);
     CpAddIfMatch(query, "3D World Globe - Live Connections, Servers & Satellites",
                  "Open interactive 3D Earth with global servers, satellites & traceroute", "SUITE", "",
@@ -1098,7 +1098,7 @@ static void CpRebuildList(const char *rawQuery)
                  "Automatically tame background CPU hogs to prevent stutter", "POWER", "",
                  CP_ACT_SYSTEM_UTIL, 3, 0, NULL);
     CpAddIfMatch(query, "Cycle Telemetry Refresh Interval (0.5s / 1s / 2s / 5s)",
-                 "Adjust WinMon sampling speed and CPU overhead", "POWER", "",
+                 "Adjust EXOCET sampling speed and CPU overhead", "POWER", "",
                  CP_ACT_CMD, ID_CYCLE_INTERVAL, 0, NULL);
     CpAddIfMatch(query, "Maintenance: Clean User %TEMP% Folder",
                  "Safely remove temporary files from %TEMP% (with confirmation)", "POWER", "",
@@ -1150,10 +1150,10 @@ static void CpRebuildList(const char *rawQuery)
     /* 8. THEME, OVERLAY & UI (12)                                           */
     /* ===================================================================== */
     CpAddIfMatch(query, "Theme: Switch to Dark Mode",
-                 "Apply modern dark slate WinMon palette", "THEME", "",
+                 "Apply modern dark slate EXOCET palette", "THEME", "",
                  CP_ACT_CMD, IDC_SETTINGS_THEME_DARK, 0, NULL);
     CpAddIfMatch(query, "Theme: Switch to Light Mode",
-                 "Apply crisp daylight WinMon palette", "THEME", "",
+                 "Apply crisp daylight EXOCET palette", "THEME", "",
                  CP_ACT_CMD, IDC_SETTINGS_THEME_LIGHT, 0, NULL);
     CpAddIfMatch(query, "Theme: Switch to Pure OLED Black",
                  "Apply true-black high-contrast OLED palette", "THEME", "",
@@ -1171,7 +1171,7 @@ static void CpRebuildList(const char *rawQuery)
                  "Customize HUD metrics, colors, click-through & transparency", "THEME", "",
                  CP_ACT_CMD, ID_CONFIG_OVERLAY, 0, NULL);
     CpAddIfMatch(query, "Window: Toggle Compact Mini-Mode",
-                 "Switch WinMon into compact floating widget mode", "THEME", "Ctrl+K",
+                 "Switch EXOCET into compact floating widget mode", "THEME", "Ctrl+K",
                  CP_ACT_CMD, ID_TOGGLE_COMPACT, 0, NULL);
     CpAddIfMatch(query, "Style: Customize Graph Colors & Line Thickness",
                  "Configure CPU/RAM/GPU/Net/Disk series colors & grid", "THEME", "",
@@ -1179,11 +1179,11 @@ static void CpRebuildList(const char *rawQuery)
     CpAddIfMatch(query, "System Tray: Configure Tray Tooltip & Click Actions",
                  "Choose which live metrics appear in the system tray", "THEME", "",
                  CP_ACT_CMD, ID_CONFIG_TRAY, 0, NULL);
-    CpAddIfMatch(query, "Preferences: Open WinMon Settings Dialog",
+    CpAddIfMatch(query, "Preferences: Open EXOCET Settings Dialog",
                  "General preferences, startup & monitoring options", "THEME", "",
                  CP_ACT_CMD, ID_CONFIG_SETTINGS, 0, NULL);
     CpAddIfMatch(query, "Help: Show All Keyboard Shortcuts",
-                 "View complete reference of WinMon hotkeys", "THEME", "F1",
+                 "View complete reference of EXOCET hotkeys", "THEME", "F1",
                  CP_ACT_CMD, ID_SETTINGS_HELP, 0, NULL);
 
     /* ===================================================================== */
@@ -1404,7 +1404,7 @@ static void CpQuickPingHost(HWND parent, const char *host)
     if (getaddrinfo(host, NULL, &hints, &res) != 0 || !res)
     {
         snprintf(msg, sizeof(msg), "Could not resolve host '%s'.", host);
-        MessageBoxA(parent, msg, "WinMon Quick Ping", MB_OK | MB_ICONWARNING);
+        MessageBoxA(parent, msg, "EXOCET Quick Ping", MB_OK | MB_ICONWARNING);
         return;
     }
     sin = (struct sockaddr_in *)res->ai_addr;
@@ -1413,7 +1413,7 @@ static void CpQuickPingHost(HWND parent, const char *host)
     hIcmp = IcmpCreateFile();
     if (hIcmp != INVALID_HANDLE_VALUE)
     {
-        char sendData[16] = "WinMonCmdPing!";
+        char sendData[16] = "ExocetCmdPing!";
         BYTE replyBuf[sizeof(ICMP_ECHO_REPLY) + 64];
         DWORD ret = IcmpSendEcho(hIcmp, sin->sin_addr.S_un.S_addr, sendData, sizeof(sendData),
                                  NULL, replyBuf, sizeof(replyBuf), 1500);
@@ -1438,7 +1438,7 @@ static void CpQuickPingHost(HWND parent, const char *host)
         snprintf(msg, sizeof(msg), "Failed to initialize ICMP handle.");
     }
     freeaddrinfo(res);
-    MessageBoxA(parent, msg, "WinMon Quick Ping", MB_OK | MB_ICONINFORMATION);
+    MessageBoxA(parent, msg, "EXOCET Quick Ping", MB_OK | MB_ICONINFORMATION);
 }
 
 static void CpExecuteItem(int idx)
@@ -1489,18 +1489,18 @@ static void CpExecuteItem(int idx)
     {
         char msg[320];
         snprintf(msg, sizeof(msg), "Terminate process %s (PID %lu)?", it.strArg, (unsigned long)it.pid);
-        if (it.pid > 4 && MessageBoxA(parent, msg, "WinMon - Terminate Process", MB_YESNO | MB_ICONWARNING) == IDYES)
+        if (it.pid > 4 && MessageBoxA(parent, msg, "EXOCET - Terminate Process", MB_YESNO | MB_ICONWARNING) == IDYES)
         {
             HANDLE hp = OpenProcess(PROCESS_TERMINATE, FALSE, it.pid);
             if (hp)
             {
                 TerminateProcess(hp, 0);
                 CloseHandle(hp);
-                EnviarBalloon("WinMon", "Process terminated.");
+                EnviarBalloon("EXOCET", "Process terminated.");
             }
             else
             {
-                MessageBoxA(parent, "Access denied (may require Administrator privileges).", "WinMon", MB_OK | MB_ICONERROR);
+                MessageBoxA(parent, "Access denied (may require Administrator privileges).", "EXOCET", MB_OK | MB_ICONERROR);
             }
         }
         break;
@@ -1510,7 +1510,7 @@ static void CpExecuteItem(int idx)
         break;
     case CP_ACT_COPY_TEXT:
         CopiarTextoClipboard(parent, it.strArg);
-        EnviarBalloon("WinMon Clipboard", it.strArg);
+        EnviarBalloon("EXOCET Clipboard", it.strArg);
         break;
     case CP_ACT_PING_HOST:
         CpQuickPingHost(parent, it.strArg);
@@ -1522,23 +1522,23 @@ static void CpExecuteItem(int idx)
             if (MessageBoxA(parent,
                             "Trim unused working-set memory from idle background processes?\n"
                             "(Critical OS processes and the active window are never touched.)",
-                            "WinMon, Confirm RAM Optimization",
+                            "EXOCET, Confirm RAM Optimization",
                             MB_YESNO | MB_ICONQUESTION) == IDYES)
             {
                 double freed = AutoPilot_TrimIdleWorkingSets();
                 char msg[128];
                 snprintf(msg, sizeof(msg), "RAM Optimizer finished.\nEstimated working set reclaimed: %.1f MB", freed);
-                MessageBoxA(parent, msg, "WinMon RAM Optimizer", MB_OK | MB_ICONINFORMATION);
+                MessageBoxA(parent, msg, "EXOCET RAM Optimizer", MB_OK | MB_ICONINFORMATION);
             }
             break;
         case 2:
             if (MessageBoxA(parent,
                             "Flush the Windows DNS resolver cache (ipconfig /flushdns)?",
-                            "WinMon, Confirm DNS Flush",
+                            "EXOCET, Confirm DNS Flush",
                             MB_YESNO | MB_ICONQUESTION) == IDYES)
             {
                 ShellExecuteA(parent, "open", "ipconfig.exe", "/flushdns", NULL, SW_HIDE);
-                EnviarBalloon("WinMon", "Windows DNS resolver cache flushed.");
+                EnviarBalloon("EXOCET", "Windows DNS resolver cache flushed.");
             }
             break;
         case 3:
@@ -1546,12 +1546,12 @@ static void CpExecuteItem(int idx)
                 MessageBoxA(parent,
                             "Enable Smart ProBalance (Anti-Stutter)?\n"
                             "Background non-critical processes exceeding 28% CPU will be gently lowered to Below Normal "
-                            "and automatically restored when calm or when WinMon exits.",
-                            "WinMon, Confirm ProBalance",
+                            "and automatically restored when calm or when EXOCET exits.",
+                            "EXOCET, Confirm ProBalance",
                             MB_YESNO | MB_ICONQUESTION) == IDYES)
             {
                 AutoPilot_ToggleProBalance();
-                EnviarBalloon("WinMon AutoPilot",
+                EnviarBalloon("EXOCET AutoPilot",
                               AutoPilot_IsProBalanceOn() ? "Smart ProBalance enabled." : "Smart ProBalance disabled.");
             }
             break;
@@ -1569,8 +1569,8 @@ static void CpExecuteItem(int idx)
             int n = HealthEngine_DetectMemoryLeaks(leaks, 8);
             if (n == 0)
             {
-                MessageBoxA(parent, "No memory leak suspects detected (>= 3 MB/min growth).\nKeep WinMon running for at least 30s for baseline.",
-                            "WinMon Leak Detector", MB_OK | MB_ICONINFORMATION);
+                MessageBoxA(parent, "No memory leak suspects detected (>= 3 MB/min growth).\nKeep EXOCET running for at least 30s for baseline.",
+                            "EXOCET Leak Detector", MB_OK | MB_ICONINFORMATION);
             }
             else
             {
@@ -1582,13 +1582,13 @@ static void CpExecuteItem(int idx)
                                     "- %s (PID %lu): %.0f MB (+%.1f MB/min)\n",
                                     leaks[k].exeFile, (unsigned long)leaks[k].pid,
                                     leaks[k].currentMB, leaks[k].slopeMBPerMin);
-                MessageBoxA(parent, buf, "WinMon Leak Detector", MB_OK | MB_ICONWARNING);
+                MessageBoxA(parent, buf, "EXOCET Leak Detector", MB_OK | MB_ICONWARNING);
             }
             break;
         }
         case 12: /* Clear anomalies */
             HealthEngine_ClearAnomalies();
-            EnviarBalloon("WinMon Health", "Recorded anomaly history cleared.");
+            EnviarBalloon("EXOCET Health", "Recorded anomaly history cleared.");
             break;
         case 70: /* DVR Bookmark */
             Dvr_AddBookmark("Command Palette Bookmark");
@@ -1633,20 +1633,20 @@ static void CpExecuteItem(int idx)
             snprintf(msg, sizeof(msg),
                      "Active Connections Audit\n\nTotal Sockets: %d\nTCP Established: %d\nUDP Endpoints: %d\nUnusual/High-Risk Ports: %d",
                      g_conexoesTotal, tcpEst, udpN, riskN);
-            MessageBoxA(parent, msg, "WinMon Security Audit", MB_OK | (riskN > 0 ? MB_ICONWARNING : MB_ICONINFORMATION));
+            MessageBoxA(parent, msg, "EXOCET Security Audit", MB_OK | (riskN > 0 ? MB_ICONWARNING : MB_ICONINFORMATION));
             break;
         }
         case 20: /* High Perf */
             AutoPilot_SetPowerPlan(2);
-            EnviarBalloon("WinMon Power", "Power Plan switched to High Performance.");
+            EnviarBalloon("EXOCET Power", "Power Plan switched to High Performance.");
             break;
         case 21: /* Balanced */
             AutoPilot_SetPowerPlan(1);
-            EnviarBalloon("WinMon Power", "Power Plan switched to Balanced.");
+            EnviarBalloon("EXOCET Power", "Power Plan switched to Balanced.");
             break;
         case 22: /* Power Saver */
             AutoPilot_SetPowerPlan(0);
-            EnviarBalloon("WinMon Power", "Power Plan switched to Power Saver.");
+            EnviarBalloon("EXOCET Power", "Power Plan switched to Power Saver.");
             break;
         case 23: /* Active Power Plan & AutoPilot Info */
         {
@@ -1657,13 +1657,13 @@ static void CpExecuteItem(int idx)
                      AutoPilot_IsProBalanceOn() ? "ON" : "OFF",
                      AutoPilot_IsSafeModeOn() ? "ON" : "OFF",
                      AutoPilot_GetInterventionCount());
-            MessageBoxA(parent, msg, "WinMon Power & AutoPilot", MB_OK | MB_ICONINFORMATION);
+            MessageBoxA(parent, msg, "EXOCET Power & AutoPilot", MB_OK | MB_ICONINFORMATION);
             break;
         }
         case 24: /* Safe %TEMP% cleanup */
         {
             if (MessageBoxA(parent, "Delete unlocked temporary files from your user %TEMP% folder?",
-                            "WinMon, Clean %TEMP%", MB_YESNO | MB_ICONQUESTION) == IDYES)
+                            "EXOCET, Clean %TEMP%", MB_YESNO | MB_ICONQUESTION) == IDYES)
             {
                 char tmpDir[MAX_PATH], pat[MAX_PATH + 8];
                 WIN32_FIND_DATAA fd;
@@ -1695,17 +1695,17 @@ static void CpExecuteItem(int idx)
                     char msg[160];
                     snprintf(msg, sizeof(msg), "Removed %d temporary files (%.2f MB freed).",
                              delCount, (double)freedBytes / 1048576.0);
-                    MessageBoxA(parent, msg, "WinMon Maintenance", MB_OK | MB_ICONINFORMATION);
+                    MessageBoxA(parent, msg, "EXOCET Maintenance", MB_OK | MB_ICONINFORMATION);
                 }
             }
             break;
         }
         case 25: /* Empty Recycle Bin */
             if (MessageBoxA(parent, "Permanently empty the Windows Recycle Bin?",
-                            "WinMon, Empty Recycle Bin", MB_YESNO | MB_ICONWARNING) == IDYES)
+                            "EXOCET, Empty Recycle Bin", MB_YESNO | MB_ICONWARNING) == IDYES)
             {
                 SHEmptyRecycleBinA(parent, NULL, SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND);
-                EnviarBalloon("WinMon Maintenance", "Recycle Bin emptied.");
+                EnviarBalloon("EXOCET Maintenance", "Recycle Bin emptied.");
             }
             break;
         case 26: /* Battery Report */
@@ -1714,7 +1714,7 @@ static void CpExecuteItem(int idx)
             if (GetTempPathA(sizeof(tmpDir), tmpDir))
             {
                 SHELLEXECUTEINFOA sei;
-                snprintf(outHtml, sizeof(outHtml), "%swinmon_battery_report.html", tmpDir);
+                snprintf(outHtml, sizeof(outHtml), "%sexocet_battery_report.html", tmpDir);
                 snprintf(params, sizeof(params), "/batteryreport /output \"%s\"", outHtml);
                 ZeroMemory(&sei, sizeof(sei));
                 sei.cbSize = sizeof(sei);
@@ -1735,7 +1735,7 @@ static void CpExecuteItem(int idx)
                         ShellExecuteA(parent, "open", outHtml, NULL, NULL, SW_SHOWNORMAL);
                     else
                         MessageBoxA(parent, "Battery report could not be generated (desktop PC without battery?).",
-                                    "WinMon Battery Report", MB_OK | MB_ICONINFORMATION);
+                                    "EXOCET Battery Report", MB_OK | MB_ICONINFORMATION);
                 }
             }
             break;
@@ -1747,7 +1747,7 @@ static void CpExecuteItem(int idx)
             char buf[384];
             PingWifiObter(&pe, &we);
             snprintf(buf, sizeof(buf),
-                     "WinMon Network Summary\r\nDownload: %.1f KB/s | Upload: %.1f KB/s\r\n"
+                     "EXOCET Network Summary\r\nDownload: %.1f KB/s | Upload: %.1f KB/s\r\n"
                      "Gateway Ping: %.1f ms | Wi-Fi: %s (%d%%)\r\nActive Sockets: %d",
                      ultimoNetDown / 1024.0, ultimoNetUp / 1024.0,
                      (pe.ativo && !pe.semGateway) ? pe.ultimoMs : -1.0,
@@ -1755,15 +1755,15 @@ static void CpExecuteItem(int idx)
                      we.ligado ? we.qualidade : 0,
                      g_conexoesTotal);
             CopiarTextoClipboard(parent, buf);
-            EnviarBalloon("WinMon Clipboard", "Network summary copied to clipboard.");
+            EnviarBalloon("EXOCET Clipboard", "Network summary copied to clipboard.");
             break;
         }
         case 31: /* DHCP Release/Renew */
             if (MessageBoxA(parent, "Release and renew your DHCP IP address? (Brief network disconnect)",
-                            "WinMon DHCP Renew", MB_YESNO | MB_ICONWARNING) == IDYES)
+                            "EXOCET DHCP Renew", MB_YESNO | MB_ICONWARNING) == IDYES)
             {
                 ShellExecuteA(parent, "open", "cmd.exe", "/c ipconfig /release & ipconfig /renew", NULL, SW_HIDE);
-                EnviarBalloon("WinMon Network", "Renewing DHCP IP lease...");
+                EnviarBalloon("EXOCET Network", "Renewing DHCP IP lease...");
             }
             break;
         case 40: /* Speak Health Score */
@@ -1776,13 +1776,13 @@ static void CpExecuteItem(int idx)
         }
         case 50: /* Add session marker */
             SessaoAdicionarMarcador("Command Palette Marker");
-            EnviarBalloon("WinMon Session", "Timeline marker added.");
+            EnviarBalloon("EXOCET Session", "Timeline marker added.");
             break;
         case 51: /* Copy live telemetry */
         {
             char buf[512];
             snprintf(buf, sizeof(buf),
-                     "WinMon Live Telemetry\r\n"
+                     "EXOCET Live Telemetry\r\n"
                      "Health: %d/100 (%s)\r\n"
                      "CPU: %.1f%% (%.0f MHz) | RAM: %.1f%% | GPU: %.1f%%\r\n"
                      "Temp Max: %.1f C | Disk: %.1f%% (R %.1f / W %.1f MB/s)\r\n"
@@ -1793,29 +1793,29 @@ static void CpExecuteItem(int idx)
                      ultimoDiskRead / 1048576.0, ultimoDiskWrite / 1048576.0,
                      ultimoNetDown / 1024.0, ultimoNetUp / 1024.0);
             CopiarTextoClipboard(parent, buf);
-            EnviarBalloon("WinMon Clipboard", "Live telemetry copied to clipboard.");
+            EnviarBalloon("EXOCET Clipboard", "Live telemetry copied to clipboard.");
             break;
         }
         case 52: /* Copy Top 10 processes */
         {
             char buf[2048];
-            int off = snprintf(buf, sizeof(buf), "WinMon Top Processes (PID | CPU%% | RAM MB | Name)\r\n");
+            int off = snprintf(buf, sizeof(buf), "EXOCET Top Processes (PID | CPU%% | RAM MB | Name)\r\n");
             int k, lim = (totalListaProcessos < 10) ? totalListaProcessos : 10;
             for (k = 0; k < lim && off < (int)sizeof(buf) - 100; k++)
                 off += snprintf(buf + off, sizeof(buf) - (size_t)off, "%5lu | %5.1f%% | %6lu MB | %s\r\n",
                                 (unsigned long)listaProcessos[k].pid, listaProcessos[k].cpuPercent,
                                 (unsigned long)listaProcessos[k].memUsageMB, listaProcessos[k].exeFile);
             CopiarTextoClipboard(parent, buf);
-            EnviarBalloon("WinMon Clipboard", "Top processes copied to clipboard.");
+            EnviarBalloon("EXOCET Clipboard", "Top processes copied to clipboard.");
             break;
         }
         case 60: /* Toggle Process Grouping */
             DefinirAgrupamentoProcessos(!g_lvAgrupar, 1);
-            EnviarBalloon("WinMon Processes", g_lvAgrupar ? "Process grouping enabled." : "Process grouping disabled.");
+            EnviarBalloon("EXOCET Processes", g_lvAgrupar ? "Process grouping enabled." : "Process grouping disabled.");
             break;
         case 61: /* Toggle Process Tree */
             DefinirArvoreProcessos(!g_lvArvore, 1);
-            EnviarBalloon("WinMon Processes", g_lvArvore ? "Process tree view enabled." : "Process tree view disabled.");
+            EnviarBalloon("EXOCET Processes", g_lvArvore ? "Process tree view enabled." : "Process tree view disabled.");
             break;
         case 62: /* Top CPU history */
         case 63: /* Top RAM history */
@@ -2245,7 +2245,7 @@ void CommandPalette_Open(HWND hwndParent)
 
     g_hCpWnd = CreateWindowExA(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
-        CP_WND_CLASS, "WinMon Command Palette",
+        CP_WND_CLASS, "EXOCET Command Palette",
         WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN,
         x, y, w, h,
         hwndParent, NULL, hInst, NULL);

@@ -4,7 +4,7 @@ if not exist build mkdir build
 if not exist build\obj mkdir build\obj
 if not exist build\obj\modules mkdir build\obj\modules
 
-windres winmon.rc -O coff -o build\winmon_res.o
+windres exocet.rc -O coff -o build\exocet_res.o
 if errorlevel 1 exit /b 1
 
 set CFLAGS=-std=c11 -O2 -Wall -Wextra -Isrc
@@ -20,6 +20,6 @@ for %%f in (src\modules\*.c) do (
     set "OBJS=!OBJS! build\obj\modules\!BASE!.o"
 )
 
-gcc -mwindows -o build\WinMon.exe %OBJS% build\winmon_res.o -lpdh -liphlpapi -lws2_32 -luser32 -lpsapi -lgdi32 -lshell32 -lcomctl32 -lole32 -loleaut32 -lwbemuuid -ladvapi32 -lcomdlg32 -lwindowscodecs -ldnsapi -lwlanapi -lwinhttp -luuid
+gcc -mwindows -o build\EXOCET.exe %OBJS% build\exocet_res.o -lpdh -liphlpapi -lws2_32 -luser32 -lpsapi -lgdi32 -lshell32 -lcomctl32 -lole32 -loleaut32 -lwbemuuid -ladvapi32 -lcomdlg32 -lwindowscodecs -ldnsapi -lwlanapi -lwinhttp -luuid
 if errorlevel 1 exit /b 1
-echo Executavel criado em build\WinMon.exe
+echo Executavel criado em build\EXOCET.exe

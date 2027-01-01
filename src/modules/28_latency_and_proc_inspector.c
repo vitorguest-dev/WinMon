@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 #include <stdint.h>
 
 /* ========================================================================= */
@@ -13,8 +13,8 @@
 /* Part 1: Micro-Stutter & Scheduling Latency Monitor                        */
 /* ------------------------------------------------------------------------- */
 
-#define LM_WND_CLASS        "WinMonLatencyMonitorClass"
-#define LM_CANVAS_CLS       "WinMonLatencyCanvasClass"
+#define LM_WND_CLASS        "ExocetLatencyMonitorClass"
+#define LM_CANVAS_CLS       "ExocetLatencyCanvasClass"
 #define LM_HISTORY_N        240
 #define LM_MAX_SPIKES       128
 
@@ -233,7 +233,7 @@ static void LmExportCsv(HWND owner)
     FILE *f = NULL;
     int i;
     GetLocalTime(&st);
-    snprintf(fname, sizeof(fname), "winmon_latency_%04u%02u%02u_%02u%02u%02u.csv",
+    snprintf(fname, sizeof(fname), "exocet_latency_%04u%02u%02u_%02u%02u%02u.csv",
              st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     CaminhoDados(fname, path, sizeof(path));
     if (fopen_s(&f, path, "w") != 0 || !f) return;
@@ -620,7 +620,7 @@ void LatencyMonitor_Open(HWND hwndParent)
     }
 
     g_hLmWnd = CreateWindowExA(
-        0, LM_WND_CLASS, "WinMon Latency Monitor - Real-Time Micro-Stutter & Scheduler Jitter",
+        0, LM_WND_CLASS, "EXOCET Latency Monitor - Real-Time Micro-Stutter & Scheduler Jitter",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 840, 560,
         hwndParent, NULL, hi, NULL);
@@ -640,7 +640,7 @@ void LatencyMonitor_Cleanup(void)
 /* Part 2: Deep Process Inspector (Process Explorer-Lite, 4 Tabs)            */
 /* ------------------------------------------------------------------------- */
 
-#define DP_WND_CLASS        "WinMonDeepProcInspectorClass"
+#define DP_WND_CLASS        "ExocetDeepProcInspectorClass"
 #define DP_TAB_COUNT        4
 #define IDC_DP_TAB_0        9450
 #define IDC_DP_TAB_1        9451
@@ -918,7 +918,7 @@ static void DpExportReport(HWND owner)
     char *ov;
 
     GetLocalTime(&st);
-    snprintf(fname, sizeof(fname), "winmon_proc_%lu_%04u%02u%02u_%02u%02u%02u.txt",
+    snprintf(fname, sizeof(fname), "exocet_proc_%lu_%04u%02u%02u_%02u%02u%02u.txt",
              (unsigned long)g_dpPid, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     CaminhoDados(fname, path, sizeof(path));
     if (fopen_s(&f, path, "w") != 0 || !f) return;
@@ -1152,7 +1152,7 @@ void DeepProcInspector_Open(HWND hwndParent, DWORD pid, const char *exeName)
 
     g_dpPid = pid;
     strncpy_s(g_dpExe, sizeof(g_dpExe), (exeName && exeName[0]) ? exeName : "Process", _TRUNCATE);
-    snprintf(title, sizeof(title), "WinMon Deep Process Inspector - %s (PID %lu)", g_dpExe, (unsigned long)g_dpPid);
+    snprintf(title, sizeof(title), "EXOCET Deep Process Inspector - %s (PID %lu)", g_dpExe, (unsigned long)g_dpPid);
 
     if (g_hDpWnd && IsWindow(g_hDpWnd))
     {

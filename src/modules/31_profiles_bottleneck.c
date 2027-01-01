@@ -1,8 +1,8 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* ========================================================================= */
 /* 31_profiles_bottleneck.c                                                  */
-/*   WinMon: Smart Workload Profiles & Bottleneck Lab (Ctrl+B)               */
+/*   EXOCET: Smart Workload Profiles & Bottleneck Lab (Ctrl+B)               */
 /*   - Workload Profiles: Balanced / Game Mode / Creator / Silent            */
 /*   - Foreground app & fullscreen auto-detection (safe-by-default opt-in)   */
 /*   - Live 5-Axis GDI Bottleneck Radar Chart (CPU/RAM/GPU/Disk/Net)         */
@@ -10,7 +10,7 @@
 /*   - Per-App Live Session Profiler & Scorecard Export                      */
 /* ========================================================================= */
 
-#define PL_WND_CLASS        "WinMonProfilesLabClass"
+#define PL_WND_CLASS        "ExocetProfilesLabClass"
 
 #define PL_PROF_BALANCED    0
 #define PL_PROF_GAME        1
@@ -115,7 +115,7 @@ static void PlDetectForegroundApp(char *outExe, size_t outSz, int *outFull)
             if (wr.left <= mr.left && wr.top <= mr.top &&
                 wr.right >= mr.right && wr.bottom >= mr.bottom &&
                 _stricmp(outExe, "explorer.exe") != 0 &&
-                _stricmp(outExe, "WinMon.exe") != 0)
+                _stricmp(outExe, "EXOCET.exe") != 0)
             {
                 *outFull = 1;
             }
@@ -219,7 +219,7 @@ static void PlUpdateAppSession(void)
 
     if (!g_plSess.pinned)
     {
-        if (g_plFgExe[0] && _stricmp(g_plFgExe, "WinMon.exe") != 0 &&
+        if (g_plFgExe[0] && _stricmp(g_plFgExe, "EXOCET.exe") != 0 &&
             _stricmp(g_plFgExe, g_plSess.targetExe) != 0)
         {
             ZeroMemory(&g_plSess, sizeof(g_plSess));
@@ -537,7 +537,7 @@ static void PlExportScorecard(HWND hwnd)
     CaminhoDados(base, fullPath, sizeof(fullPath));
 
     if (fopen_s(&fp, fullPath, "wb") != 0 || !fp) return;
-    fprintf(fp, "WinMon App Session & Bottleneck Scorecard\r\n");
+    fprintf(fp, "EXOCET App Session & Bottleneck Scorecard\r\n");
     fprintf(fp, "===================================================\r\n");
     fprintf(fp, "Target App      : %s\r\n", g_plSess.targetExe[0] ? g_plSess.targetExe : "None");
     fprintf(fp, "Active Profile  : %s\r\n", kPlProfileNames[g_plActiveProfile]);
@@ -615,7 +615,7 @@ static LRESULT CALLBACK PlWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
             {
                 if (MessageBoxA(hwnd,
                     "Enable automatic Workload Profile switching when games or creator apps run in foreground?",
-                    "WinMon Profiles Lab", MB_YESNO | MB_ICONQUESTION) == IDYES)
+                    "EXOCET Profiles Lab", MB_YESNO | MB_ICONQUESTION) == IDYES)
                     g_plAutoSwitch = 1;
                 else
                     Button_SetCheck(g_hPlAutoChk, BST_UNCHECKED);
@@ -701,7 +701,7 @@ void ProfilesLab_Open(HWND hwndParent)
         RegisterClassA(&wc);
     }
     g_hPlWnd = CreateWindowExA(0, PL_WND_CLASS,
-                               "WinMon Smart Workload Profiles & Bottleneck Lab",
+                               "EXOCET Smart Workload Profiles & Bottleneck Lab",
                                WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_VISIBLE,
                                CW_USEDEFAULT, CW_USEDEFAULT, 920, 560,
                                hwndParent, NULL, GetModuleHandleA(NULL), NULL);

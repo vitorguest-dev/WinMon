@@ -1,5 +1,5 @@
-#ifndef WINMON_40_TOPOLOGY_H
-#define WINMON_40_TOPOLOGY_H
+#ifndef EXOCET_40_TOPOLOGY_H
+#define EXOCET_40_TOPOLOGY_H
 
 #define IDC_TOPO_SEARCH 6150
 
@@ -21,4 +21,4 @@ void Topology_ApplyTheme(void);
 void Topology_SetMode(int mode);
 void Topology_Cleanup(void);
 
-#endif /* WINMON_40_TOPOLOGY_H */
+#endif /* EXOCET_40_TOPOLOGY_H */

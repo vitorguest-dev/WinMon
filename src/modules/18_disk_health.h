@@ -1,5 +1,5 @@
-#ifndef WINMON_18_DISK_HEALTH_H
-#define WINMON_18_DISK_HEALTH_H
+#ifndef EXOCET_18_DISK_HEALTH_H
+#define EXOCET_18_DISK_HEALTH_H
 
 #define MAX_DISK_HEALTH 8
 typedef struct
@@ -26,4 +26,4 @@ extern DiskHealthInfo g_diskHealth[MAX_DISK_HEALTH];
 extern int g_diskHealthCount;
 void DiskHealthAtualizar(int force);
 
-#endif /* WINMON_18_DISK_HEALTH_H */
+#endif /* EXOCET_18_DISK_HEALTH_H */

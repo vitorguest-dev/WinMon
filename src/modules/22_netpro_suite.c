@@ -1,8 +1,8 @@
-#include "../winmon.h"
+#include "../exocet.h"
 #include <stdint.h>
 
 /* ========================================================================= */
-/* 22_netpro_suite.c - WinMon NetPro Suite (Phase 1)                         */
+/* 22_netpro_suite.c - EXOCET NetPro Suite (Phase 1)                         */
 /*   Tab 0: Live MTR (Continuous Multi-Hop ICMP Traceroute + ECMP + CSV)     */
 /*   Tab 1: Live Packet Sniffer (Raw Socket SIO_RCVALL + Dissector + .pcap)  */
 /*   Tab 2: Wi-Fi Spectrum Analyzer (2.4 / 5 GHz GDI Channel Map + Advisor)  */
@@ -16,9 +16,9 @@
 #endif
 
 /* Window & control IDs */
-#define NP_WND_CLASS        "WinMonNetProSuiteClass"
-#define NP_WIFI_CANVAS_CLS  "WinMonNetProWifiCanvas"
-#define NP_WF_CANVAS_CLS    "WinMonNetProWaterfallCanvas"
+#define NP_WND_CLASS        "ExocetNetProSuiteClass"
+#define NP_WIFI_CANVAS_CLS  "ExocetNetProWifiCanvas"
+#define NP_WF_CANVAS_CLS    "ExocetNetProWaterfallCanvas"
 
 #define NP_TAB_COUNT        9
 #define IDC_NP_TAB_MTR      8801
@@ -884,7 +884,7 @@ static void NpMtrRefreshList(void)
 static void NpMtrExportCsv(HWND hwnd)
 {
     OPENFILENAMEA ofn;
-    char path[MAX_PATH] = "winmon_mtr_report.csv";
+    char path[MAX_PATH] = "exocet_mtr_report.csv";
     FILE *f = NULL;
     int i;
 
@@ -901,7 +901,7 @@ static void NpMtrExportCsv(HWND hwnd)
 
     if (fopen_s(&f, path, "wb") != 0 || !f)
     {
-        MessageBoxA(hwnd, "Could not write CSV file.", "WinMon NetPro", MB_OK | MB_ICONERROR);
+        MessageBoxA(hwnd, "Could not write CSV file.", "EXOCET NetPro", MB_OK | MB_ICONERROR);
         return;
     }
 
@@ -920,7 +920,7 @@ static void NpMtrExportCsv(HWND hwnd)
     }
     LeaveCriticalSection(&g_mtrLock);
     fclose(f);
-    MessageBoxA(hwnd, "MTR report exported successfully.", "WinMon NetPro", MB_OK | MB_ICONINFORMATION);
+    MessageBoxA(hwnd, "MTR report exported successfully.", "EXOCET NetPro", MB_OK | MB_ICONINFORMATION);
 }
 
 static void NpMtrStop(void)
@@ -1183,7 +1183,7 @@ static DWORD WINAPI NpSnfWorkerThread(LPVOID param)
         EnterCriticalSection(&g_snfLock);
         if (err == WSAEACCES)
             snprintf(g_snfStatusText, sizeof(g_snfStatusText),
-                     "ACCESS DENIED (10013): Raw socket packet capture requires running WinMon as Administrator.");
+                     "ACCESS DENIED (10013): Raw socket packet capture requires running EXOCET as Administrator.");
         else
             snprintf(g_snfStatusText, sizeof(g_snfStatusText),
                      "Failed to create raw socket (WSA error %d).", err);
@@ -1221,7 +1221,7 @@ static DWORD WINAPI NpSnfWorkerThread(LPVOID param)
         NpEnsureLocks();
         EnterCriticalSection(&g_snfLock);
         snprintf(g_snfStatusText, sizeof(g_snfStatusText),
-                 "SIO_RCVALL failed (WSA error %d). Ensure WinMon is running as Administrator.", err);
+                 "SIO_RCVALL failed (WSA error %d). Ensure EXOCET is running as Administrator.", err);
         LeaveCriticalSection(&g_snfLock);
         closesocket(s);
         WSACleanup();
@@ -1456,7 +1456,7 @@ static void NpSnfShowPacketDetail(int visRow)
 static void NpSnfExportPcap(HWND hwnd)
 {
     OPENFILENAMEA ofn;
-    char path[MAX_PATH] = "winmon_capture.pcap";
+    char path[MAX_PATH] = "exocet_capture.pcap";
     FILE *f = NULL;
     int i;
     /* Standard libpcap v2.4 global header (LINKTYPE_RAW = 101 for raw IPv4) */
@@ -1482,7 +1482,7 @@ static void NpSnfExportPcap(HWND hwnd)
 
     if (fopen_s(&f, path, "wb") != 0 || !f)
     {
-        MessageBoxA(hwnd, "Could not create .pcap file.", "WinMon NetPro", MB_OK | MB_ICONERROR);
+        MessageBoxA(hwnd, "Could not create .pcap file.", "EXOCET NetPro", MB_OK | MB_ICONERROR);
         return;
     }
 
@@ -1508,7 +1508,7 @@ static void NpSnfExportPcap(HWND hwnd)
         char msg[256];
         snprintf(msg, sizeof(msg), "Exported %d packets to .pcap (Wireshark compatible):\r\n%s",
                  g_snfVisCount, path);
-        MessageBoxA(hwnd, msg, "WinMon NetPro", MB_OK | MB_ICONINFORMATION);
+        MessageBoxA(hwnd, msg, "EXOCET NetPro", MB_OK | MB_ICONINFORMATION);
     }
 }
 
@@ -1544,7 +1544,7 @@ static void NpSnfStartOrStop(void)
     sel = g_npSnfIface ? (int)SendMessageA(g_npSnfIface, CB_GETCURSEL, 0, 0) : -1;
     if (sel < 0 || sel >= g_snfIfaceCount)
     {
-        MessageBoxA(g_npWnd, "No active IPv4 network interface selected.", "WinMon NetPro", MB_OK | MB_ICONWARNING);
+        MessageBoxA(g_npWnd, "No active IPv4 network interface selected.", "EXOCET NetPro", MB_OK | MB_ICONWARNING);
         return;
     }
 
@@ -2907,7 +2907,7 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         g_npDnsDoh = CreateWindowExA(0, "BUTTON", "DoH & Leak", WS_CHILD | BS_OWNERDRAW,
                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_DNS_DOH, hi, NULL);
         g_npDnsOut = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT",
-                                     "WinMon DNS Pro - RFC 1035 wire-protocol dig, global propagation & VPN DNS leak test.\r\n",
+                                     "EXOCET DNS Pro - RFC 1035 wire-protocol dig, global propagation & VPN DNS leak test.\r\n",
                                      WS_CHILD | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_READONLY,
                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_DNS_OUT, hi, NULL);
         SendMessageA(g_npDnsDom, WM_SETFONT, (WPARAM)fUi, TRUE);
@@ -2978,7 +2978,7 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         g_npArpClear = CreateWindowExA(0, "BUTTON", "Clear Log", WS_CHILD | BS_OWNERDRAW,
                                        0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_ARP_CLEAR, hi, NULL);
         g_npArpOut = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT",
-                                     "WinMon ARP Guard - Passive MITM / ARP Spoofing & Gateway MAC Watcher.\r\n"
+                                     "EXOCET ARP Guard - Passive MITM / ARP Spoofing & Gateway MAC Watcher.\r\n"
                                      "Click 'Arm ARP Guard' to continuously monitor LAN integrity, or 'ARP Snapshot' for an instant check.\r\n",
                                      WS_CHILD | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_READONLY,
                                      0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)IDC_NP_ARP_OUT, hi, NULL);
@@ -3635,7 +3635,7 @@ static LRESULT CALLBACK NetProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 return 0;
             case IDC_NP_SNF_PCAP:
                 if (g_snfVisCount == 0)
-                    MessageBoxA(hwnd, "No packets to export.", "WinMon NetPro", MB_OK | MB_ICONINFORMATION);
+                    MessageBoxA(hwnd, "No packets to export.", "EXOCET NetPro", MB_OK | MB_ICONINFORMATION);
                 else
                     NpSnfExportPcap(hwnd);
                 return 0;
@@ -3743,7 +3743,7 @@ void NetPro_Open(HWND hwndParent, int initialTab)
     }
 
     g_npWnd = CreateWindowExA(0, NP_WND_CLASS,
-                              "WinMon NetPro Suite - MTR | Sniffer | Wi-Fi | DNS Pro | HTTP/TLS | Speed",
+                              "EXOCET NetPro Suite - MTR | Sniffer | Wi-Fi | DNS Pro | HTTP/TLS | Speed",
                               WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                               CW_USEDEFAULT, CW_USEDEFAULT, 1080, 680,
                               hwndParent, NULL, hi, NULL);

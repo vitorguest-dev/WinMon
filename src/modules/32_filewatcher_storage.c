@@ -1,13 +1,13 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* ========================================================================= */
 /* 32_filewatcher_storage.c                                                  */
-/*   WinMon: File Watcher & Safe Storage Cleanup Lab (Ctrl+H)                */
+/*   EXOCET: File Watcher & Safe Storage Cleanup Lab (Ctrl+H)                */
 /*   Tab 0: Real-Time Folder Activity Watcher (ReadDirectoryChangesW)        */
 /*   Tab 1: Safe Storage & Cleanup Lab (Read-only scan + explicit confirm)   */
 /* ========================================================================= */
 
-#define SLAB_WND_CLASS      "WinMonStorageLabClass"
+#define SLAB_WND_CLASS      "ExocetStorageLabClass"
 #define WM_SLAB_FILE_EV     (WM_APP + 62)
 
 #define IDC_SLAB_TAB0       9500
@@ -535,7 +535,7 @@ static void SlabLayout(HWND hwnd)
 static void SlabExportWatchCsv(HWND hwnd)
 {
     OPENFILENAMEA ofn;
-    char path[MAX_PATH] = "winmon_file_watcher.csv";
+    char path[MAX_PATH] = "exocet_file_watcher.csv";
     FILE *fp = NULL;
     int rows, r;
 
@@ -802,7 +802,7 @@ void StorageLab_Open(HWND hwndParent, int initialTab)
     }
 
     g_hSlabWnd = CreateWindowExA(0, SLAB_WND_CLASS,
-                                 "WinMon File Watcher & Safe Storage Cleanup Lab",
+                                 "EXOCET File Watcher & Safe Storage Cleanup Lab",
                                  WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_VISIBLE,
                                  CW_USEDEFAULT, CW_USEDEFAULT, 940, 580,
                                  hwndParent, NULL, GetModuleHandleA(NULL), NULL);

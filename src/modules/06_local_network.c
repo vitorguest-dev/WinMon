@@ -1,8 +1,8 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 
 #define LAN_THREADS 48
-#define LAN_REG_CHAVE "Software\\WinMon\\RedeLocal"
+#define LAN_REG_CHAVE "Software\\EXOCET\\RedeLocal"
 #define TRACE_MAX_SALTOS 30
 
 #define TRACE_TIMEOUT_MS 1500
@@ -590,7 +590,7 @@ void LanScanConcluido(void)
         snprintf(status, sizeof(status), "%d device(s), %d NEW. Use \"Mark as known\" after verifying.",
                  outros, novos);
         snprintf(msg, sizeof(msg), "%d new device(s) on local network, e.g. %s", novos, primeiro);
-        EnviarBalloon("WinMon - New network device", msg);
+        EnviarBalloon("EXOCET - New network device", msg);
         TtsAnunciarNovoDispositivoLan(novos);
         if (hLanAceitar)
             EnableWindow(hLanAceitar, TRUE);
@@ -679,7 +679,7 @@ static DWORD WINAPI TraceThread(LPVOID p)
     DWORD dest = 0;
     HANDLE icmp = INVALID_HANDLE_VALUE;
     DWORD addrs[TRACE_MAX_SALTOS + 1];
-    const char payload[] = "WinMon traceroute";
+    const char payload[] = "EXOCET traceroute";
     int hop, s, ultimo = 0, atingido = 0, codigo = 0;
 
     free(p);

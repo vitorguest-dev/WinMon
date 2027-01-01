@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* 09 style dialogs */
 /* ------------------------------------------------------------------------- */
@@ -428,7 +428,7 @@ void VerificarAlertasBalloon(void)
             }
         }
 
-        EnviarBalloon("WinMon - Resource Alert", msgBalloon);
+        EnviarBalloon("EXOCET - Resource Alert", msgBalloon);
     }
 }
 

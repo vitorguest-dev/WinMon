@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* 17 voice tts: advanced native Windows SAPI 5 + OneCore English voice assistant
  *
@@ -7,7 +7,7 @@
  *   - Thread-safe priority speech queue (Urgent / Normal / Low) with instant interrupt
  *   - Safe SSML builder with XML escaping, natural sentence pauses & alert tone
  *   - Smart process name normalization for natural speech ("chrome.exe" -> "Chrome")
- *   - Time-of-day greeting with persisted username ("Welcome to WinMon: <username>")
+ *   - Time-of-day greeting with persisted username ("Welcome to EXOCET: <username>")
  *   - Smart alerts with culprit process + hysteresis recovery announcements
  *   - Power, battery, thermal, network latency/loss & LAN new-device announcements
  *   - Context-aware diagnostics (Ctrl+R adapts to the active tab)
@@ -279,7 +279,7 @@ static const char *kPoolSitrepOpen[] = {
 };
 static const char *kPoolRadioCheck[] = {
     "Loud and clear, Commander. All sensors locked and standing by.",
-    "Five by five, operator. WinMon tactical comms online.",
+    "Five by five, operator. EXOCET tactical comms online.",
     "Solid copy. Telemetry grid is green and awaiting orders.",
     "Roger that. Comms check good, ready for tasking."
 };
@@ -320,7 +320,7 @@ static void TtsCommsAppend(const char *speaker, const char *text)
         return;
     GetLocalTime(&st);
     snprintf(line, sizeof(line), "[%02u:%02u:%02u] [%s] %s",
-             st.wHour, st.wMinute, st.wSecond, speaker ? speaker : "WINMON", text);
+             st.wHour, st.wMinute, st.wSecond, speaker ? speaker : "EXOCET", text);
     if (g_ttsCommsLogCount < TTS_COMMS_LOG_MAX)
     {
         strncpy_s(g_ttsCommsLog[g_ttsCommsLogCount++], sizeof(g_ttsCommsLog[0]), line, _TRUNCATE);
@@ -393,7 +393,7 @@ static void TtsFormatProcessName(const char *exe, char *out, size_t outSize)
         {"discord",        "Discord"},
         {"spotify",        "Spotify"},
         {"steam",          "Steam"},
-        {"winmon",         "WinMon"}
+        {"exocet",         "EXOCET"}
     };
     char base[128];
     size_t len, i;
@@ -754,7 +754,7 @@ static void TtsDpapiProtectToHex(const char *plain, char *hexOut, size_t hexOutS
     inB.cbData = (DWORD)strlen(plain);
     inB.pbData = (BYTE *)plain;
     ZeroMemory(&outB, sizeof(outB));
-    if (pProt(&inB, L"WinMonTTS", NULL, NULL, NULL, 0, &outB) && outB.pbData)
+    if (pProt(&inB, L"ExocetTTS", NULL, NULL, NULL, 0, &outB) && outB.pbData)
     {
         size_t pos = 0;
         for (i = 0; i < outB.cbData && pos + 3 <= hexOutSz; i++)
@@ -1488,7 +1488,7 @@ static int TtsSynthNeuralHttp(const char *url, const char *model, const char *vo
              "{\"model\":\"%s\",\"input\":\"%s\",\"voice\":\"%s\",\"response_format\":\"wav\",\"speed\":%.2f}",
              escModel, escText, escVoice, speed);
 
-    hSess = WinHttpOpen(L"WinMon-TTS/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+    hSess = WinHttpOpen(L"EXOCET-TTS/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                         WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSess)
         return 0;
@@ -1926,7 +1926,7 @@ static void TtsEnfileirar(const char *texto, int priority, int isAlert, int inte
 
     strncpy_s(g_ttsLastSpokenText, sizeof(g_ttsLastSpokenText), texto, _TRUNCATE);
     g_ttsLastSpokenTick = now;
-    TtsCommsAppend("WINMON", texto);
+    TtsCommsAppend("EXOCET", texto);
 
     if (!g_ttsThread)
         TtsIniciar();
@@ -2157,7 +2157,7 @@ static void MostrarDialogoNomeUtilizador(HWND hwndPai)
     p += sizeof(DLGTEMPLATE) / sizeof(WORD);
     *p++ = 0;
     *p++ = 0;
-    WSTR_U(L"WinMon - Welcome");
+    WSTR_U(L"EXOCET - Welcome");
     *p++ = 9;
     WSTR_U(L"Segoe UI");
 
@@ -2175,7 +2175,7 @@ static void MostrarDialogoNomeUtilizador(HWND hwndPai)
 static void TtsFalarSaudacao(void)
 {
     static const char *kGreetTail[] = {
-        "WinMon tactical telemetry is online and standing by.",
+        "EXOCET tactical telemetry is online and standing by.",
         "All sensors locked and green. Ready for orders.",
         "Command center active. Hardware and perimeter monitoring engaged.",
         "Telemetry grid online. Standing by for tasking."
@@ -3991,7 +3991,7 @@ static DWORD WINAPI TtsPttListenThread(LPVOID arg)
                         SPFEI(SPEI_RECOGNITION) | SPFEI(SPEI_SOUND_START) | SPFEI(SPEI_SOUND_END))) &&
                     SUCCEEDED(pCtx->lpVtbl->CreateGrammar(pCtx, 1ULL, &pGram)) && pGram)
                 {
-                    if (SUCCEEDED(pGram->lpVtbl->GetRule(pGram, L"WinMonCmd", 1,
+                    if (SUCCEEDED(pGram->lpVtbl->GetRule(pGram, L"ExocetCmd", 1,
                                                          SPRAF_TopLevel | SPRAF_Active, TRUE, &hRule)) && hRule)
                     {
                         size_t i;
@@ -4132,7 +4132,7 @@ void TtsTriggerPtt(void)
         g_ttsPttThread = NULL;
     }
 
-    /* Pause ongoing speech so microphone does not pick up WinMon's own voice */
+    /* Pause ongoing speech so microphone does not pick up EXOCET's own voice */
     TtsSilenciar();
 
     InterlockedExchange(&g_ttsPttCancel, 0);
@@ -4214,7 +4214,7 @@ static void TtsCommsRefreshLog(void)
         off += (size_t)snprintf(buf + off, sizeof(buf) - off, "%s\r\n", g_ttsCommsLog[i]);
     if (g_ttsCommsLogCount == 0)
         snprintf(buf, sizeof(buf),
-                 "[COMMS] WinMon Tactical Voice Officer standing by.\r\n"
+                 "[COMMS] EXOCET Tactical Voice Officer standing by.\r\n"
                  "[COMMS] Type a directive below, click [PTT Listen], or press Ctrl+Shift+Space (when enabled in Voice Settings).\r\n");
 
     SetWindowTextA(g_hCommsLog, buf);
@@ -4592,7 +4592,7 @@ static LRESULT CALLBACK TtsCommsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
                                 : (g_voiceConfig.engineMode == TTS_ENGINE_PIPER) ? "Piper CLI"
                                 : "SAPI 5";
             RECT tr = {16, 10, rc.right - 16, 36};
-            snprintf(hdr, sizeof(hdr), "WinMon Tactical Comms  |  %s  |  Engine: %s%s%s  |  %s",
+            snprintf(hdr, sizeof(hdr), "EXOCET Tactical Comms  |  %s  |  Engine: %s%s%s  |  %s",
                      TtsCallsign(), engName,
                      g_voiceConfig.radioFx ? " [FX]" : "",
                      g_voiceConfig.audioDucking ? " [DUCK]" : "",
@@ -4673,7 +4673,7 @@ void TtsAbrirCommsConsole(HWND hwndPai)
         wc.lpfnWndProc = TtsCommsWndProc;
         wc.hInstance = GetModuleHandle(NULL);
         wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-        wc.lpszClassName = "WinMonTtsCommsClass";
+        wc.lpszClassName = "ExocetTtsCommsClass";
         if (RegisterClassA(&wc))
             clsReg = 1;
     }
@@ -4687,8 +4687,8 @@ void TtsAbrirCommsConsole(HWND hwndPai)
     }
 
     g_hTtsCommsWnd = CreateWindowExA(
-        0, "WinMonTtsCommsClass",
-        "WinMon - Tactical Comms Console",
+        0, "ExocetTtsCommsClass",
+        "EXOCET - Tactical Comms Console",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 744, 520,
         hwndPai, NULL, GetModuleHandle(NULL), NULL);

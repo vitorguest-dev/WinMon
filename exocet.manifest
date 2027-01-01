@@ -3,7 +3,7 @@
   <assemblyIdentity
       version="6.0.0.0"
       processorArchitecture="amd64"
-      name="WinMon.HardwareMonitor"
+      name="EXOCET.OperationalControl"
       type="win32"/>
   <dependency>
     <dependentAssembly>

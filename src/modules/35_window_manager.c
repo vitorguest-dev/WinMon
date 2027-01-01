@@ -1,8 +1,8 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* ========================================================================= */
 /* 35_window_manager.c                                                       */
-/*   WinMon Window Manager & Multitasking Hub (Ctrl+W)                       */
+/*   EXOCET Window Manager & Multitasking Hub (Ctrl+W)                       */
 /*   - Live Window Switcher with CPU%, RAM MB, Monitor, Pin & Hung status    */
 /*   - Multi-Monitor Snap (Halves, Quadrants, Thirds, Center, Next Monitor)  */
 /*   - Auto-Tile Grid for all visible windows on a monitor                   */
@@ -11,7 +11,7 @@
 /*   - Focus Mode (Solo) & Restore All                                       */
 /* ========================================================================= */
 
-#define WMGR_WND_CLASS      "WinMonWindowManagerClass"
+#define WMGR_WND_CLASS      "ExocetWindowManagerClass"
 #define WMGR_TIMER_REFRESH  9501
 #define WMGR_MAX_WINDOWS    256
 #define WMGR_MAX_MONITORS   16
@@ -590,7 +590,7 @@ static int WmGetWorkspacePath(char *out, size_t outSz)
     if (n > 0 && n < MAX_PATH - 40)
     {
         char dir[MAX_PATH];
-        snprintf(dir, sizeof(dir), "%.219s\\WinMon", base);
+        snprintf(dir, sizeof(dir), "%.219s\\EXOCET", base);
         CreateDirectoryA(dir, NULL);
         snprintf(out, outSz, "%.228s\\workspaces.tsv", dir);
         return 1;
@@ -598,7 +598,7 @@ static int WmGetWorkspacePath(char *out, size_t outSz)
     n = GetTempPathA((DWORD)sizeof(base), base);
     if (n > 0 && n < MAX_PATH - 32)
     {
-        snprintf(out, outSz, "%.228swinmon_workspaces.tsv", base);
+        snprintf(out, outSz, "%.228sexocet_workspaces.tsv", base);
         return 1;
     }
     out[0] = '\0';
@@ -684,7 +684,7 @@ static void WmSaveWorkspacesToDisk(void)
     fp = fopen(tmp, "wb");
     if (!fp)
         return;
-    fprintf(fp, "#WINMON_WORKSPACES_V1\r\n");
+    fprintf(fp, "#EXOCET_WORKSPACES_V1\r\n");
     for (s = 0; s < WMGR_WS_SLOTS; s++)
     {
         for (i = 0; i < g_wmWorkspaces[s].count; i++)
@@ -1377,7 +1377,7 @@ void WindowManager_Open(HWND hwndParent)
     }
 
     g_hWmWnd = CreateWindowExA(0, WMGR_WND_CLASS,
-                               "WinMon - Window Manager & Multitasking (Ctrl+W)",
+                               "EXOCET - Window Manager & Multitasking (Ctrl+W)",
                                WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                                CW_USEDEFAULT, CW_USEDEFAULT, 1020, 620,
                                hwndParent, NULL, hi, NULL);

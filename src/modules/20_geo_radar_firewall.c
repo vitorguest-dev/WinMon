@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 
 #define TIMER_ID_GEO_ANIM   41
@@ -268,7 +268,7 @@ void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName)
 
     if (!exeName || !exeName[0] || pid <= 4)
     {
-        MessageBoxA(hwnd, "Cannot apply firewall rules to this system process.", "WinMon Firewall", MB_OK | MB_ICONWARNING);
+        MessageBoxA(hwnd, "Cannot apply firewall rules to this system process.", "EXOCET Firewall", MB_OK | MB_ICONWARNING);
         return;
     }
 
@@ -286,19 +286,19 @@ void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName)
         if (!FwGetExePath(pid, safeName, exePath, sizeof(exePath)) || !FwIsSafePath(exePath))
         {
             MessageBoxA(hwnd, "Could not resolve a valid executable path (may require Administrator privileges).",
-                        "WinMon Firewall", MB_OK | MB_ICONWARNING);
+                        "EXOCET Firewall", MB_OK | MB_ICONWARNING);
             return;
         }
         snprintf(msg, sizeof(msg),
                  "Block all inbound & outbound internet traffic for:\n\n%s\n(%s)\n\nProceed?",
                  safeName, exePath);
-        if (MessageBoxA(hwnd, msg, "WinMon - 1-Click Firewall", MB_YESNO | MB_ICONQUESTION) != IDYES)
+        if (MessageBoxA(hwnd, msg, "EXOCET - 1-Click Firewall", MB_YESNO | MB_ICONQUESTION) != IDYES)
             return;
 
         snprintf(cmd, sizeof(cmd),
-                 "advfirewall firewall delete rule name=\"WinMon Block: %s\"\r\n"
-                 "advfirewall firewall add rule name=\"WinMon Block: %s\" dir=out action=block program=\"%s\" enable=yes\r\n"
-                 "advfirewall firewall add rule name=\"WinMon Block: %s\" dir=in action=block program=\"%s\" enable=yes\r\n",
+                 "advfirewall firewall delete rule name=\"EXOCET Block: %s\"\r\n"
+                 "advfirewall firewall add rule name=\"EXOCET Block: %s\" dir=out action=block program=\"%s\" enable=yes\r\n"
+                 "advfirewall firewall add rule name=\"EXOCET Block: %s\" dir=in action=block program=\"%s\" enable=yes\r\n",
                  safeName, safeName, exePath, safeName, exePath);
 
         if (FwRunNetshScript(hwnd, cmd))
@@ -310,13 +310,13 @@ void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName)
         else
         {
             MessageBoxA(hwnd, "Firewall rule could not be added (UAC cancelled or access denied).",
-                        "WinMon Firewall", MB_OK | MB_ICONERROR);
+                        "EXOCET Firewall", MB_OK | MB_ICONERROR);
         }
     }
     else
     {
         snprintf(cmd, sizeof(cmd),
-                 "advfirewall firewall delete rule name=\"WinMon Block: %s\"\r\n",
+                 "advfirewall firewall delete rule name=\"EXOCET Block: %s\"\r\n",
                  safeName);
         if (FwRunNetshScript(hwnd, cmd))
         {
@@ -327,7 +327,7 @@ void FwToggleProcessBlock(HWND hwnd, DWORD pid, const char *exeName)
         else
         {
             MessageBoxA(hwnd, "Could not remove firewall rule (UAC cancelled or access denied).",
-                        "WinMon Firewall", MB_OK | MB_ICONERROR);
+                        "EXOCET Firewall", MB_OK | MB_ICONERROR);
         }
     }
 }
@@ -340,7 +340,7 @@ void FwToggleIpBlock(HWND hwnd, const char *ip)
 
     if (!FwIsSafeIp(ip))
     {
-        MessageBoxA(hwnd, "Invalid remote IP address for firewall rule.", "WinMon Firewall", MB_OK | MB_ICONWARNING);
+        MessageBoxA(hwnd, "Invalid remote IP address for firewall rule.", "EXOCET Firewall", MB_OK | MB_ICONWARNING);
         return;
     }
 
@@ -350,13 +350,13 @@ void FwToggleIpBlock(HWND hwnd, const char *ip)
         snprintf(msg, sizeof(msg),
                  "Block all inbound & outbound traffic to/from remote IP:\n\n%s\n\nProceed?",
                  ip);
-        if (MessageBoxA(hwnd, msg, "WinMon - IP Firewall Block", MB_YESNO | MB_ICONQUESTION) != IDYES)
+        if (MessageBoxA(hwnd, msg, "EXOCET - IP Firewall Block", MB_YESNO | MB_ICONQUESTION) != IDYES)
             return;
 
         snprintf(cmd, sizeof(cmd),
-                 "advfirewall firewall delete rule name=\"WinMon IP Block: %s\"\r\n"
-                 "advfirewall firewall add rule name=\"WinMon IP Block: %s\" dir=out action=block remoteip=%s enable=yes\r\n"
-                 "advfirewall firewall add rule name=\"WinMon IP Block: %s\" dir=in action=block remoteip=%s enable=yes\r\n",
+                 "advfirewall firewall delete rule name=\"EXOCET IP Block: %s\"\r\n"
+                 "advfirewall firewall add rule name=\"EXOCET IP Block: %s\" dir=out action=block remoteip=%s enable=yes\r\n"
+                 "advfirewall firewall add rule name=\"EXOCET IP Block: %s\" dir=in action=block remoteip=%s enable=yes\r\n",
                  ip, ip, ip, ip, ip);
 
         if (FwRunNetshScript(hwnd, cmd))
@@ -368,13 +368,13 @@ void FwToggleIpBlock(HWND hwnd, const char *ip)
         else
         {
             MessageBoxA(hwnd, "IP firewall rule could not be added (UAC cancelled or access denied).",
-                        "WinMon Firewall", MB_OK | MB_ICONERROR);
+                        "EXOCET Firewall", MB_OK | MB_ICONERROR);
         }
     }
     else
     {
         snprintf(cmd, sizeof(cmd),
-                 "advfirewall firewall delete rule name=\"WinMon IP Block: %s\"\r\n",
+                 "advfirewall firewall delete rule name=\"EXOCET IP Block: %s\"\r\n",
                  ip);
         if (FwRunNetshScript(hwnd, cmd))
         {
@@ -385,12 +385,12 @@ void FwToggleIpBlock(HWND hwnd, const char *ip)
         else
         {
             MessageBoxA(hwnd, "Could not remove IP firewall rule (UAC cancelled or access denied).",
-                        "WinMon Firewall", MB_OK | MB_ICONERROR);
+                        "EXOCET Firewall", MB_OK | MB_ICONERROR);
         }
     }
 }
 
-/* Reads existing WinMon firewall rules on startup so blocked state persists across restarts */
+/* Reads existing EXOCET firewall rules on startup so blocked state persists across restarts */
 static DWORD WINAPI FwLoadRulesThread(LPVOID param)
 {
     SECURITY_ATTRIBUTES sa;
@@ -443,7 +443,7 @@ static DWORD WINAPI FwLoadRulesThread(LPVOID param)
                     {
                         const char *p;
                         line[lineLen] = '\0';
-                        if ((p = strstr(line, "WinMon IP Block: ")) != NULL)
+                        if ((p = strstr(line, "EXOCET IP Block: ")) != NULL)
                         {
                             char val[64];
                             size_t n;
@@ -454,7 +454,7 @@ static DWORD WINAPI FwLoadRulesThread(LPVOID param)
                             if (FwIsSafeIp(val))
                                 FwMarkIpBlocked(val, 1);
                         }
-                        else if ((p = strstr(line, "WinMon Block: ")) != NULL)
+                        else if ((p = strstr(line, "EXOCET Block: ")) != NULL)
                         {
                             char val[64];
                             size_t n;
@@ -823,7 +823,7 @@ static DWORD WINAPI GeoPingThread(LPVOID param)
         HANDLE hIcmp = IcmpCreateFile();
         if (hIcmp != INVALID_HANDLE_VALUE)
         {
-            char sendData[16] = "WinMonGeoPing!";
+            char sendData[16] = "ExocetGeoPing!";
             BYTE replyBuf[sizeof(ICMP_ECHO_REPLY) + 64];
             DWORD ret = IcmpSendEcho(hIcmp, addr.S_un.S_addr, sendData, sizeof(sendData),
                                      NULL, replyBuf, sizeof(replyBuf), 1200);
@@ -1011,7 +1011,7 @@ static int GeoGetCacheFilePath(char *out, size_t outSz)
     if (n > 0 && n < MAX_PATH - 40)
     {
         char appDir[MAX_PATH];
-        snprintf(appDir, sizeof(appDir), "%.219s\\WinMon", baseDir);
+        snprintf(appDir, sizeof(appDir), "%.219s\\EXOCET", baseDir);
         CreateDirectoryA(appDir, NULL);
         snprintf(out, outSz, "%.228s\\geoip_cache.tsv", appDir);
         return 1;
@@ -1019,7 +1019,7 @@ static int GeoGetCacheFilePath(char *out, size_t outSz)
     n = GetTempPathA((DWORD)sizeof(baseDir), baseDir);
     if (n > 0 && n < MAX_PATH - 32)
     {
-        snprintf(out, outSz, "%.228swinmon_geoip_cache.tsv", baseDir);
+        snprintf(out, outSz, "%.228sexocet_geoip_cache.tsv", baseDir);
         return 1;
     }
     out[0] = '\0';
@@ -1156,7 +1156,7 @@ static void GeoCacheSaveToDisk(void)
     if (!fp)
         return;
 
-    fprintf(fp, "#WINMON_GEO_V1\r\n");
+    fprintf(fp, "#EXOCET_GEO_V1\r\n");
 
     GeoEnsureLock();
     EnterCriticalSection(&g_geoLock);
@@ -1212,7 +1212,7 @@ static DWORD WINAPI GeoPingAllThread(LPVOID param)
     hIcmp = IcmpCreateFile();
     if (hIcmp != INVALID_HANDLE_VALUE)
     {
-        char sendData[16] = "WinMonGeoPing!";
+        char sendData[16] = "ExocetGeoPing!";
         BYTE replyBuf[sizeof(ICMP_ECHO_REPLY) + 64];
 
         for (i = 0; i < lst->count; i++)
@@ -1333,7 +1333,7 @@ static int GeoHttpRequest(const wchar_t *method, const wchar_t *path,
     int ok = 0;
 
     respOut[0] = '\0';
-    hSess = WinHttpOpen(L"WinMon-GeoRadar/2.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+    hSess = WinHttpOpen(L"EXOCET-GeoRadar/2.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                         WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSess)
         return 0;
@@ -1563,7 +1563,7 @@ static DWORD WINAPI GeoTraceThread(LPVOID param)
         hIcmp = IcmpCreateFile();
         if (hIcmp != INVALID_HANDLE_VALUE)
         {
-            char sendData[16] = "WinMonTraceHop!";
+            char sendData[16] = "ExocetTraceHop!";
             BYTE replyBuf[sizeof(ICMP_ECHO_REPLY) + 64];
 
             for (ttl = 1; ttl <= 18 && hopN < GEO_TRACE_MAX_HOPS; ttl++)
@@ -3416,7 +3416,7 @@ static void GeoCopySummaryToClipboard(HWND hwnd)
     char buf[4096];
     int off = 0, i;
     off += snprintf(buf + off, sizeof(buf) - (size_t)off,
-                    "WinMon Geo-Radar Summary (%d active endpoints)\r\n"
+                    "EXOCET Geo-Radar Summary (%d active endpoints)\r\n"
                     "Home: %s (%.2f, %.2f)\r\n\r\n",
                     g_geoNodeCount, g_geoHomeLabel, g_geoHomeLat, g_geoHomeLon);
     for (i = 0; i < g_geoNodeCount && off < (int)sizeof(buf) - 180; i++)
@@ -3560,7 +3560,7 @@ static void GeoShowContextMenu(HWND hwnd, POINT clientPt)
         {
             char msg[160];
             snprintf(msg, sizeof(msg), "Terminate %s (PID %lu)?", snap.proc, (unsigned long)snap.pid);
-            if (snap.pid > 4 && MessageBoxA(hMainWindow, msg, "WinMon", MB_YESNO | MB_ICONWARNING) == IDYES)
+            if (snap.pid > 4 && MessageBoxA(hMainWindow, msg, "EXOCET", MB_YESNO | MB_ICONWARNING) == IDYES)
             {
                 HANDLE hp = OpenProcess(PROCESS_TERMINATE, FALSE, snap.pid);
                 if (hp) { TerminateProcess(hp, 0); CloseHandle(hp); }
@@ -4341,7 +4341,7 @@ static LRESULT CALLBACK GeoRadarWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             {
                 char txt[160];
                 snprintf(txt, sizeof(txt), "Terminate %s (PID %lu)?", snap.proc, (unsigned long)snap.pid);
-                if (snap.pid > 4 && MessageBoxA(hMainWindow, txt, "WinMon", MB_YESNO | MB_ICONWARNING) == IDYES)
+                if (snap.pid > 4 && MessageBoxA(hMainWindow, txt, "EXOCET", MB_YESNO | MB_ICONWARNING) == IDYES)
                 {
                     HANDLE hp = OpenProcess(PROCESS_TERMINATE, FALSE, snap.pid);
                     if (hp) { TerminateProcess(hp, 0); CloseHandle(hp); }
@@ -5794,7 +5794,7 @@ void GeoRadar_CreateControls(HWND hwndPai)
         wc.lpfnWndProc = GeoRadarWndProc;
         wc.hInstance = hi;
         wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-        wc.lpszClassName = "WinMonGeoRadarClass";
+        wc.lpszClassName = "ExocetGeoRadarClass";
         if (RegisterClassA(&wc))
             clsReg = 1;
     }
@@ -5805,7 +5805,7 @@ void GeoRadar_CreateControls(HWND hwndPai)
                                     (HMENU)(UINT_PTR)IDC_CX_GEO_TOGGLE, hi, NULL);
     UiEnableHoverButton(hBtnGeoToggle);
 
-    hGeoRadarPanel = CreateWindowExA(0, "WinMonGeoRadarClass", "",
+    hGeoRadarPanel = CreateWindowExA(0, "ExocetGeoRadarClass", "",
                                      WS_CHILD | WS_BORDER | WS_TABSTOP,
                                      0, 0, 100, 100, hwndPai, NULL, hi, NULL);
 

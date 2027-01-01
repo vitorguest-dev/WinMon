@@ -1,5 +1,5 @@
-#ifndef WINMON_06_LOCAL_NETWORK_H
-#define WINMON_06_LOCAL_NETWORK_H
+#ifndef EXOCET_06_LOCAL_NETWORK_H
+#define EXOCET_06_LOCAL_NETWORK_H
 
 #define REDE_MODO_LAN 0
 #define REDE_MODO_TRACE 1
@@ -38,4 +38,4 @@ typedef struct
 void DnsIniciar(HWND hwnd);
 void DnsMostrarResultado(DnsResultado *r);
 
-#endif /* WINMON_06_LOCAL_NETWORK_H */
+#endif /* EXOCET_06_LOCAL_NETWORK_H */

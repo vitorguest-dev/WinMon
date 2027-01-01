@@ -1,8 +1,8 @@
-#include "../winmon.h"
+#include "../exocet.h"
 #include <stdint.h>
 
 /* ========================================================================= */
-/* 27_syslab_forensics.c - WinMon SysLab Workstation (5 Tabs)                */
+/* 27_syslab_forensics.c - EXOCET SysLab Workstation (5 Tabs)                */
 /*   Tab 0: Health Score Gauge, Subsystem Bars, Memory Leaks & Anomalies     */
 /*   Tab 1: Startup & Persistence Manager (Autoruns HKCU/HKLM/Folders)       */
 /*   Tab 2: Windows Event Log & Crash Forensics (Native EventLog API)        */
@@ -10,10 +10,10 @@
 /*   Tab 4: Hardware Benchmark Lab (CPU 1T/MT, RAM GB/s, Disk Seq/4K IOPS)   */
 /* ========================================================================= */
 
-#define SL_WND_CLASS        "WinMonSysLabClass"
-#define SL_HEALTH_CLS       "WinMonSysLabHealthCanvas"
-#define SL_TREEMAP_CLS      "WinMonSysLabTreemapCanvas"
-#define SL_BENCH_CLS        "WinMonSysLabBenchCanvas"
+#define SL_WND_CLASS        "ExocetSysLabClass"
+#define SL_HEALTH_CLS       "ExocetSysLabHealthCanvas"
+#define SL_TREEMAP_CLS      "ExocetSysLabTreemapCanvas"
+#define SL_BENCH_CLS        "ExocetSysLabBenchCanvas"
 
 #define SL_TAB_COUNT        5
 #define IDC_SL_TAB_0        9300
@@ -89,7 +89,7 @@ typedef struct
     char exePath[MAX_PATH];
     int  enabled;
     int  fileExists;
-    int  isHkcuRun; /* 1 = toggleable via HKCU Run <-> WinMon_DisabledRun */
+    int  isHkcuRun; /* 1 = toggleable via HKCU Run <-> EXOCET_DisabledRun */
 } SlStartupItem;
 
 static SlStartupItem g_slStartup[SL_MAX_STARTUP];
@@ -231,7 +231,7 @@ void SysLab_ExportHealthReport(HWND hwndParent)
     nLeak = HealthEngine_DetectMemoryLeaks(leaks, HEALTH_MAX_LEAKS);
     GetLocalTime(&st);
 
-    snprintf(fname, sizeof(fname), "winmon_diagnostics_%04u%02u%02u_%02u%02u%02u.html",
+    snprintf(fname, sizeof(fname), "exocet_diagnostics_%04u%02u%02u_%02u%02u%02u.html",
              st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     CaminhoDados(fname, path, sizeof(path));
 
@@ -242,13 +242,13 @@ void SysLab_ExportHealthReport(HWND hwndParent)
     }
 
     fprintf(f,
-        "<!doctype html><html><head><meta charset='utf-8'><title>WinMon SysLab Diagnostic Report</title>"
+        "<!doctype html><html><head><meta charset='utf-8'><title>EXOCET SysLab Diagnostic Report</title>"
         "<style>body{font:15px 'Segoe UI',sans-serif;background:#0f172a;color:#e2e8f0;max-width:1040px;margin:28px auto;padding:0 18px}"
         ".card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:18px;margin:14px 0}"
         "h1,h2{color:#f8fafc;margin-top:0}.score{font-size:44px;font-weight:700;color:#10b981}"
         "table{width:100%%;border-collapse:collapse}th,td{padding:8px 10px;border-bottom:1px solid #334155;text-align:left}"
         "th{color:#94a3b8;font-size:12px;text-transform:uppercase}</style></head><body>"
-        "<h1>WinMon v9.0 - System Diagnostic Report</h1>"
+        "<h1>EXOCET v9.0 - System Diagnostic Report</h1>"
         "<p>Generated: %04u-%02u-%02u %02u:%02u:%02u | Active Power Plan: %s | AutoPilot Interventions: %d</p>"
         "<div class='card'><div class='score'>%d / 100 (%s)</div><p>%s</p>"
         "<p>CPU: %d | RAM: %d | Thermal: %d | Storage: %d | Network: %d | Security: %d</p></div>",
@@ -275,7 +275,7 @@ void SysLab_ExportHealthReport(HWND hwndParent)
     fclose(f);
 
     snprintf(msg, sizeof(msg), "Diagnostic report exported to:\n%s", path);
-    MessageBoxA(hwndParent, msg, "WinMon SysLab", MB_OK | MB_ICONINFORMATION);
+    MessageBoxA(hwndParent, msg, "EXOCET SysLab", MB_OK | MB_ICONINFORMATION);
 }
 
 static void SlRefreshAnomaliesLv(int force)
@@ -592,7 +592,7 @@ static void SlRefreshStartup(void)
     int i;
     g_slStartupCount = 0;
     SlScanRegRunKey(HKEY_CURRENT_USER,  "Software\\Microsoft\\Windows\\CurrentVersion\\Run",     "HKCU\\Run", 1, 1);
-    SlScanRegRunKey(HKEY_CURRENT_USER,  "Software\\WinMon_DisabledRun",                           "HKCU\\Run (Disabled)", 0, 1);
+    SlScanRegRunKey(HKEY_CURRENT_USER,  "Software\\EXOCET_DisabledRun",                           "HKCU\\Run (Disabled)", 0, 1);
     SlScanRegRunKey(HKEY_CURRENT_USER,  "Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce", "HKCU\\RunOnce", 1, 0);
     SlScanRegRunKey(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",     "HKLM\\Run", 1, 0);
     SlScanRegRunKey(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce", "HKLM\\RunOnce", 1, 0);
@@ -635,15 +635,15 @@ static void SlToggleStartupSelected(HWND owner)
         return;
     }
 
-    srcKey = it->enabled ? "Software\\Microsoft\\Windows\\CurrentVersion\\Run" : "Software\\WinMon_DisabledRun";
-    dstKey = it->enabled ? "Software\\WinMon_DisabledRun" : "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    srcKey = it->enabled ? "Software\\Microsoft\\Windows\\CurrentVersion\\Run" : "Software\\EXOCET_DisabledRun";
+    dstKey = it->enabled ? "Software\\EXOCET_DisabledRun" : "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
     {
         char confirm[512];
         snprintf(confirm, sizeof(confirm),
                  "%s startup entry '%s'?\n\nFrom: HKCU\\%s\nTo:   HKCU\\%s\n\nThis change is 100%% reversible.",
                  it->enabled ? "Disable" : "Re-enable", it->name, srcKey, dstKey);
-        if (MessageBoxA(owner, confirm, "WinMon - Confirm Startup Change", MB_YESNO | MB_ICONQUESTION) != IDYES)
+        if (MessageBoxA(owner, confirm, "EXOCET - Confirm Startup Change", MB_YESNO | MB_ICONQUESTION) != IDYES)
             return;
     }
 
@@ -811,7 +811,7 @@ static void SlExportEventsCsv(HWND owner)
     FILE *f = NULL;
     int i;
     GetLocalTime(&st);
-    snprintf(fname, sizeof(fname), "winmon_events_%04u%02u%02u_%02u%02u%02u.csv",
+    snprintf(fname, sizeof(fname), "exocet_events_%04u%02u%02u_%02u%02u%02u.csv",
              st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     CaminhoDados(fname, path, sizeof(path));
     if (fopen_s(&f, path, "w") != 0 || !f) return;
@@ -1352,7 +1352,7 @@ static void SlRunDiskBench(void)
         }
     }
 
-    snprintf(tmpFile, sizeof(tmpFile), "%swinmon_bench_%lu.tmp", tmpDir, (unsigned long)GetCurrentProcessId());
+    snprintf(tmpFile, sizeof(tmpFile), "%sexocet_bench_%lu.tmp", tmpDir, (unsigned long)GetCurrentProcessId());
     QueryPerformanceFrequency(&freq);
 
     strcpy_s(g_slBench.phaseText, sizeof(g_slBench.phaseText), "Running Disk Sequential Write (64 MB)...");
@@ -1543,11 +1543,11 @@ static void SlExportBenchScorecard(HWND owner)
     SYSTEMTIME st;
     FILE *f = NULL;
     GetLocalTime(&st);
-    snprintf(fname, sizeof(fname), "winmon_benchmark_%04u%02u%02u_%02u%02u%02u.txt",
+    snprintf(fname, sizeof(fname), "exocet_benchmark_%04u%02u%02u_%02u%02u%02u.txt",
              st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     CaminhoDados(fname, path, sizeof(path));
     if (fopen_s(&f, path, "w") != 0 || !f) return;
-    fprintf(f, "=== WinMon v9.0 Hardware Benchmark Scorecard ===\n");
+    fprintf(f, "=== EXOCET v9.0 Hardware Benchmark Scorecard ===\n");
     fprintf(f, "Date: %04u-%02u-%02u %02u:%02u:%02u | Cores: %d\n\n",
             st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, numProcessadores);
     if (g_slBench.hasCpu)
@@ -2014,7 +2014,7 @@ static LRESULT CALLBACK SlWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                             "- Runs at Below Normal priority (reserving 1 core) so Windows stays responsive.\n"
                             "- Disk benchmark temporarily writes & deletes a 64 MB file in %TEMP%.\n"
                             "- You can click 'Stop' at any time.",
-                            "WinMon SysLab - Confirm Benchmark",
+                            "EXOCET SysLab - Confirm Benchmark",
                             MB_YESNO | MB_ICONQUESTION) != IDYES)
                 return 0;
             InterlockedExchange(&g_slBenchCancel, 0);
@@ -2111,7 +2111,7 @@ void SysLab_Open(HWND hwndParent, int initialTab)
     }
 
     g_hSlWnd = CreateWindowExA(
-        0, SL_WND_CLASS, "WinMon SysLab - Health, Startup, Events, Treemap & Benchmarks",
+        0, SL_WND_CLASS, "EXOCET SysLab - Health, Startup, Events, Treemap & Benchmarks",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 980, 640,
         hwndParent, NULL, hi, NULL);

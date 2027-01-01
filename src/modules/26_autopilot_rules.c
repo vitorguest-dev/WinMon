@@ -1,16 +1,16 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* ========================================================================= */
-/* 26_autopilot_rules.c - WinMon AutoPilot (Rules, ProBalance & Governance)  */
+/* 26_autopilot_rules.c - EXOCET AutoPilot (Rules, ProBalance & Governance)  */
 /*   - Rule-based automation engine with sustain duration & cooldown         */
 /*   - Smart ProBalance (anti-stutter background CPU hog tamer)              */
 /*   - Safe RAM Working Set Optimizer (EmptyWorkingSet)                      */
 /*   - Dynamic powrprof.dll Power Plan switcher (Saver/Balanced/High Perf)   */
-/*   - Persistent rules in winmon_rules.ini + Live Intervention Audit Log    */
+/*   - Persistent rules in exocet_rules.ini + Live Intervention Audit Log    */
 /* ========================================================================= */
 
-#define AP_WND_CLASS        "WinMonAutoPilotClass"
-#define AP_ADD_DLG_CLASS    "WinMonAutoPilotAddRuleClass"
+#define AP_WND_CLASS        "ExocetAutoPilotClass"
+#define AP_ADD_DLG_CLASS    "ExocetAutoPilotAddRuleClass"
 #define AP_MAX_RULES        32
 #define AP_MAX_AUDIT        200
 #define AP_MAX_RESTRAINED   32
@@ -148,7 +148,7 @@ static int ApIsCriticalProcess(const char *exe)
     static const char *kCritical[] = {
         "system", "registry", "idle", "smss.exe", "csrss.exe",
         "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe",
-        "svchost.exe", "dwm.exe", "explorer.exe", "winmon.exe",
+        "svchost.exe", "dwm.exe", "explorer.exe", "exocet.exe",
         "audiodg.exe", "fontdrvhost.exe", "sihost.exe", "taskhostw.exe",
         "memory compression", "ntoskrnl.exe", "msmpeng.exe",
         "conhost.exe", "runtimebroker.exe", "spoolsv.exe", "wudfhost.exe",
@@ -340,12 +340,12 @@ double AutoPilot_TrimIdleWorkingSets(void)
 }
 
 /* ------------------------------------------------------------------------- */
-/* Persistence (winmon_rules.ini)                                            */
+/* Persistence (exocet_rules.ini)                                            */
 /* ------------------------------------------------------------------------- */
 
 static void ApGetRulesPath(char *out, size_t n)
 {
-    CaminhoDados("winmon_rules.ini", out, n);
+    CaminhoDados("exocet_rules.ini", out, n);
 }
 
 static void ApSaveRules(void)
@@ -636,7 +636,7 @@ static void ApExecuteRuleAction(ApRule *r, double observedVal, DWORD matchedPid,
                  "[ADVISORY - Safe Mode ON] Rule '%s' matched (%.1f, target: %s). Action '%s' skipped until permitted.",
                  r->name, observedVal, exe[0] ? exe : "System", kApActionNames[r->actionType]);
         ApLogAudit("%s", adv);
-        EnviarBalloon("WinMon AutoPilot (Safe Mode)", adv);
+        EnviarBalloon("EXOCET AutoPilot (Safe Mode)", adv);
         return;
     }
 
@@ -701,7 +701,7 @@ static void ApExecuteRuleAction(ApRule *r, double observedVal, DWORD matchedPid,
     {
         char msg[160];
         snprintf(msg, sizeof(msg), "AutoPilot rule '%s' triggered (value: %.1f)", r->name, observedVal);
-        EnviarBalloon("WinMon AutoPilot", msg);
+        EnviarBalloon("EXOCET AutoPilot", msg);
         SessaoAdicionarMarcador(msg);
         TtsAnunciarAcao(msg);
         ApLogAudit("%s", msg);
@@ -1260,7 +1260,7 @@ static LRESULT CALLBACK ApWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                                 "When Safe Mode is OFF, enabled AutoPilot rules and ProBalance may automatically "
                                 "adjust non-critical process priorities, trim RAM, or switch Windows power plans.\n"
                                 "Critical Windows processes are always protected.",
-                                "WinMon AutoPilot, Permission Required",
+                                "EXOCET AutoPilot, Permission Required",
                                 MB_YESNO | MB_ICONWARNING) == IDYES)
                 {
                     g_apSafeMode = 0;
@@ -1288,7 +1288,7 @@ static LRESULT CALLBACK ApWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                                 "Background non-critical processes using >28% CPU will be gently lowered to Below Normal "
                                 "and automatically restored when idle or on exit.\n"
                                 "(Note: Safe Mode must also be OFF for automatic priority changes.)",
-                                "WinMon AutoPilot, Confirm ProBalance",
+                                "EXOCET AutoPilot, Confirm ProBalance",
                                 MB_YESNO | MB_ICONQUESTION) != IDYES)
                     return 0;
             }
@@ -1302,7 +1302,7 @@ static LRESULT CALLBACK ApWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
             if (MessageBoxA(hwnd,
                             "Trim unused working-set memory from idle background processes?\n"
                             "(Critical Windows processes and the active window are never touched.)",
-                            "WinMon AutoPilot - Confirm RAM Optimization",
+                            "EXOCET AutoPilot - Confirm RAM Optimization",
                             MB_YESNO | MB_ICONQUESTION) != IDYES)
                 return 0;
             {
@@ -1311,7 +1311,7 @@ static LRESULT CALLBACK ApWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                 ApRefreshAuditLog();
                 ApUpdateStatusText();
                 snprintf(msg, sizeof(msg), "RAM Optimizer finished.\nWorking set reclaimed: %.1f MB", freed);
-                MessageBoxA(hwnd, msg, "WinMon AutoPilot", MB_OK | MB_ICONINFORMATION);
+                MessageBoxA(hwnd, msg, "EXOCET AutoPilot", MB_OK | MB_ICONINFORMATION);
             }
             return 0;
         }
@@ -1321,7 +1321,7 @@ static LRESULT CALLBACK ApWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
             char q[128];
             int p = (id == IDC_AP_PWR_SAVER) ? 0 : (id == IDC_AP_PWR_PERF) ? 2 : 1;
             snprintf(q, sizeof(q), "Switch active Windows Power Plan to '%s'?", pNames[p]);
-            if (MessageBoxA(hwnd, q, "WinMon AutoPilot - Confirm Power Plan", MB_YESNO | MB_ICONQUESTION) != IDYES)
+            if (MessageBoxA(hwnd, q, "EXOCET AutoPilot - Confirm Power Plan", MB_YESNO | MB_ICONQUESTION) != IDYES)
                 return 0;
             if (!AutoPilot_SetPowerPlan(p))
                 MessageBoxA(hwnd, "Could not switch Windows power plan on this system.", "AutoPilot", MB_OK | MB_ICONWARNING);
@@ -1361,7 +1361,7 @@ static LRESULT CALLBACK ApWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                                     "This rule uses 'Terminate Process'.\n"
                                     "Terminating an application closes it immediately without saving unsaved work.\n"
                                     "Are you sure you want to enable this rule?",
-                                    "WinMon AutoPilot - Confirm Destructive Rule",
+                                    "EXOCET AutoPilot - Confirm Destructive Rule",
                                     MB_YESNO | MB_ICONWARNING) != IDYES)
                         return 0;
                 }
@@ -1457,7 +1457,7 @@ void AutoPilot_Open(HWND hwndParent)
     }
 
     g_hApWnd = CreateWindowExA(
-        0, AP_WND_CLASS, "WinMon AutoPilot - Automation Rules, ProBalance & Governance",
+        0, AP_WND_CLASS, "EXOCET AutoPilot - Automation Rules, ProBalance & Governance",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 860, 560,
         hwndParent, NULL, hi, NULL);

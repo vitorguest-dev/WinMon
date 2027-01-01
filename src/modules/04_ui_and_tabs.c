@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* 04 ui and tabs */
 /* ------------------------------------------------------------------------- */
@@ -153,7 +153,7 @@ void AplicarIdiomaInterface(void)
     if (hBtnGraphPNG)
         SetWindowTextA(hBtnGraphPNG, "Export PNG");
     if (hSettingsTitle)
-        SetWindowTextA(hSettingsTitle, "WinMon Settings");
+        SetWindowTextA(hSettingsTitle, "EXOCET Settings");
 
     UiUpdateThemeButtonLabel();
     TtsAtualizarBotaoUI();
@@ -176,7 +176,7 @@ void AplicarIdiomaInterface(void)
 void AtualizarTituloJanela()
 {
     char titulo[160];
-    const char *base = g_compactMode ? "WinMon_Compact" : "WinMon_Hardware";
+    const char *base = g_compactMode ? "EXOCET_Compact" : "EXOCET_Hardware";
     snprintf(titulo, sizeof(titulo), "%s | CPU %.1f%% | RAM %.0f%%%s",
              base, ultimoCpuPercent, ultimoRamPercent,
              alertaGlobalAtivo ? " | [!] ALERT" : "");
@@ -229,7 +229,7 @@ void AtualizarTooltipTray()
     }
     if (!linha[0])
         strcpy_s(linha, sizeof(linha), "No metrics selected");
-    snprintf(nid.szTip, sizeof(nid.szTip), "WinMon\r\n%s", linha);
+    snprintf(nid.szTip, sizeof(nid.szTip), "EXOCET\r\n%s", linha);
 
     /* Só notifica o Shell se o ícone estiver visível */
     if (trayIconAtivo)
@@ -279,7 +279,7 @@ void ExportarSnapshot()
 void ExportarGraficoPNG(HWND hwndGraph)
 {
     OPENFILENAMEA ofn;
-    char nome[MAX_PATH] = "winmon_chart.png";
+    char nome[MAX_PATH] = "exocet_chart.png";
     HDC screen = NULL;
     HDC mem = NULL;
     HBITMAP bmp = NULL;

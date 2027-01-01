@@ -1,5 +1,5 @@
-#ifndef WINMON_00_UI_THEME_H
-#define WINMON_00_UI_THEME_H
+#ifndef EXOCET_00_UI_THEME_H
+#define EXOCET_00_UI_THEME_H
 
 #define HEADER_ALTURA 48
 #define ID_CYCLE_THEME 1017
@@ -107,4 +107,4 @@ void UiDrawSettingsSectionHeader(const DRAWITEMSTRUCT *dis, int isOpen);
 void UiDrawStatusBadge(HDC hdc, RECT rc, int alertActive);
 void UiUpdateThemeButtonLabel(void);
 
-#endif /* WINMON_00_UI_THEME_H */
+#endif /* EXOCET_00_UI_THEME_H */

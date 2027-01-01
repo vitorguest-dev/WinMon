@@ -1,9 +1,9 @@
-#ifndef WINMON_14_HARDWARE_EXTRAS_H
-#define WINMON_14_HARDWARE_EXTRAS_H
+#ifndef EXOCET_14_HARDWARE_EXTRAS_H
+#define EXOCET_14_HARDWARE_EXTRAS_H
 
 void HardwareExtrasCriar(HWND parent);
 void HardwareExtrasMostrar(int indice);
 void HardwareExtrasLayout(const RECT *rc);
 void HardwareExtrasAtualizar(void);
 
-#endif /* WINMON_14_HARDWARE_EXTRAS_H */
+#endif /* EXOCET_14_HARDWARE_EXTRAS_H */

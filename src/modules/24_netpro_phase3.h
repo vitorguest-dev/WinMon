@@ -1,10 +1,10 @@
-#ifndef WINMON_24_NETPRO_PHASE3_H
-#define WINMON_24_NETPRO_PHASE3_H
+#ifndef EXOCET_24_NETPRO_PHASE3_H
+#define EXOCET_24_NETPRO_PHASE3_H
 
 #include <stdint.h>
 
 /* ========================================================================= */
-/* 24_netpro_phase3.h - Phase 3 Engines for WinMon NetPro Suite              */
+/* 24_netpro_phase3.h - Phase 3 Engines for EXOCET NetPro Suite              */
 /*   - ARP Guard & LAN Integrity Monitor (Spoof / Gateway MAC Change)        */
 /*   - WHOIS / RDAP + ASN/BGP + TCP Banner Grabber + Listening Ports Audit   */
 /*   - IPv4 VLSM Planner & IPv6 Subnetter (128-bit)                          */
@@ -25,4 +25,4 @@ void NpP3_AuditListeners(char *outBuf, size_t outCap);
 void NpP3_CalcVlsm(const char *baseCidr, const char *hostsList, char *outBuf, size_t outCap);
 void NpP3_CalcIpv6(const char *ipv6Cidr, const char *targetPrefixStr, char *outBuf, size_t outCap);
 
-#endif /* WINMON_24_NETPRO_PHASE3_H */
+#endif /* EXOCET_24_NETPRO_PHASE3_H */

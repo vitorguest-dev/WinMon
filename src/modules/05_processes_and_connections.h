@@ -1,5 +1,5 @@
-#ifndef WINMON_05_PROCESSES_AND_CONNECTIONS_H
-#define WINMON_05_PROCESSES_AND_CONNECTIONS_H
+#ifndef EXOCET_05_PROCESSES_AND_CONNECTIONS_H
+#define EXOCET_05_PROCESSES_AND_CONNECTIONS_H
 
 void ParaMinusculas(char *dst, size_t n, const char *src);
 void FiltrarListaProcessos(void);
@@ -49,4 +49,4 @@ void MostrarLigacoesDoProcesso(const char *exe);
 void AbrirDetalheLigacao(int visIdx);
 void MenuContextoLigacao(HWND hwnd, int visIdx);
 
-#endif /* WINMON_05_PROCESSES_AND_CONNECTIONS_H */
+#endif /* EXOCET_05_PROCESSES_AND_CONNECTIONS_H */

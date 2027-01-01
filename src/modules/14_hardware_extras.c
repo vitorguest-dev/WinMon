@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* 14 hardware extras: battery and fan telemetry. */
 #include <wbemidl.h>

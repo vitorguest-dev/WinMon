@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /*
  * 12_network_extras.inc - ferramentas de rede adicionais (janela propria).
@@ -22,14 +22,14 @@
  * Threads: as ferramentas lentas correm numa thread; a thread nunca toca em
  * controlos, so envia WM_NX_TEXT (string malloc'd) para a janela.
  *
- * Registry: HKCU\Software\WinMon\NetExtras
+ * Registry: HKCU\Software\EXOCET\NetExtras
  * Bibliotecas: as mesmas ja usadas (iphlpapi, ws2_32, advapi32, user32).
  */
 
 #include <netioapi.h>
 #include <stdint.h>
-#define NX_CLASS "WinMonNetExtrasClass"
-#define NX_REG_KEY "Software\\WinMon\\NetExtras"
+#define NX_CLASS "ExocetNetExtrasClass"
+#define NX_REG_KEY "Software\\EXOCET\\NetExtras"
 
 #define IDC_NX_TOOL 6100
 #define IDC_NX_ARG 6101
@@ -278,7 +278,7 @@ static void nx_log_ping(const char *host, const char *ip, int sent, int recv,
     FILE *f = NULL;
     SYSTEMTIME st;
     int exists;
-    CaminhoDados("winmon_rede.csv", path, sizeof(path));
+    CaminhoDados("exocet_rede.csv", path, sizeof(path));
     exists = GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
     if (fopen_s(&f, path, "a") != 0 || !f) return;
     if (!exists)
@@ -779,7 +779,7 @@ static void nx_tool_usage(HWND w)
     nx_post(w, "Month : received %-10s sent %-10s total %s", a, b, c);
     nx_post(w, "");
     nx_post(w, "Totals count since the first run of this tool; traffic while");
-    nx_post(w, "WinMon is closed is added on next launch (unless the system rebooted).");
+    nx_post(w, "EXOCET is closed is added on next launch (unless the system rebooted).");
 }
 
 /* ------------------------------------------------------------------ */
@@ -1175,7 +1175,7 @@ static void nx_tool_http(HWND w, const char *arg)
 
     nx_post(w, "Testing %s ...", arg);
     t0 = GetTickCount64();
-    ses = WinHttpOpen(L"WinMon/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+    ses = WinHttpOpen(L"EXOCET/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                       WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!ses) goto failed;
     WinHttpSetTimeouts(ses, 5000, 5000, 5000, 8000);
@@ -1384,7 +1384,7 @@ static int nx_cert_query(const WCHAR *host, INTERNET_PORT port, int lenient,
     int ok = 0;
 
     ZeroMemory(ci, sizeof *ci);
-    ses = WinHttpOpen(L"WinMon/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+    ses = WinHttpOpen(L"EXOCET/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                       WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!ses)
         goto done;
@@ -1705,7 +1705,7 @@ static void nx_tool_watch(HWND w, const char *arg)
     if (!reply) { IcmpCloseHandle(icmp); return; }
     memset(payload,'w',sizeof(payload));
     nx_post(w,"Monitoring %s (%s): 60 samples, 1-second interval.",host,ip);
-    nx_post(w,"You can interrupt using the Stop button. Each sample is saved to winmon_rede.csv.");
+    nx_post(w,"You can interrupt using the Stop button. Each sample is saved to exocet_rede.csv.");
     for (i=0;i<60 && !nxCancel;i++) {
         SYSTEMTIME st; DWORD n; double ms=-1;
         n=IcmpSendEcho(icmp,ia.s_addr,payload,(WORD)sizeof(payload),NULL,reply,rsz,900);
@@ -1809,7 +1809,7 @@ static void nx_update_hint(void)
 {
         static const char *hints[] = {
         "No arguments: shows active adapters, IPs, gateway and DNS.",
-        "Comma-separated hosts. Empty = gateway, 1.1.1.1 and 8.8.8.8. 10 pings; logs to winmon_rede.csv.",
+        "Comma-separated hosts. Empty = gateway, 1.1.1.1 and 8.8.8.8. 10 pings; logs to exocet_rede.csv.",
         "host [ports]  e.g.: 192.168.1.1 22,80,443,8000-8010  (empty = common ports; private IPs only)",
         "No arguments: data received/sent today and this month.",
         "No arguments: TCP/UDP/IP counters (retransmissions, errors, discards).",
@@ -1994,6 +1994,6 @@ void NetExtras_Open(HWND parent)
             return;
         registered = 1;
     }
-    nxWnd = CreateWindowExA(0, NX_CLASS, "WinMon - Network Tools", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+    nxWnd = CreateWindowExA(0, NX_CLASS, "EXOCET - Network Tools", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                             CW_USEDEFAULT, CW_USEDEFAULT, 780, 520, parent, NULL, hi, NULL);
 }

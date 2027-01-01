@@ -1,15 +1,15 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* ========================================================================= */
 /* 39_local_copilot.c                                                        */
-/*   WinMon Local Telemetry Copilot (Ctrl+Z)                                 */
+/*   EXOCET Local Telemetry Copilot (Ctrl+Z)                                 */
 /*   - Connects to local Ollama (http://127.0.0.1:11434/api/chat) via        */
-/*     WinHTTP with live WinMon telemetry injected as system context         */
+/*     WinHTTP with live EXOCET telemetry injected as system context         */
 /*   - Auto-detects installed Ollama models via /api/tags                    */
 /*   - Built-in instant Offline Telemetry Engine fallback when Ollama is off */
 /* ========================================================================= */
 
-#define COPILOT_WND_CLASS   "WinMonLocalCopilotClass"
+#define COPILOT_WND_CLASS   "ExocetLocalCopilotClass"
 #define WM_COPILOT_REPLY    (WM_APP + 72)
 #define WM_COPILOT_MODELS   (WM_APP + 73)
 
@@ -68,7 +68,7 @@ static void CopilotBuildContext(char *out, size_t outSz)
     HealthEngine_GetSnapshot(&hs);
 
     off += snprintf(out + off, outSz - (size_t)off,
-                    "Live WinMon Telemetry Snapshot:\n"
+                    "Live EXOCET Telemetry Snapshot:\n"
                     "- Health Score: %d/100\n"
                     "- CPU: %.1f%% @ %.2f GHz (%d cores), Max Temp: %.1f C\n"
                     "- RAM: %.1f%% (%.1f / %.1f GB)\n"
@@ -322,7 +322,7 @@ static int CopilotHttpCall(const char *hostPort, const wchar_t *method, const wc
     respOut[0] = '\0';
     CopilotParseHostPort(hostPort, wHost, 96, &port);
 
-    hSess = WinHttpOpen(L"WinMon-Copilot/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY,
+    hSess = WinHttpOpen(L"EXOCET-Copilot/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY,
                         WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSess) return 0;
     WinHttpSetTimeouts(hSess, 2000, 2500, timeoutMs, timeoutMs);
@@ -390,7 +390,7 @@ static DWORD WINAPI CopilotAskThread(LPVOID param)
 
         snprintf(body, 8192,
                  "{\"model\":\"%s\",\"stream\":false,\"messages\":["
-                 "{\"role\":\"system\",\"content\":\"You are WinMon Local System Copilot. Answer concisely using ONLY this live Windows telemetry:\\n%s\"},"
+                 "{\"role\":\"system\",\"content\":\"You are EXOCET Local System Copilot. Answer concisely using ONLY this live Windows telemetry:\\n%s\"},"
                  "{\"role\":\"user\",\"content\":\"%s\"}]}",
                  modEsc, sysEsc, usrEsc);
 
@@ -589,7 +589,7 @@ static LRESULT CALLBACK CopilotWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
         CopilotAddBtn(hwnd, IDC_COP_CLEAR,  "Clear");
 
         g_hCopLog = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT",
-                                    "WinMon Local Telemetry Copilot\r\n"
+                                    "EXOCET Local Telemetry Copilot\r\n"
                                     "Ask anything about your live CPU, RAM, GPU, temperatures, processes or network.\r\n"
                                     "Uses local Ollama if running on 127.0.0.1:11434, or instant built-in Offline Engine.\r\n"
                                     "--------------------------------------------------------------------------------\r\n\r\n",
@@ -765,7 +765,7 @@ void LocalCopilot_Open(HWND hwndParent)
         wc.lpszClassName = COPILOT_WND_CLASS;
         RegisterClassA(&wc);
     }
-    g_hCopWnd = CreateWindowExA(0, COPILOT_WND_CLASS, "WinMon - Local Telemetry Copilot (Ctrl+Z)",
+    g_hCopWnd = CreateWindowExA(0, COPILOT_WND_CLASS, "EXOCET - Local Telemetry Copilot (Ctrl+Z)",
                                 WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                                 CW_USEDEFAULT, CW_USEDEFAULT, 780, 560,
                                 hwndParent, NULL, hi, NULL);

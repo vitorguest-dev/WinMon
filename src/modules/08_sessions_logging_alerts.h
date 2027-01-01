@@ -1,5 +1,5 @@
-#ifndef WINMON_08_SESSIONS_LOGGING_ALERTS_H
-#define WINMON_08_SESSIONS_LOGGING_ALERTS_H
+#ifndef EXOCET_08_SESSIONS_LOGGING_ALERTS_H
+#define EXOCET_08_SESSIONS_LOGGING_ALERTS_H
 
 void SessaoIniciar(void);
 void SessaoAdicionarAmostra(double cpu, double ram, double temp);
@@ -10,7 +10,7 @@ void MostrarAjudaAtalhos(HWND hwndPai);
 void IniciarLogCSV(void);
 void FecharLogCSV(void);
 void EscreverLinhaLog(void);
-#define INI_FICHEIRO WinMonIniPath()
+#define INI_FICHEIRO ExocetIniPath()
 void AtualizarTextoIntervalo(void);
 void CiclarIntervaloAtualizacao(void);
 void CarregarConfigVisual(void);
@@ -23,4 +23,4 @@ void DefinirAgrupamentoProcessos(int ligado, int persistir);
 void DefinirArvoreProcessos(int ligado, int persistir);
 void MostrarDialogoAlertas(HWND hwndPai);
 
-#endif /* WINMON_08_SESSIONS_LOGGING_ALERTS_H */
+#endif /* EXOCET_08_SESSIONS_LOGGING_ALERTS_H */

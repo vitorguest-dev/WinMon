@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* 08 sessions logging alerts */
 /* ------------------------------------------------------------------------- */
@@ -32,7 +32,7 @@ void SessaoIniciar(void)
 
 void SessaoAdicionarAmostra(double cpu, double ram, double temp)
 {
-    WinMonSample *novo;
+    ExocetSample *novo;
     SYSTEMTIME st;
     if (!g_sessionLockReady) SessaoIniciar();
     EnterCriticalSection(&g_sessionLock);
@@ -49,9 +49,9 @@ void SessaoAdicionarAmostra(double cpu, double ram, double temp)
         if (g_sessionSampleCount >= g_sessionSampleCap)
         {
             size_t newCap = (g_sessionSampleCap == 0) ? 1024 : (g_sessionSampleCap * 2);
-            WinMonSample *grown;
+            ExocetSample *grown;
             if (newCap > SESSION_MAX_SAMPLES) newCap = SESSION_MAX_SAMPLES;
-            grown = (WinMonSample *)realloc(g_sessionSamples, newCap * sizeof(WinMonSample));
+            grown = (ExocetSample *)realloc(g_sessionSamples, newCap * sizeof(ExocetSample));
             if (grown)
             {
                 g_sessionSamples = grown;
@@ -70,7 +70,7 @@ void SessaoAdicionarAmostra(double cpu, double ram, double temp)
 
 void SessaoAdicionarMarcador(const char *texto)
 {
-    WinMonMarker *m;
+    ExocetMarker *m;
     if (!g_sessionLockReady) SessaoIniciar();
     EnterCriticalSection(&g_sessionLock);
     if (g_sessionMarkerCount < SESSION_MAX_MARKERS)
@@ -100,9 +100,9 @@ void SessaoExportarRelatorio(void)
     EnterCriticalSection(&g_sessionLock);
     dur = (GetTickCount64() - g_session.inicioTickMs) / 1000.0;
     GetLocalTime(&st);
-    snprintf(nome, sizeof(nome), "winmon_session_%04d%02d%02d_%02d%02d%02d.html", st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond);
+    snprintf(nome, sizeof(nome), "exocet_session_%04d%02d%02d_%02d%02d%02d.html", st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond);
     CaminhoDados(nome, caminho, sizeof(caminho));
-    if (fopen_s(&f, caminho, "w") != 0 || !f) { LeaveCriticalSection(&g_sessionLock); MessageBoxA(hMainWindow,"Could not export the HTML report.","WinMon",MB_OK|MB_ICONERROR); return; }
+    if (fopen_s(&f, caminho, "w") != 0 || !f) { LeaveCriticalSection(&g_sessionLock); MessageBoxA(hMainWindow,"Could not export the HTML report.","EXOCET",MB_OK|MB_ICONERROR); return; }
     if (g_sessionSampleCount)
     {
         cpu=(double*)malloc(g_sessionSampleCount*sizeof(double)); ram=(double*)malloc(g_sessionSampleCount*sizeof(double)); temp=(double*)malloc(g_sessionSampleCount*sizeof(double));
@@ -113,7 +113,7 @@ void SessaoExportarRelatorio(void)
             { size_t ix=(size_t)ceil(0.95*(double)g_sessionSampleCount); if(ix>0)ix--; p95cpu=cpu[ix];p95ram=ram[ix];p95temp=temp[ix]; }
         }
     }
-    fprintf(f,"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>WinMon Report</title><style>body{font:16px Segoe UI,Arial,sans-serif;max-width:1000px;margin:32px auto;padding:0 18px;color:#17212b;background:#f4f7fa}h1{color:#12304a}.card{background:white;border-radius:12px;padding:18px;margin:14px 0;box-shadow:0 2px 10px #0001}table{width:100%%;border-collapse:collapse}th,td{text-align:left;padding:10px;border-bottom:1px solid #e4e9ef}th{background:#edf2f7}.muted{color:#64748b}</style></head><body><h1>WinMon - Session Report</h1><p class=\"muted\">Generated on %04u-%02u-%02u %02u:%02u:%02u</p><div class=\"card\"><b>Duration:</b> %.1f s &nbsp; <b>Samples:</b> %lu &nbsp; <b>Alerts:</b> %lu</div><div class=\"card\"><h2>Statistics</h2><table><tr><th>Metric</th><th>Min</th><th>Avg</th><th>Max</th><th>P95</th></tr>",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond,dur,g_session.amostras,g_session.alertas);
+    fprintf(f,"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>EXOCET Report</title><style>body{font:16px Segoe UI,Arial,sans-serif;max-width:1000px;margin:32px auto;padding:0 18px;color:#17212b;background:#f4f7fa}h1{color:#12304a}.card{background:white;border-radius:12px;padding:18px;margin:14px 0;box-shadow:0 2px 10px #0001}table{width:100%%;border-collapse:collapse}th,td{text-align:left;padding:10px;border-bottom:1px solid #e4e9ef}th{background:#edf2f7}.muted{color:#64748b}</style></head><body><h1>EXOCET - Session Report</h1><p class=\"muted\">Generated on %04u-%02u-%02u %02u:%02u:%02u</p><div class=\"card\"><b>Duration:</b> %.1f s &nbsp; <b>Samples:</b> %lu &nbsp; <b>Alerts:</b> %lu</div><div class=\"card\"><h2>Statistics</h2><table><tr><th>Metric</th><th>Min</th><th>Avg</th><th>Max</th><th>P95</th></tr>",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond,dur,g_session.amostras,g_session.alertas);
     fprintf(f,"<tr><td>CPU (%%)</td><td>%.2f</td><td>%.2f</td><td>%.2f</td><td>%.2f</td></tr>",g_session.minCpu,g_session.amostras?g_session.somaCpu/g_session.amostras:0,g_session.maxCpu,p95cpu);
     fprintf(f,"<tr><td>RAM (%%)</td><td>%.2f</td><td>%.2f</td><td>%.2f</td><td>%.2f</td></tr>",g_session.minRam,g_session.amostras?g_session.somaRam/g_session.amostras:0,g_session.maxRam,p95ram);
     fprintf(f,"<tr><td>Temperature (C)</td><td>%.2f</td><td>%.2f</td><td>%.2f</td><td>%.2f</td></tr>",g_session.minTemp,g_session.amostras?g_session.somaTemp/g_session.amostras:0,g_session.maxTemp,p95temp);
@@ -121,14 +121,14 @@ void SessaoExportarRelatorio(void)
     for(i=0;i<g_sessionMarkerCount;i++) fprintf(f,"<tr><td>%02u:%02u:%02u</td><td>%.1f</td><td>%s</td></tr>",g_sessionMarkers[i].timestamp.wHour,g_sessionMarkers[i].timestamp.wMinute,g_sessionMarkers[i].timestamp.wSecond,(g_sessionMarkers[i].tickMs-g_session.inicioTickMs)/1000.0,g_sessionMarkers[i].texto);
     fprintf(f,"</table><p class=\"muted\">P95 computed over in-memory samples. Storage limit is %u samples; PNG charts are not embedded in this version.</p></div></body></html>",SESSION_MAX_SAMPLES);
     fclose(f); free(cpu);free(ram);free(temp);
-    snprintf(csvNome,sizeof(csvNome),"winmon_markers_%04d%02d%02d_%02d%02d%02d.csv",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond);
+    snprintf(csvNome,sizeof(csvNome),"exocet_markers_%04d%02d%02d_%02d%02d%02d.csv",st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond);
     CaminhoDados(csvNome,csvPath,sizeof(csvPath));
     { FILE *mf=NULL; if(fopen_s(&mf,csvPath,"w")==0 && mf){fprintf(mf,"time,seconds_since_start,marker\n");for(i=0;i<g_sessionMarkerCount;i++)fprintf(mf,"%02u:%02u:%02u,%.1f,\"%s\"\n",g_sessionMarkers[i].timestamp.wHour,g_sessionMarkers[i].timestamp.wMinute,g_sessionMarkers[i].timestamp.wSecond,(g_sessionMarkers[i].tickMs-g_session.inicioTickMs)/1000.0,g_sessionMarkers[i].texto);fclose(mf);} }
     LeaveCriticalSection(&g_sessionLock);
-    snprintf(msg,sizeof(msg),"HTML report exported to:\n%s",caminho); MessageBoxA(hMainWindow,msg,"WinMon",MB_OK|MB_ICONINFORMATION);
+    snprintf(msg,sizeof(msg),"HTML report exported to:\n%s",caminho); MessageBoxA(hMainWindow,msg,"EXOCET",MB_OK|MB_ICONINFORMATION);
 }
 
-void SessaoResetar(void){SessaoIniciar();AtualizarDefinicoesVisibilidade();InvalidateRect(hDashboard,NULL,FALSE);}void MostrarAjudaAtalhos(HWND hwndPai){MessageBoxA(hwndPai,"Ctrl+P  Command Palette (fuzzy search commands & processes)\nCtrl+F  SysLab (Health, Startup, Events, Treemap & Benchmarks)\nCtrl+G  AutoPilot (Rules Engine, ProBalance & RAM Optimizer)\nCtrl+J  Latency Monitor (Micro-Stutter & Scheduler Jitter)\nCtrl+Y  Gaming, Power & Audio Lab (ETW FPS, Watts, Wake-Ups, WASAPI VU)\nCtrl+I  Security & Forensics Pro (DNS ETW, Baseline Diff, BSOD, Handles)\nCtrl+N  NetPro Suite (9 network engineering tools)\nCtrl+S  Export snapshot\nCtrl+L  Toggle CSV log\nCtrl+A  Alerts\nCtrl+E  Appearance\nCtrl+O  Overlay\nCtrl+D  Settings\nCtrl+R  Read voice summary now\nCtrl+Shift+O  Quick overlay\nCtrl+Shift+C  Compact mode\nCtrl+Shift+V  Toggle voice synthesis\nCtrl+Shift+M  Record session marker\n\nDashboard: click a card to open its chart.\nProcesses: double-click to open process history; right-click for Deep Process Inspector.\nConnections: right-click a row to filter, copy address, or terminate the process.","WinMon Shortcuts & Help",MB_OK|MB_ICONINFORMATION);}
+void SessaoResetar(void){SessaoIniciar();AtualizarDefinicoesVisibilidade();InvalidateRect(hDashboard,NULL,FALSE);}void MostrarAjudaAtalhos(HWND hwndPai){MessageBoxA(hwndPai,"Ctrl+P  Command Palette (fuzzy search commands & processes)\nCtrl+F  SysLab (Health, Startup, Events, Treemap & Benchmarks)\nCtrl+G  AutoPilot (Rules Engine, ProBalance & RAM Optimizer)\nCtrl+J  Latency Monitor (Micro-Stutter & Scheduler Jitter)\nCtrl+Y  Gaming, Power & Audio Lab (ETW FPS, Watts, Wake-Ups, WASAPI VU)\nCtrl+I  Security & Forensics Pro (DNS ETW, Baseline Diff, BSOD, Handles)\nCtrl+N  NetPro Suite (9 network engineering tools)\nCtrl+S  Export snapshot\nCtrl+L  Toggle CSV log\nCtrl+A  Alerts\nCtrl+E  Appearance\nCtrl+O  Overlay\nCtrl+D  Settings\nCtrl+R  Read voice summary now\nCtrl+Shift+O  Quick overlay\nCtrl+Shift+C  Compact mode\nCtrl+Shift+V  Toggle voice synthesis\nCtrl+Shift+M  Record session marker\n\nDashboard: click a card to open its chart.\nProcesses: double-click to open process history; right-click for Deep Process Inspector.\nConnections: right-click a row to filter, copy address, or terminate the process.","EXOCET Shortcuts & Help",MB_OK|MB_ICONINFORMATION);}
 
 /* ------------------------------------------------------------------------- */
 /* Logging CSV Contínuo                                                      */
@@ -146,7 +146,7 @@ void IniciarLogCSV(void)
     {
         char nome[64];
         snprintf(nome, sizeof(nome),
-                 "winmon_log_%04d%02d%02d_%02d%02d%02d.csv",
+                 "exocet_log_%04d%02d%02d_%02d%02d%02d.csv",
                  st.wYear, st.wMonth, st.wDay,
                  st.wHour, st.wMinute, st.wSecond);
         CaminhoDados(nome, logNomeFicheiro, sizeof(logNomeFicheiro));

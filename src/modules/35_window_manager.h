@@ -1,5 +1,5 @@
-#ifndef WINMON_35_WINDOW_MANAGER_H
-#define WINMON_35_WINDOW_MANAGER_H
+#ifndef EXOCET_35_WINDOW_MANAGER_H
+#define EXOCET_35_WINDOW_MANAGER_H
 
 #define ID_WINDOW_MANAGER    1035
 #define ID_WM_AUTOTILE_CMD   1036
@@ -14,4 +14,4 @@ void WindowManager_AutoTileCurrentMonitor(void);
 void WindowManager_FocusModeSolo(HWND keepHwnd);
 void WindowManager_Cleanup(void);
 
-#endif /* WINMON_35_WINDOW_MANAGER_H */
+#endif /* EXOCET_35_WINDOW_MANAGER_H */

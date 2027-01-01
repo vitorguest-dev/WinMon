@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 
 static int CompararLvProc(const void *a, const void *b)
@@ -399,7 +399,7 @@ void MenuContextoGrupo(HWND hwnd, const ProcessoInfo *grupo)
                      "Priority changed for %d of %d instances "
                      "(remaining require higher privileges).",
                      ok, total);
-            MessageBoxA(hwnd, txt, "WinMon", MB_OK | MB_ICONINFORMATION);
+            MessageBoxA(hwnd, txt, "EXOCET", MB_OK | MB_ICONINFORMATION);
         }
         return;
     }
@@ -438,7 +438,7 @@ void MenuContextoGrupo(HWND hwnd, const ProcessoInfo *grupo)
                      "Terminated %d of %d instances "
                      "(remaining require higher privileges).",
                      ok, total);
-            MessageBoxA(hwnd, txt, "WinMon", MB_OK | MB_ICONINFORMATION);
+            MessageBoxA(hwnd, txt, "EXOCET", MB_OK | MB_ICONINFORMATION);
         }
         break;
     }
@@ -855,7 +855,7 @@ void CxVerificarNovasLigacoes(void)
         char msg[180];
         snprintf(msg, sizeof(msg), "New connection from %s (PID %lu): %s",
                  bestBalloon->proc, (unsigned long)bestBalloon->pid, bestBalloon->remoto);
-        EnviarBalloon("WinMon - New Connection", msg);
+        EnviarBalloon("EXOCET - New Connection", msg);
         g_cxUltimoAlerta = now;
     }
 }
@@ -1292,7 +1292,7 @@ void MenuContextoLigacao(HWND hwnd, int visIdx)
         CopiarTextoClipboard(hwnd, local);
         break;
     case 6:
-        { char ip[64], url[160]; if(CxExtrairIP(remoto,ip,sizeof(ip)) && !(strncmp(ip,"10.",3)==0 || strncmp(ip,"192.168.",8)==0 || strncmp(ip,"127.",4)==0 || strcmp(ip,"::1")==0)) { snprintf(url,sizeof(url),"https://ipinfo.io/%s",ip); ShellExecuteA(NULL,"open",url,NULL,NULL,SW_SHOWNORMAL); } else MessageBoxA(hwnd,"The address is local/private or cannot be parsed.","WinMon",MB_OK|MB_ICONINFORMATION); }
+        { char ip[64], url[160]; if(CxExtrairIP(remoto,ip,sizeof(ip)) && !(strncmp(ip,"10.",3)==0 || strncmp(ip,"192.168.",8)==0 || strncmp(ip,"127.",4)==0 || strcmp(ip,"::1")==0)) { snprintf(url,sizeof(url),"https://ipinfo.io/%s",ip); ShellExecuteA(NULL,"open",url,NULL,NULL,SW_SHOWNORMAL); } else MessageBoxA(hwnd,"The address is local/private or cannot be parsed.","EXOCET",MB_OK|MB_ICONINFORMATION); }
         break;
     case 7:
         FwToggleProcessBlock(hwnd, pid, proc);

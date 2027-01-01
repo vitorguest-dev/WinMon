@@ -1,5 +1,5 @@
-#ifndef WINMON_13_SERVICES_H
-#define WINMON_13_SERVICES_H
+#ifndef EXOCET_13_SERVICES_H
+#define EXOCET_13_SERVICES_H
 
 void WM_ServicesCreatePanel(HWND hwndPai);
 void WM_ServicesShow(int visible);
@@ -11,4 +11,4 @@ int WM_ServicesCommand(
     UINT codigo);
 void WM_ServicesCleanup(void);
 
-#endif /* WINMON_13_SERVICES_H */
+#endif /* EXOCET_13_SERVICES_H */

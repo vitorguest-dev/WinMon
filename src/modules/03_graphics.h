@@ -1,5 +1,5 @@
-#ifndef WINMON_03_GRAPHICS_H
-#define WINMON_03_GRAPHICS_H
+#ifndef EXOCET_03_GRAPHICS_H
+#define EXOCET_03_GRAPHICS_H
 
 typedef enum GraphType
 {
@@ -26,4 +26,4 @@ void AtualizarHistoricoProcessos(void);
 LRESULT CALLBACK ProcessDetailProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 void AbrirDetalheProcesso(DWORD pid, const char *nome);
 
-#endif /* WINMON_03_GRAPHICS_H */
+#endif /* EXOCET_03_GRAPHICS_H */

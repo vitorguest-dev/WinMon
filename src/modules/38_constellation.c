@@ -1,15 +1,15 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* ========================================================================= */
 /* 38_constellation.c                                                        */
-/*   WinMon Live Process Constellation - Interactive System Graph (Ctrl+Q)   */
+/*   EXOCET Live Process Constellation - Interactive System Graph (Ctrl+Q)   */
 /*   - 4 glowing resource hubs (CPU, RAM, DISK, NET) with live pulse         */
 /*   - Top 24 active processes gliding smoothly around dominant resource     */
 /*   - Animated data edges + parent-child links + node sizing by RAM         */
 /*   - Hover tooltips + 1-click Inspect, Lower Priority, Firewall & Kill     */
 /* ========================================================================= */
 
-#define CONST_WND_CLASS   "WinMonConstellationClass"
+#define CONST_WND_CLASS   "ExocetConstellationClass"
 #define CONST_TIMER_ANIM  9801
 #define CONST_MAX_NODES   24
 #define CONST_PI          3.14159265358979323846
@@ -603,7 +603,7 @@ static LRESULT CALLBACK ConstWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             {
                 char msg[128];
                 snprintf(msg, sizeof(msg), "Terminate %s (PID %lu)?", snap.exe, (unsigned long)snap.pid);
-                if (MessageBoxA(hwnd, msg, "WinMon Constellation", MB_YESNO | MB_ICONWARNING) == IDYES)
+                if (MessageBoxA(hwnd, msg, "EXOCET Constellation", MB_YESNO | MB_ICONWARNING) == IDYES)
                 {
                     HANDLE hp = OpenProcess(PROCESS_TERMINATE, FALSE, snap.pid);
                     if (hp) { TerminateProcess(hp, 0); CloseHandle(hp); }
@@ -658,7 +658,7 @@ void Constellation_Open(HWND hwndParent)
         wc.lpszClassName = CONST_WND_CLASS;
         RegisterClassA(&wc);
     }
-    g_hConstWnd = CreateWindowExA(0, CONST_WND_CLASS, "WinMon - Live Process Constellation (Ctrl+Q)",
+    g_hConstWnd = CreateWindowExA(0, CONST_WND_CLASS, "EXOCET - Live Process Constellation (Ctrl+Q)",
                                   WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1000, 660,
                                   hwndParent, NULL, hi, NULL);
     if (g_hConstWnd)

@@ -1,5 +1,5 @@
-#ifndef WINMON_01_NETWORK_STATUS_H
-#define WINMON_01_NETWORK_STATUS_H
+#ifndef EXOCET_01_NETWORK_STATUS_H
+#define EXOCET_01_NETWORK_STATUS_H
 
 #define PING_ALVOS 3
 #define PING_PAINEL_ALTURA_MIN 480
@@ -66,13 +66,13 @@ typedef struct
     ULONGLONG tickMs;
     SYSTEMTIME timestamp;
     double cpu, ram, temp;
-} WinMonSample;
+} ExocetSample;
 typedef struct
 {
     ULONGLONG tickMs;
     SYSTEMTIME timestamp;
     char texto[128];
-} WinMonMarker;
+} ExocetMarker;
 typedef struct
 {
     ULONGLONG inicioTickMs;
@@ -81,11 +81,11 @@ typedef struct
     double maxCpu, maxRam, maxTemp;
     double minCpu, minRam, minTemp;
     unsigned long alertas;
-} WinMonSessionStats;
-extern WinMonSessionStats g_session;
-extern WinMonSample *g_sessionSamples;
+} ExocetSessionStats;
+extern ExocetSessionStats g_session;
+extern ExocetSample *g_sessionSamples;
 extern size_t g_sessionSampleCount;
-extern WinMonMarker g_sessionMarkers[SESSION_MAX_MARKERS];
+extern ExocetMarker g_sessionMarkers[SESSION_MAX_MARKERS];
 extern size_t g_sessionMarkerCount;
 extern CRITICAL_SECTION g_sessionLock;
 extern int g_sessionLockReady;
@@ -121,11 +121,11 @@ int CompararProcessosPorRAM(const void *a, const void *b);
 int CompararProcessosPorCPU(const void *a, const void *b);
 int HistoricoIndex(int offset);
 double ObterTemperaturaMaxima(void);
-#define ALERTAS_FICHEIRO "winmon_alertas.csv"
+#define ALERTAS_FICHEIRO "exocet_alertas.csv"
 extern unsigned g_alertHistoryRev;
 void CaminhoDados(const char *nome, char *out, size_t n);
-const char *WinMonIniPath(void);
+const char *ExocetIniPath(void);
 void AlertaAdicionarMemoria(const AlertaHistoricoItem *novo);
 void AlertaGuardarNoFicheiro(const AlertaHistoricoItem *it);
 
-#endif /* WINMON_01_NETWORK_STATUS_H */
+#endif /* EXOCET_01_NETWORK_STATUS_H */

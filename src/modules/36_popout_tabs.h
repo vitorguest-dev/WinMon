@@ -1,5 +1,5 @@
-#ifndef WINMON_36_POPOUT_TABS_H
-#define WINMON_36_POPOUT_TABS_H
+#ifndef EXOCET_36_POPOUT_TABS_H
+#define EXOCET_36_POPOUT_TABS_H
 
 #define ID_POPOUT_CURRENT    1038
 #define ID_POPOUT_REDOCK_ALL 1039
@@ -19,4 +19,4 @@ void Popout_HandleNavContextMenu(HWND hwndMain, HWND hwndTarget, int xScreen, in
 void Popout_ApplyThemeAll(void);
 void Popout_Cleanup(void);
 
-#endif /* WINMON_36_POPOUT_TABS_H */
+#endif /* EXOCET_36_POPOUT_TABS_H */

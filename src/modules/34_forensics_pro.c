@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 #include <evntrace.h>
 #include <evntcons.h>
 
@@ -46,7 +46,7 @@
 static const GUID kGuidDnsClient =
     {0x1c95126e, 0x7eea, 0x49a9, {0xa3, 0xfe, 0xa3, 0x78, 0xb0, 0x3d, 0xdb, 0x4d}};
 
-#define FP_DNS_SESSION "WinMonDnsEtwSession"
+#define FP_DNS_SESSION "ExocetDnsEtwSession"
 #define FP_DNS_MAX     1024
 
 typedef struct
@@ -210,7 +210,7 @@ static DWORD WINAPI FpDnsEtwThread(LPVOID param)
         EnterCriticalSection(&g_fpLock);
         if (st == ERROR_ACCESS_DENIED)
             strncpy_s(g_dnsStatus, sizeof(g_dnsStatus),
-                      "Access Denied - Run WinMon as Administrator for ETW DNS-Client capture", _TRUNCATE);
+                      "Access Denied - Run EXOCET as Administrator for ETW DNS-Client capture", _TRUNCATE);
         else
             snprintf(g_dnsStatus, sizeof(g_dnsStatus), "ETW StartTrace failed (error %lu)", (unsigned long)st);
         LeaveCriticalSection(&g_fpLock);
@@ -445,12 +445,12 @@ static void FpBaselineSave(void)
 
     if (!cur) return;
     n = FpCollectSystemState(cur, BASE_MAX_ITEMS);
-    CaminhoDados("winmon_baseline.txt", path, sizeof(path));
+    CaminhoDados("exocet_baseline.txt", path, sizeof(path));
     GetLocalTime(&st);
 
     if (fopen_s(&fp, path, "w") == 0 && fp)
     {
-        fprintf(fp, "#WINMON_BASELINE %04u-%02u-%02u %02u:%02u:%02u COUNT=%d\n",
+        fprintf(fp, "#EXOCET_BASELINE %04u-%02u-%02u %02u:%02u:%02u COUNT=%d\n",
                 st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, n);
         for (i = 0; i < n; i++)
             fprintf(fp, "%s\t%s\n", cur[i].key, cur[i].val);
@@ -485,7 +485,7 @@ static void FpBaselineDiff(void)
         return;
     }
 
-    CaminhoDados("winmon_baseline.txt", path, sizeof(path));
+    CaminhoDados("exocet_baseline.txt", path, sizeof(path));
     if (fopen_s(&fp, path, "r") != 0 || !fp)
     {
         snprintf(g_baseReport, sizeof(g_baseReport),
@@ -523,7 +523,7 @@ static void FpBaselineDiff(void)
     cn = FpCollectSystemState(cur, BASE_MAX_ITEMS);
 
     off += (size_t)snprintf(g_baseReport + off, sizeof(g_baseReport) - off,
-                            "=== WINMON SYSTEM DRIFT & PERSISTENCE DIFF ===\r\n"
+                            "=== EXOCET SYSTEM DRIFT & PERSISTENCE DIFF ===\r\n"
                             "Baseline: %s\r\nBaseline items: %d  |  Current items: %d\r\n\r\n",
                             headerLine, bn, cn);
 
@@ -789,7 +789,7 @@ static void FpScanWindowsMinidumps(void)
     snprintf(pat, sizeof(pat), "%s\\*.dmp", dir);
 
     off += (size_t)snprintf(g_dumpReport + off, sizeof(g_dumpReport) - off,
-                            "=== WINMON BSOD & CRASH MINIDUMP ANALYZER ===\r\nDirectory: %s\r\n\r\n", dir);
+                            "=== EXOCET BSOD & CRASH MINIDUMP ANALYZER ===\r\nDirectory: %s\r\n\r\n", dir);
 
     hFind = FindFirstFileA(pat, &fd);
     if (hFind != INVALID_HANDLE_VALUE)
@@ -843,7 +843,7 @@ typedef LONG (NTAPI *PFN_NtQuerySystemInformation)(ULONG, PVOID, ULONG, PULONG);
 static volatile LONG g_hndRunning = 0;
 static char g_hndFilter[128] = "";
 static char g_hndReport[32768] =
-    "Enter a filename, folder, or keyword (e.g. '.log', 'WinMon', 'chrome') and click 'Search Open Handles'.\r\n"
+    "Enter a filename, folder, or keyword (e.g. '.log', 'EXOCET', 'chrome') and click 'Search Open Handles'.\r\n"
     "Uses NtQuerySystemInformation (SystemExtendedHandleInformation) with non-blocking pipe protection.";
 
 static HWND g_hFpWnd = NULL;
@@ -1070,7 +1070,7 @@ static void FpExportTextReport(HWND hwnd, const char *prefix, const char *text)
     SYSTEMTIME st;
     FILE *fp = NULL;
     GetLocalTime(&st);
-    snprintf(fname, sizeof(fname), "winmon_%s_%04d%02d%02d_%02d%02d%02d.txt",
+    snprintf(fname, sizeof(fname), "exocet_%s_%04d%02d%02d_%02d%02d%02d.txt",
              prefix, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     CaminhoDados(fname, path, sizeof(path));
     if (fopen_s(&fp, path, "w") == 0 && fp)
@@ -1078,7 +1078,7 @@ static void FpExportTextReport(HWND hwnd, const char *prefix, const char *text)
         fputs(text ? text : "", fp);
         fclose(fp);
         snprintf(msg, sizeof(msg), "Report exported to:\n%s", path);
-        MessageBoxA(hwnd, msg, "WinMon Forensics Pro", MB_OK | MB_ICONINFORMATION);
+        MessageBoxA(hwnd, msg, "EXOCET Forensics Pro", MB_OK | MB_ICONINFORMATION);
     }
 }
 
@@ -1215,7 +1215,7 @@ static LRESULT CALLBACK ForensicsProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPAR
             RECT tr = {20, 12, rc.right - 20, 42};
             SelectObject(dc, g_fontHeading ? g_fontHeading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
             SetTextColor(dc, g_ui.textPrimary);
-            DrawTextA(dc, "WinMon Security & Forensics Pro", -1, &tr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            DrawTextA(dc, "EXOCET Security & Forensics Pro", -1, &tr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
         }
         EndPaint(hwnd, &ps);
         return 0;
@@ -1290,7 +1290,7 @@ static LRESULT CALLBACK ForensicsProWndProc(HWND hwnd, UINT msg, WPARAM wp, LPAR
                 {
                     size_t off = 0;
                     off += (size_t)snprintf(g_dumpReport, sizeof(g_dumpReport),
-                                            "=== WINMON MINIDUMP ANALYSIS ===\r\n\r\n");
+                                            "=== EXOCET MINIDUMP ANALYSIS ===\r\n\r\n");
                     FpAnalyzeDumpFile(fpath, g_dumpReport, sizeof(g_dumpReport), &off);
                     FpRefreshEditContent();
                 }
@@ -1336,7 +1336,7 @@ void ForensicsPro_Open(HWND hwndParent, int initialTab)
         wc.lpfnWndProc = ForensicsProWndProc;
         wc.hInstance = GetModuleHandle(NULL);
         wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-        wc.lpszClassName = "WinMonForensicsProClass";
+        wc.lpszClassName = "ExocetForensicsProClass";
         if (RegisterClassA(&wc))
             clsReg = 1;
     }
@@ -1353,8 +1353,8 @@ void ForensicsPro_Open(HWND hwndParent, int initialTab)
     }
 
     g_hFpWnd = CreateWindowExA(
-        0, "WinMonForensicsProClass",
-        "WinMon - Security & Forensics Pro (Ctrl+I)",
+        0, "ExocetForensicsProClass",
+        "EXOCET - Security & Forensics Pro (Ctrl+I)",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 920, 620,
         hwndParent, NULL, GetModuleHandle(NULL), NULL);

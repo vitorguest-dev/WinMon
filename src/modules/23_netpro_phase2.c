@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 #include <stdint.h>
 
 /* ========================================================================= */
@@ -326,7 +326,7 @@ static void p2_dns_query_raw(const char *domain, uint16_t qtype, const char *ser
         if (verbose)
         {
             p2_append(outBuf, outCap, off,
-                      "; <<>> WinMon dig <<>> @%s %s %s\r\n"
+                      "; <<>> EXOCET dig <<>> @%s %s %s\r\n"
                       ";; status: %s  |  RTT: %.1f ms  |  flags:%s%s%s%s%s  |  ANSWER: %d  AUTH: %d  ADD: %d\r\n",
                       serverIp, qdomain, p2_dns_type_name(qtype),
                       p2_dns_rcode_name(rcode), rtt,
@@ -607,7 +607,7 @@ void NpP2_DnsRunDohAndLeak(const char *domain, const char *typeStr,
     p2_append(outBuf, outCap, &off, "=== 1. DNS-OVER-HTTPS (DoH) TEST (cloudflare-dns.com) ===\r\n");
 
     swprintf(wPath, sizeof(wPath) / sizeof(wPath[0]), L"/dns-query?name=%S&type=%S", domain, typeStr);
-    hSess = WinHttpOpen(L"WinMon-NetPro/2.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0);
+    hSess = WinHttpOpen(L"EXOCET-NetPro/2.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0);
     if (hSess)
     {
         t0 = p2_now_ms();
@@ -777,7 +777,7 @@ void NpP2_HttpRunWaterfall(const char *urlInput, NpWaterfallMetrics *metrics,
     MultiByteToWideChar(CP_ACP, 0, host, -1, wHost, (int)(sizeof(wHost) / sizeof(wHost[0])));
     MultiByteToWideChar(CP_ACP, 0, path, -1, wPath, (int)(sizeof(wPath) / sizeof(wPath[0])));
 
-    hSess = WinHttpOpen(L"WinMon-NetPro/2.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0);
+    hSess = WinHttpOpen(L"EXOCET-NetPro/2.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0);
     if (!hSess)
     {
         snprintf(reportOut, reportCap, "WinHttpOpen failed (%lu).\r\n", GetLastError());
@@ -987,7 +987,7 @@ typedef struct
 static DWORD WINAPI p2_download_load_thread(LPVOID param)
 {
     P2LoadArg *a = (P2LoadArg *)param;
-    HINTERNET hSess = WinHttpOpen(L"WinMon-SpeedLoad/2.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0);
+    HINTERNET hSess = WinHttpOpen(L"EXOCET-SpeedLoad/2.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0);
     BYTE buf[16384];
 
     if (!hSess) return 0;

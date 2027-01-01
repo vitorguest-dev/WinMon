@@ -1,5 +1,5 @@
-#ifndef WINMON_33_GAMING_POWER_AUDIO_H
-#define WINMON_33_GAMING_POWER_AUDIO_H
+#ifndef EXOCET_33_GAMING_POWER_AUDIO_H
+#define EXOCET_33_GAMING_POWER_AUDIO_H
 
 #define ID_GAMING_POWER_LAB 1033
 
@@ -42,4 +42,4 @@ void GamingPower_GetPowerSnapshot(PowerBatterySnapshot *out);
 int  GamingPower_IsFpsActive(void);
 void GamingPower_ToggleFpsMonitor(void);
 
-#endif /* WINMON_33_GAMING_POWER_AUDIO_H */
+#endif /* EXOCET_33_GAMING_POWER_AUDIO_H */

@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 
 #define IDC_SEC_TAB_PRIV     8701
@@ -1261,7 +1261,7 @@ static LRESULT CALLBACK SecurityInspWndProc(HWND hwnd, UINT msg, WPARAM wParam, 
             {
                 if (g_secMode != 1 || sel < 0 || sel >= g_secTrustCount)
                 {
-                    MessageBoxA(hwnd, "Select a process row first.", "WinMon Security", MB_OK | MB_ICONINFORMATION);
+                    MessageBoxA(hwnd, "Select a process row first.", "EXOCET Security", MB_OK | MB_ICONINFORMATION);
                     return 0;
                 }
                 {
@@ -1297,7 +1297,7 @@ static LRESULT CALLBACK SecurityInspWndProc(HWND hwnd, UINT msg, WPARAM wParam, 
                     }
                     else
                     {
-                        MessageBoxA(hwnd, "Could not compute SHA-256 for this executable.", "WinMon Security", MB_OK | MB_ICONWARNING);
+                        MessageBoxA(hwnd, "Could not compute SHA-256 for this executable.", "EXOCET Security", MB_OK | MB_ICONWARNING);
                     }
                 }
                 return 0;
@@ -1329,7 +1329,7 @@ static LRESULT CALLBACK SecurityInspWndProc(HWND hwnd, UINT msg, WPARAM wParam, 
                 {
                     char msg[200];
                     snprintf(msg, sizeof(msg), "Terminate %s (PID %lu)?", name, (unsigned long)pid);
-                    if (MessageBoxA(hwnd, msg, "WinMon Security", MB_YESNO | MB_ICONWARNING) == IDYES)
+                    if (MessageBoxA(hwnd, msg, "EXOCET Security", MB_YESNO | MB_ICONWARNING) == IDYES)
                     {
                         HANDLE hp = OpenProcess(PROCESS_TERMINATE, FALSE, pid);
                         if (hp && TerminateProcess(hp, 0))
@@ -1340,7 +1340,7 @@ static LRESULT CALLBACK SecurityInspWndProc(HWND hwnd, UINT msg, WPARAM wParam, 
                         else
                         {
                             if (hp) CloseHandle(hp);
-                            MessageBoxA(hwnd, "Access denied terminating process.", "WinMon Security", MB_OK | MB_ICONWARNING);
+                            MessageBoxA(hwnd, "Access denied terminating process.", "EXOCET Security", MB_OK | MB_ICONWARNING);
                         }
                     }
                 }
@@ -1372,7 +1372,7 @@ void SecurityInspector_Open(HWND hwndPai, int initialMode, DWORD inspectPid, con
         wc.lpfnWndProc = SecurityInspWndProc;
         wc.hInstance = GetModuleHandle(NULL);
         wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-        wc.lpszClassName = "WinMonSecurityInspClass";
+        wc.lpszClassName = "ExocetSecurityInspClass";
         if (RegisterClassA(&wc))
             clsReg = 1;
     }
@@ -1389,8 +1389,8 @@ void SecurityInspector_Open(HWND hwndPai, int initialMode, DWORD inspectPid, con
     {
         hSecDlg = CreateWindowExA(
             0,
-            "WinMonSecurityInspClass",
-            "WinMon - Security & Privacy Inspector",
+            "ExocetSecurityInspClass",
+            "EXOCET - Security & Privacy Inspector",
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT, CW_USEDEFAULT, 820, 520,
             hwndPai, NULL, GetModuleHandle(NULL), NULL);

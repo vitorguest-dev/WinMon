@@ -1,5 +1,5 @@
-#ifndef WINMON_28_LATENCY_AND_PROC_INSPECTOR_H
-#define WINMON_28_LATENCY_AND_PROC_INSPECTOR_H
+#ifndef EXOCET_28_LATENCY_AND_PROC_INSPECTOR_H
+#define EXOCET_28_LATENCY_AND_PROC_INSPECTOR_H
 
 #define ID_LATENCY_MONITOR   1028
 
@@ -9,4 +9,4 @@ void LatencyMonitor_Cleanup(void);
 void DeepProcInspector_Open(HWND hwndParent, DWORD pid, const char *exeName);
 void DeepProcInspector_Cleanup(void);
 
-#endif /* WINMON_28_LATENCY_AND_PROC_INSPECTOR_H */
+#endif /* EXOCET_28_LATENCY_AND_PROC_INSPECTOR_H */

@@ -1,5 +1,5 @@
-#ifndef WINMON_07_PANELS_AND_EVENTS_H
-#define WINMON_07_PANELS_AND_EVENTS_H
+#ifndef EXOCET_07_PANELS_AND_EVENTS_H
+#define EXOCET_07_PANELS_AND_EVENTS_H
 
 void RedeLocalMostrar(int visivel);
 void RedeLocalRedimensionar(int x, int y, int w, int h);
@@ -15,4 +15,4 @@ void RedimensionarDefinicoes(const RECT *content);
 void CriarPainelDefinicoes(HWND hwndPai);
 void CriarAbas(HWND hwnd);
 
-#endif /* WINMON_07_PANELS_AND_EVENTS_H */
+#endif /* EXOCET_07_PANELS_AND_EVENTS_H */

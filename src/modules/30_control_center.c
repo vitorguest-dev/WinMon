@@ -1,8 +1,8 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* ========================================================================= */
 /* 30_control_center.c                                                       */
-/*   WinMon: Windows Internals Control Center (Ctrl+U)                       */
+/*   EXOCET: Windows Internals Control Center (Ctrl+U)                       */
 /*   4-tab read-only deep system auditing workstation:                       */
 /*     Tab 0: Kernel Drivers & Loaded Modules (EnumDeviceDrivers)            */
 /*     Tab 1: Scheduled Tasks & Persistence Auditor (XML heuristic scanner)  */
@@ -10,7 +10,7 @@
 /*     Tab 3: System Posture, Hosts File & Environment Auditor               */
 /* ========================================================================= */
 
-#define CC_WND_CLASS        "WinMonControlCenterClass"
+#define CC_WND_CLASS        "ExocetControlCenterClass"
 #define CC_TAB_COUNT        4
 #define CC_MAX_USB_LOG      128
 
@@ -693,7 +693,7 @@ static void CcRefreshActiveTab(void)
 static void CcExportCurrent(HWND hwnd)
 {
     OPENFILENAMEA ofn;
-    char path[MAX_PATH] = "winmon_control_center.csv";
+    char path[MAX_PATH] = "exocet_control_center.csv";
     FILE *fp = NULL;
 
     ZeroMemory(&ofn, sizeof(ofn));
@@ -735,7 +735,7 @@ static void CcExportCurrent(HWND hwnd)
         }
     }
     fclose(fp);
-    MessageBoxA(hwnd, "Control Center report exported.", "WinMon Control Center", MB_OK | MB_ICONINFORMATION);
+    MessageBoxA(hwnd, "Control Center report exported.", "EXOCET Control Center", MB_OK | MB_ICONINFORMATION);
 }
 
 static void CcLayout(HWND hwnd)
@@ -904,7 +904,7 @@ void ControlCenter_Open(HWND hwndParent, int initialTab)
     }
 
     g_hCcWnd = CreateWindowExA(0, CC_WND_CLASS,
-                               "WinMon Windows Internals Control Center",
+                               "EXOCET Windows Internals Control Center",
                                WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_VISIBLE,
                                CW_USEDEFAULT, CW_USEDEFAULT, 980, 620,
                                hwndParent, NULL, GetModuleHandleA(NULL), NULL);

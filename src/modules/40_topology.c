@@ -1,9 +1,9 @@
-#include "../winmon.h"
+#include "../exocet.h"
 #include <winsvc.h>
 
 /* ========================================================================= */
 /* 40_topology.c                                                             */
-/*   WinMon Topology & Graph Explorer (Tab 16 + Pop-Out Tab Support)         */
+/*   EXOCET Topology & Graph Explorer (Tab 16 + Pop-Out Tab Support)         */
 /*   Base Graph Engine:                                                      */
 /*     - Cursor-centered zoom, pan, node hit-test, drag-to-pin, Fit-to-View  */
 /*     - 3 interchangeable layouts: Radial, Hierarchical Tree/DAG, Force     */
@@ -18,7 +18,7 @@
 /*     4. IPC & Local Loopback (127.0.0.1/::1 Process <-> Process + Ports)   */
 /* ========================================================================= */
 
-#define TOPO_WND_CLASS   "WinMonTopologyPanelClass"
+#define TOPO_WND_CLASS   "ExocetTopologyPanelClass"
 #define TOPO_TIMER_ANIM  9840
 #define TOPO_MAX_NODES   280
 #define TOPO_MAX_EDGES   640
@@ -1504,7 +1504,7 @@ static void TopoControlService(HWND hwnd, const char *svcName, int action)
     if (!hs)
     {
         CloseServiceHandle(scm);
-        MessageBoxA(hwnd, "Access denied opening service. Try running WinMon as Administrator.",
+        MessageBoxA(hwnd, "Access denied opening service. Try running EXOCET as Administrator.",
                     "Service Control", MB_OK | MB_ICONWARNING);
         return;
     }
@@ -1999,7 +1999,7 @@ static void TopoExportTextGraph(HWND hwnd, int isMermaid)
     FILE *f = NULL;
     int i;
 
-    snprintf(path, sizeof(path), isMermaid ? "winmon_topology.mmd" : "winmon_topology.dot");
+    snprintf(path, sizeof(path), isMermaid ? "exocet_topology.mmd" : "exocet_topology.dot");
     ZeroMemory(&ofn, sizeof(ofn));
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = hwnd;
@@ -2040,7 +2040,7 @@ static void TopoExportTextGraph(HWND hwnd, int isMermaid)
     }
     else
     {
-        fprintf(f, "digraph WinMonTopology {\n");
+        fprintf(f, "digraph ExocetTopology {\n");
         fprintf(f, "  rankdir=LR;\n");
         fprintf(f, "  node [shape=box, style=rounded, fontname=\"Segoe UI\"];\n");
         for (i = 0; i < g_nodeCount; i++)

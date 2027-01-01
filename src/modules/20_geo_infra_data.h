@@ -1,5 +1,5 @@
-#ifndef WINMON_20_GEO_INFRA_DATA_H
-#define WINMON_20_GEO_INFRA_DATA_H
+#ifndef EXOCET_20_GEO_INFRA_DATA_H
+#define EXOCET_20_GEO_INFRA_DATA_H
 
 /* ------------------------------------------------------------------------- */
 /* Major Global Servers: Hyperscale Cloud Regions, IXPs & Root Clusters      */
@@ -147,4 +147,4 @@ static const GeoSatelliteDef kGeoSatellites[] = {
 };
 #define GEO_SATELLITE_COUNT ((int)(sizeof(kGeoSatellites) / sizeof(kGeoSatellites[0])))
 
-#endif /* WINMON_20_GEO_INFRA_DATA_H */
+#endif /* EXOCET_20_GEO_INFRA_DATA_H */

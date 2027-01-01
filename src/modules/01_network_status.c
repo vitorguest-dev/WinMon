@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 
 #define PING_JANELA 60
@@ -91,7 +91,7 @@ static void PingGuardarAlvo(void)
     HKEY hk;
     DWORD v = (DWORD)g_pingAlvoIdx;
 
-    if (RegCreateKeyExA(HKEY_CURRENT_USER, "Software\\WinMon\\Ping", 0, NULL, 0,
+    if (RegCreateKeyExA(HKEY_CURRENT_USER, "Software\\EXOCET\\Ping", 0, NULL, 0,
                         KEY_SET_VALUE, NULL, &hk, NULL) == ERROR_SUCCESS)
     {
         RegSetValueExA(hk, "Alvo", 0, REG_DWORD, (BYTE *)&v, sizeof(v));
@@ -104,7 +104,7 @@ static void PingCarregarAlvo(void)
     HKEY hk;
     DWORD v = 0, sz = sizeof(v), t = 0;
 
-    if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\WinMon\\Ping", 0,
+    if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\EXOCET\\Ping", 0,
                       KEY_QUERY_VALUE, &hk) == ERROR_SUCCESS)
     {
         if (RegQueryValueExA(hk, "Alvo", NULL, &t, (BYTE *)&v, &sz) == ERROR_SUCCESS &&
@@ -346,7 +346,7 @@ static DWORD WINAPI PingWifiThread(LPVOID arg)
     unsigned long env = 0, rec = 0;
     BYTE janela[PING_JANELA];
     int jPos = 0, jCount = 0;
-    static const char payload[] = "WinMon ping 0123456789abcde";
+    static const char payload[] = "EXOCET ping 0123456789abcde";
 
     (void)arg;
     memset(janela, 0, sizeof(janela));
@@ -567,10 +567,10 @@ LONG_PTR g_normalExStyle = 0;
 RECT g_normalRect = {0};
 
 
-WinMonSessionStats g_session = {0};
-WinMonSample *g_sessionSamples = NULL;
+ExocetSessionStats g_session = {0};
+ExocetSample *g_sessionSamples = NULL;
 size_t g_sessionSampleCount = 0;
-WinMonMarker g_sessionMarkers[SESSION_MAX_MARKERS];
+ExocetMarker g_sessionMarkers[SESSION_MAX_MARKERS];
 size_t g_sessionMarkerCount = 0;
 CRITICAL_SECTION g_sessionLock;
 int g_sessionLockReady = 0;
@@ -768,7 +768,7 @@ unsigned g_alertHistoryRev = 0; /* incrementa a cada alteracao (refresco do dial
 
 /* Caminho absoluto para dados/config/logs:
  *   - Modo portatil: se existir "portable.txt" junto ao executavel, guarda na pasta do .exe
- *   - Modo instalado (padrao): guarda em %APPDATA%\WinMon\ (cria a pasta automaticamente)
+ *   - Modo instalado (padrao): guarda em %APPDATA%\EXOCET\ (cria a pasta automaticamente)
  *     com fallback para a pasta do executavel se %APPDATA% nao estiver disponivel. */
 void CaminhoDados(const char *nome, char *out, size_t n)
 {
@@ -797,7 +797,7 @@ void CaminhoDados(const char *nome, char *out, size_t n)
             DWORD adLen = GetEnvironmentVariableA("APPDATA", appData, (DWORD)sizeof(appData));
             if (adLen > 0 && adLen + 10 < sizeof(s_dataDir))
             {
-                snprintf(s_dataDir, sizeof(s_dataDir), "%s\\WinMon\\", appData);
+                snprintf(s_dataDir, sizeof(s_dataDir), "%s\\EXOCET\\", appData);
                 CreateDirectoryA(s_dataDir, NULL);
             }
             else
@@ -811,11 +811,11 @@ void CaminhoDados(const char *nome, char *out, size_t n)
     snprintf(out, n, "%s%s", s_dataDir, nome);
 }
 
-const char *WinMonIniPath(void)
+const char *ExocetIniPath(void)
 {
     static char s_ini[MAX_PATH] = {0};
     if (!s_ini[0])
-        CaminhoDados("winmon.ini", s_ini, sizeof(s_ini));
+        CaminhoDados("exocet.ini", s_ini, sizeof(s_ini));
     return s_ini;
 }
 

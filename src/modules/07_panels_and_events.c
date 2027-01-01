@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* 07 panels and events */
 /* ------------------------------------------------------------------------- */
@@ -6,7 +6,7 @@
 /* ------------------------------------------------------------------------- */
 
 static HWND hRedeExtras = NULL; /* botao que abre as ferramentas de rede (12_network_extras.inc) */
-static HWND hRedeNetPro = NULL; /* botao que abre o WinMon NetPro Suite (22_netpro_suite.c) */
+static HWND hRedeNetPro = NULL; /* botao que abre o EXOCET NetPro Suite (22_netpro_suite.c) */
 
 void RedeLocalMostrar(int visivel)
 {
@@ -622,7 +622,7 @@ void CriarPainelDefinicoes(HWND hwndPai)
     int i, j;
 
     hSettingsTitle = CreateWindowExA(
-        0, "STATIC", "WinMon Settings",
+        0, "STATIC", "EXOCET Settings",
         WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
         0, 0, 300, 30, hwndPai,
         (HMENU)(UINT_PTR)IDC_SETTINGS_TITLE, hInst, NULL);
@@ -713,13 +713,13 @@ void CriarAbas(HWND hwnd)
     ShowWindow(hTab, SW_HIDE);
 
     hAppTitle = CreateWindowExA(
-        0, "STATIC", "WinMon",
+        0, "STATIC", "EXOCET",
         WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
         18, 14, NAV_LARGURA - 36, 26,
         hwnd, NULL, GetModuleHandle(NULL), NULL);
 
     hAppSubtitle = CreateWindowExA(
-        0, "STATIC", "Hardware Monitor",
+        0, "STATIC", "Operational Control",
         WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
         18, 38, NAV_LARGURA - 36, 18,
         hwnd, NULL, GetModuleHandle(NULL), NULL);
@@ -772,7 +772,7 @@ void CriarAbas(HWND hwnd)
     Topology_CreatePanel(hwnd);
 
     hCompact = CreateWindowExA(
-        0, "WinMonCompactClass", "",
+        0, "ExocetCompactClass", "",
         WS_CHILD | WS_VISIBLE,
         0, 0, COMPACT_WIDTH, COMPACT_HEIGHT,
         hwnd, NULL, GetModuleHandle(NULL), NULL);

@@ -1,10 +1,10 @@
-#ifndef WINMON_23_NETPRO_PHASE2_H
-#define WINMON_23_NETPRO_PHASE2_H
+#ifndef EXOCET_23_NETPRO_PHASE2_H
+#define EXOCET_23_NETPRO_PHASE2_H
 
 #include <stdint.h>
 
 /* ========================================================================= */
-/* 23_netpro_phase2.h - Phase 2 Engines for WinMon NetPro Suite              */
+/* 23_netpro_phase2.h - Phase 2 Engines for EXOCET NetPro Suite              */
 /*   - DNS Pro (Wire-protocol dig, Propagation, DoH & DNS Leak)              */
 /*   - HTTP/TLS Timing Waterfall + Headers + X.509 Inspector                 */
 /*   - Bufferbloat (A+..F) + Mini-iPerf TCP LAN Server/Client                */
@@ -54,4 +54,4 @@ void NpP2_RunIperfClient(const char *host, int port, int durationSec,
                          volatile LONG *cancelFlag,
                          NpLogCallback cb, void *ctx);
 
-#endif /* WINMON_23_NETPRO_PHASE2_H */
+#endif /* EXOCET_23_NETPRO_PHASE2_H */

@@ -1,16 +1,16 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* ========================================================================= */
 /* 36_popout_tabs.c                                                          */
-/*   Single-Instance Detachable / Pop-Out Tabs for WinMon                    */
-/*   - Reparents live WinMon tab controls (Overview, CPU, RAM, Temp, Disk,   */
+/*   Single-Instance Detachable / Pop-Out Tabs for EXOCET                    */
+/*   - Reparents live EXOCET tab controls (Overview, CPU, RAM, Temp, Disk,   */
 /*     Network, GPU, Processes, Connections/Map) into independent top-level  */
-/*     windows inside the same single WinMon process (0 duplicate polling).  */
+/*     windows inside the same single EXOCET process (0 duplicate polling).  */
 /*   - Each floating window supports resizing, Pin (Always-on-Top), and      */
 /*     seamless Re-Dock back into the main window on close or Dock click.    */
 /* ========================================================================= */
 
-#define POPOUT_WND_CLASS   "WinMonPopoutTabClass"
+#define POPOUT_WND_CLASS   "ExocetPopoutTabClass"
 #define POPOUT_MAX_TABS    NUM_ABAS
 #define POPOUT_TOPBAR_H    30
 
@@ -291,7 +291,7 @@ static LRESULT CALLBACK PopoutWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         SetBkMode(dc, TRANSPARENT);
         oldF = (HFONT)SelectObject(dc, g_fontSubheading ? g_fontSubheading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
         SetTextColor(dc, g_ui.textPrimary);
-        snprintf(hdr, sizeof(hdr), "WinMon  -  %s%s",
+        snprintf(hdr, sizeof(hdr), "EXOCET  -  %s%s",
                  (tabIdx >= 0 && tabIdx < POPOUT_MAX_TABS) ? UiNomeAbaLocalizado(tabIdx) : "Panel",
                  (tabIdx >= 0 && tabIdx < POPOUT_MAX_TABS && g_pop[tabIdx].pinned) ? "  [PINNED]" : "");
         {
@@ -390,7 +390,7 @@ void Popout_DetachTab(int tabIdx)
 
     initW = (tabIdx == 7 || tabIdx == 8 || tabIdx == 15) ? 980 : (tabIdx == 0 ? 900 : 760);
     initH = (tabIdx == 7 || tabIdx == 8 || tabIdx == 15) ? 620 : (tabIdx == 0 ? 540 : 440);
-    snprintf(title, sizeof(title), "WinMon - %s", UiNomeAbaLocalizado(tabIdx));
+    snprintf(title, sizeof(title), "EXOCET - %s", UiNomeAbaLocalizado(tabIdx));
 
     g_pop[tabIdx].pinned = 0;
     g_pop[tabIdx].hwnd = CreateWindowExA(0, POPOUT_WND_CLASS, title,

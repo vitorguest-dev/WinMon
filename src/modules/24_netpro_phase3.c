@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 #include <stdint.h>
 
 /* ========================================================================= */
@@ -246,7 +246,7 @@ void NpP3_ArpGuardLoop(volatile LONG *cancelFlag, NpP3LogCb cb, void *ctx)
                              "[%02u:%02u:%02u] CRITICAL ARP SPOOFING ALERT! Gateway %s MAC changed: %s -> %s",
                              st.wHour, st.wMinute, st.wSecond, ipStr, macOld, macNew);
                     if (cb) cb(line, 1, ctx);
-                    EnviarBalloon("WinMon ARP Guard - CRITICAL", line);
+                    EnviarBalloon("EXOCET ARP Guard - CRITICAL", line);
                     memcpy(gwMac, cur[c].mac, 6);
                 }
             }
@@ -363,7 +363,7 @@ void NpP3_RdapLookup(const char *query, char *outBuf, size_t outCap)
         swprintf(wPath, sizeof(wPath) / sizeof(wPath[0]), L"/domain/%S", query);
     }
 
-    hSess = WinHttpOpen(L"WinMon-NetPro-RDAP/3.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0);
+    hSess = WinHttpOpen(L"EXOCET-NetPro-RDAP/3.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0);
     if (!hSess)
     {
         snprintf(outBuf, outCap, "WinHttpOpen failed (%lu).\r\n", GetLastError());

@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* 11 window and entrypoint */
 /* ------------------------------------------------------------------------- */
@@ -850,7 +850,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             {
                 FecharLogCSV();
                 TtsAnunciarAcao("CSV logging stopped.");
-                MessageBoxA(hwnd, "CSV log stopped.", "WinMon", MB_OK | MB_ICONINFORMATION);
+                MessageBoxA(hwnd, "CSV log stopped.", "EXOCET", MB_OK | MB_ICONINFORMATION);
             }
             else
             {
@@ -860,7 +860,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                     char msg[MAX_PATH + 64];
                     TtsAnunciarAcao("CSV logging started.");
                     snprintf(msg, sizeof(msg), "CSV log started:\n%s", logNomeFicheiro);
-                    MessageBoxA(hwnd, msg, "WinMon", MB_OK | MB_ICONINFORMATION);
+                    MessageBoxA(hwnd, msg, "EXOCET", MB_OK | MB_ICONINFORMATION);
                 }
             }
             AtualizarDefinicoesVisibilidade();
@@ -917,7 +917,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         }
         if (LOWORD(wParam) == ID_SESSION_RESET)
         {
-            if (MessageBoxA(hwnd, "Reset current session statistics?", "WinMon", MB_YESNO | MB_ICONQUESTION) == IDYES)
+            if (MessageBoxA(hwnd, "Reset current session statistics?", "EXOCET", MB_YESNO | MB_ICONQUESTION) == IDYES)
                 SessaoResetar();
             return 0;
         }
@@ -926,7 +926,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             if (logAtivo)
             {
                 FecharLogCSV();
-                MessageBoxA(hwnd, "CSV log stopped.", "WinMon", MB_OK | MB_ICONINFORMATION);
+                MessageBoxA(hwnd, "CSV log stopped.", "EXOCET", MB_OK | MB_ICONINFORMATION);
             }
             else
             {
@@ -935,7 +935,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
                 {
                     char msg[MAX_PATH + 64];
                     snprintf(msg, sizeof(msg), "CSV log started:\n%s", logNomeFicheiro);
-                    MessageBoxA(hwnd, msg, "WinMon", MB_OK | MB_ICONINFORMATION);
+                    MessageBoxA(hwnd, msg, "EXOCET", MB_OK | MB_ICONINFORMATION);
                 }
             }
             return 0;
@@ -1060,7 +1060,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         else if ((int)wParam == HOTKEY_ID_MARKER)
         {
             SessaoAdicionarMarcador("Manual marker");
-            EnviarBalloon("WinMon", "Session marker recorded (Ctrl+Shift+M).");
+            EnviarBalloon("EXOCET", "Session marker recorded (Ctrl+Shift+M).");
             TtsAnunciarAcao("Session marker recorded.");
             if (hGraphCPU) InvalidateRect(hGraphCPU, NULL, FALSE);
             if (hGraphRAM) InvalidateRect(hGraphRAM, NULL, FALSE);
@@ -1320,7 +1320,7 @@ void ToggleCompactMode(void)
             ShowWindow(hCompact, SW_SHOW);
         }
         SetForegroundWindow(hMainWindow);
-        SetWindowTextA(hMainWindow, alertaGlobalAtivo ? "WinMon Compact [!]" : "WinMon Compact");
+        SetWindowTextA(hMainWindow, alertaGlobalAtivo ? "EXOCET Compact [!]" : "EXOCET Compact");
         AtualizarCompacto();
     }
     else
@@ -1577,7 +1577,7 @@ LRESULT CALLBACK CompactProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         SetBkMode(hdc, TRANSPARENT);
         oldFont = (HFONT)SelectObject(hdc, fSub);
 
-        /* Header strip: Status dot + WinMon + Health Badge + [Cmd] [Expand] buttons */
+        /* Header strip: Status dot + EXOCET + Health Badge + [Cmd] [Expand] buttons */
         {
             COLORREF stCol = alertaGlobalAtivo ? g_ui.alertText : g_ui.okText;
             HBRUSH db = CreateSolidBrush(stCol);
@@ -1591,7 +1591,7 @@ LRESULT CALLBACK CompactProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             {
                 RECT tr = {25, 7, 135, 27};
                 SetTextColor(hdc, alertaGlobalAtivo ? g_ui.alertText : g_ui.textPrimary);
-                DrawTextA(hdc, alertaGlobalAtivo ? "WinMon ALERT" : "WinMon Mini", -1, &tr,
+                DrawTextA(hdc, alertaGlobalAtivo ? "EXOCET ALERT" : "EXOCET Mini", -1, &tr,
                           DT_LEFT | DT_SINGLELINE | DT_VCENTER);
             }
 
@@ -1778,8 +1778,8 @@ void MostrarDialogoHistoricoAlertas(HWND hwndPai)
         SetForegroundWindow(hAlertHistory);
         return;
     }
-    hAlertHistory = CreateWindowExA(WS_EX_DLGMODALFRAME, "WinMonAlertHistoryClass",
-                                    "WinMon Alert History",
+    hAlertHistory = CreateWindowExA(WS_EX_DLGMODALFRAME, "ExocetAlertHistoryClass",
+                                    "EXOCET Alert History",
                                     WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
                                     CW_USEDEFAULT, CW_USEDEFAULT, 575, 390,
                                     hwndPai, NULL, GetModuleHandle(NULL), NULL);
@@ -1792,7 +1792,7 @@ void MostrarDialogoHistoricoAlertas(HWND hwndPai)
 /* ------------------------------------------------------------------------- */
 
 /* ------------------------------------------------------------------------- */
-/* WinMon Headless CLI & Automation Engine                         */
+/* EXOCET Headless CLI & Automation Engine                         */
 /*   Supports: --version, --help, --health, --audit [out.html]               */
 /* ------------------------------------------------------------------------- */
 
@@ -1833,7 +1833,7 @@ static LRESULT CALLBACK CreditsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
             RECT sr = {pad, y + 30, w - pad, y + 50};
             SelectObject(hdc, g_fontBrand ? g_fontBrand : g_fontHeading);
             SetTextColor(hdc, g_ui.textPrimary);
-            DrawTextA(hdc, "WinMon: Credits and Acknowledgements", -1, &tr, DT_LEFT | DT_SINGLELINE);
+            DrawTextA(hdc, "EXOCET: Credits and Acknowledgements", -1, &tr, DT_LEFT | DT_SINGLELINE);
 
             SelectObject(hdc, g_fontSmall ? g_fontSmall : g_fontBody);
             SetTextColor(hdc, g_ui.textMuted);
@@ -1894,7 +1894,7 @@ static LRESULT CALLBACK CreditsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
             SetTextColor(hdc, g_ui.textSecondary);
             DrawTextA(hdc,
                       "Thank you to everyone who shared feedback, tested builds, and inspired "
-                      "WinMon to grow into a complete native Windows workstation.",
+                      "EXOCET to grow into a complete native Windows workstation.",
                       -1, &b, DT_LEFT | DT_WORDBREAK);
         }
 
@@ -1931,18 +1931,18 @@ void MostrarDialogoCreditos(HWND hwndPai)
         SetForegroundWindow(g_hCreditsWnd);
         return;
     }
-    if (!GetClassInfoA(GetModuleHandleA(NULL), "WinMonCreditsClass", &wc))
+    if (!GetClassInfoA(GetModuleHandleA(NULL), "ExocetCreditsClass", &wc))
     {
         ZeroMemory(&wc, sizeof(wc));
         wc.lpfnWndProc = CreditsWndProc;
         wc.hInstance = GetModuleHandleA(NULL);
-        wc.lpszClassName = "WinMonCreditsClass";
+        wc.lpszClassName = "ExocetCreditsClass";
         wc.hCursor = LoadCursor(NULL, IDC_ARROW);
         wc.hbrBackground = NULL;
         RegisterClassA(&wc);
     }
-    g_hCreditsWnd = CreateWindowExA(WS_EX_DLGMODALFRAME, "WinMonCreditsClass",
-                                    "WinMon: Credits",
+    g_hCreditsWnd = CreateWindowExA(WS_EX_DLGMODALFRAME, "ExocetCreditsClass",
+                                    "EXOCET: Credits",
                                     WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
                                     CW_USEDEFAULT, CW_USEDEFAULT, 580, 500,
                                     hwndPai, NULL, GetModuleHandleA(NULL), NULL);
@@ -1950,7 +1950,7 @@ void MostrarDialogoCreditos(HWND hwndPai)
         UiApplyWindowFrame(g_hCreditsWnd);
 }
 
-static int WinMonHandleCliIfRequested(const char *cmdLine)
+static int ExocetHandleCliIfRequested(const char *cmdLine)
 {
     int isHelp, isVer, isHealth, isAudit;
     if (!cmdLine || !cmdLine[0])
@@ -1973,19 +1973,19 @@ static int WinMonHandleCliIfRequested(const char *cmdLine)
 
     if (isVer && !isHelp && !isHealth && !isAudit)
     {
-        printf("WinMon Native C11/Win32 System Workstation\n");
+        printf("EXOCET: EXtended Operational Control and Evaluation Tool (Native C11/Win32)\n");
         return 1;
     }
 
     if (isHelp)
     {
-        printf("WinMon CLI\n");
+        printf("EXOCET CLI\n");
         printf("Usage:\n");
-        printf("  WinMon.exe                     Launch interactive desktop workstation\n");
-        printf("  WinMon.exe --overlay           Launch with HUD Overlay enabled\n");
-        printf("  WinMon.exe --version           Print version information and exit\n");
-        printf("  WinMon.exe --health            Print instant JSON hardware health snapshot\n");
-        printf("  WinMon.exe --audit [file.html] Generate self-contained HTML system audit report\n");
+        printf("  EXOCET.exe                     Launch interactive desktop workstation\n");
+        printf("  EXOCET.exe --overlay           Launch with HUD Overlay enabled\n");
+        printf("  EXOCET.exe --version           Print version information and exit\n");
+        printf("  EXOCET.exe --health            Print instant JSON hardware health snapshot\n");
+        printf("  EXOCET.exe --audit [file.html] Generate self-contained HTML system audit report\n");
         return 1;
     }
 
@@ -2005,7 +2005,7 @@ static int WinMonHandleCliIfRequested(const char *cmdLine)
             drvCnt = drvBytes / sizeof(LPVOID);
 
         printf("{\n"
-               "  \"product\": \"WinMon\",\n"
+               "  \"product\": \"EXOCET\",\n"
                "  \"edition\": \"Definitive\",\n"
                "  \"logical_cpus\": %lu,\n"
                "  \"ram_load_pct\": %lu,\n"
@@ -2025,7 +2025,7 @@ static int WinMonHandleCliIfRequested(const char *cmdLine)
 
     if (isAudit)
     {
-        char outPath[MAX_PATH] = "winmon_audit.html";
+        char outPath[MAX_PATH] = "exocet_audit.html";
         const char *p = strstr(cmdLine, "--audit");
         FILE *fp = NULL;
         MEMORYSTATUSEX ms;
@@ -2085,12 +2085,12 @@ static int WinMonHandleCliIfRequested(const char *cmdLine)
             int i;
             fprintf(fp,
                 "<!DOCTYPE html><html><head><meta charset='utf-8'>"
-                "<title>WinMon System Audit Report</title>"
+                "<title>EXOCET System Audit Report</title>"
                 "<style>body{font-family:'Segoe UI',sans-serif;background:#0f141c;color:#e2e8f0;margin:28px;}"
                 "h1{color:#38bdf8;} .card{background:#18202c;border:1px solid #2b3648;border-radius:10px;padding:16px;margin-bottom:16px;}"
                 "table{width:100%%;border-collapse:collapse;} th,td{padding:8px;border-bottom:1px solid #263040;text-align:left;}"
                 "th{color:#93c5fd;}</style></head><body>"
-                "<h1>WinMon Definitive Edition System Audit</h1>"
+                "<h1>EXOCET: EXtended Operational Control and Evaluation Tool System Audit</h1>"
                 "<p>Generated %04d-%02d-%02d %02d:%02d:%02d</p>"
                 "<div class='card'><h2>Hardware &amp; Security Posture</h2><table>"
                 "<tr><th>Logical CPUs</th><td>%lu</td></tr>"
@@ -2128,7 +2128,7 @@ static int WinMonHandleCliIfRequested(const char *cmdLine)
             }
             fprintf(fp, "</table></div></body></html>");
             fclose(fp);
-            printf("WinMon audit report written to: %s\n", outPath);
+            printf("EXOCET audit report written to: %s\n", outPath);
         }
         return 1;
     }
@@ -2175,7 +2175,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
     (void)hPrevInstance;
 
-    if (WinMonHandleCliIfRequested(lpCmdLine))
+    if (ExocetHandleCliIfRequested(lpCmdLine))
         return 0;
 
     /* Restrict DLL search order to System32 to prevent local DLL hijacking */
@@ -2195,7 +2195,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                         strstr(lpCmdLine, "-overlay") != NULL));
 
     hInstanceMutex = CreateMutexW(
-        NULL, TRUE, L"Local\\WinMon-HardwareMonitor-V6");
+        NULL, TRUE, L"Local\\EXOCET-OperationalControl-V6");
 
     if (!hInstanceMutex || GetLastError() == ERROR_ALREADY_EXISTS)
     {
@@ -2226,7 +2226,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         ZeroMemory(&compactClass, sizeof(compactClass));
         compactClass.lpfnWndProc = CompactProc;
         compactClass.hInstance = hInstance;
-        compactClass.lpszClassName = "WinMonCompactClass";
+        compactClass.lpszClassName = "ExocetCompactClass";
         compactClass.hCursor = LoadCursor(NULL, IDC_ARROW);
         compactClass.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
         RegisterClassA(&compactClass);
@@ -2237,7 +2237,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         ZeroMemory(&alertClass, sizeof(alertClass));
         alertClass.lpfnWndProc = AlertHistoryProc;
         alertClass.hInstance = hInstance;
-        alertClass.lpszClassName = "WinMonAlertHistoryClass";
+        alertClass.lpszClassName = "ExocetAlertHistoryClass";
         alertClass.hCursor = LoadCursor(NULL, IDC_ARROW);
         alertClass.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
         RegisterClassA(&alertClass);
@@ -2281,7 +2281,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
     hwnd = CreateWindowExA(
         0, CLASS_NAME,
-        "WinMon Definitive Edition",
+        "EXOCET: EXtended Operational Control and Evaluation Tool",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU |
             WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT,

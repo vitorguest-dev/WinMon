@@ -1,5 +1,5 @@
-#ifndef WINMON_19_REMOTE_DASHBOARD_H
-#define WINMON_19_REMOTE_DASHBOARD_H
+#ifndef EXOCET_19_REMOTE_DASHBOARD_H
+#define EXOCET_19_REMOTE_DASHBOARD_H
 
 #define ID_REMOTE_DASH       1022
 #define ID_WEBHOOK_CONFIG    1035
@@ -18,4 +18,4 @@ void Webhook_SaveConfig(void);
 void Webhook_SendAsync(const char *category, const char *title, const char *message, int forceBypassCooldown);
 void Webhook_OpenConfigDialog(HWND hwndParent);
 
-#endif /* WINMON_19_REMOTE_DASHBOARD_H */
+#endif /* EXOCET_19_REMOTE_DASHBOARD_H */

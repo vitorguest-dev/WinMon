@@ -1,5 +1,5 @@
-#ifndef WINMON_25_COMMAND_PALETTE_AND_HEALTH_H
-#define WINMON_25_COMMAND_PALETTE_AND_HEALTH_H
+#ifndef EXOCET_25_COMMAND_PALETTE_AND_HEALTH_H
+#define EXOCET_25_COMMAND_PALETTE_AND_HEALTH_H
 
 #define ID_COMMAND_PALETTE   1025
 #define ID_AUTOPILOT_SUITE   1026
@@ -57,4 +57,4 @@ int  HealthEngine_DetectMemoryLeaks(HealthLeakSuspect *out, int maxCount);
 void CommandPalette_Open(HWND hwndParent);
 void CommandPalette_Cleanup(void);
 
-#endif /* WINMON_25_COMMAND_PALETTE_AND_HEALTH_H */
+#endif /* EXOCET_25_COMMAND_PALETTE_AND_HEALTH_H */

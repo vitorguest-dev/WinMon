@@ -1,10 +1,10 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /*
- * WinMon - Windows Services Monitor
+ * EXOCET - Windows Services Monitor
  *
  * Monitorização de serviços Windows através do SCM.
- * Compatível com a estrutura monolítica do WinMon.
+ * Compatível com a estrutura monolítica do EXOCET.
  *
  * Utiliza as estruturas, IDs e handles já declarados
  * no ficheiro principal.
@@ -713,7 +713,7 @@ void WM_ServicesCreatePanel(HWND hwndPai)
         MessageBoxA(
             hwndPai,
             "Could not create all controls for the Services tab.",
-            "WinMon",
+            "EXOCET",
             MB_OK | MB_ICONERROR);
     }
 }
@@ -991,10 +991,10 @@ static void WM_SvcShowError(HWND owner, DWORD code)
         (unsigned long)code,
         sys,
         (code == ERROR_ACCESS_DENIED)
-            ? "\nRun WinMon as administrator."
+            ? "\nRun EXOCET as administrator."
             : "");
 
-    MessageBoxA(owner, msg, "WinMon - Services", MB_OK | MB_ICONWARNING);
+    MessageBoxA(owner, msg, "EXOCET - Services", MB_OK | MB_ICONWARNING);
 }
 
 /* Acrescenta texto formatado ao fim de buf sem estourar o tamanho. */
@@ -1313,7 +1313,7 @@ static void WM_SvcSetStartType(HWND owner, WinServiceInfo *svc, DWORD type)
         if (MessageBoxA(
                 owner,
                 "Disabling this service prevents it from starting.\n\nContinue?",
-                "WinMon - Services",
+                "EXOCET - Services",
                 MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
             return;
     }
@@ -1375,7 +1375,7 @@ static void WM_SvcKillProcess(HWND owner, const WinServiceInfo *svc)
         (unsigned long)svc->processId);
 
     if (MessageBoxA(
-            owner, msg, "WinMon - Services",
+            owner, msg, "EXOCET - Services",
             MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
         return;
 
@@ -1404,7 +1404,7 @@ static void WM_SvcOpenFolder(HWND owner, const WinServiceInfo *svc)
     {
         MessageBoxA(
             owner, "Could not locate the service executable file.",
-            "WinMon - Services", MB_OK | MB_ICONINFORMATION);
+            "EXOCET - Services", MB_OK | MB_ICONINFORMATION);
         return;
     }
 
@@ -1544,7 +1544,7 @@ static void WM_SvcShowDetails(HWND owner, WinServiceInfo *svc)
     if (scm != NULL)
         CloseServiceHandle(scm);
 
-    MessageBoxA(owner, text, "WinMon - Service Details",
+    MessageBoxA(owner, text, "EXOCET - Service Details",
                 MB_OK | MB_ICONINFORMATION);
 }
 

@@ -1,5 +1,5 @@
-#ifndef WINMON_02_UTILITIES_AND_COLLECTION_H
-#define WINMON_02_UTILITIES_AND_COLLECTION_H
+#ifndef EXOCET_02_UTILITIES_AND_COLLECTION_H
+#define EXOCET_02_UTILITIES_AND_COLLECTION_H
 
 void EnviarBalloon(const char *titulo, const char *msg);
 void AlertaLimparFicheiro(void);
@@ -26,4 +26,4 @@ void MonitorarProcessos(char *buffer, size_t size, size_t *offset);
 typedef enum GraphType GraphType;
 void DesenharBotaoNavegacao(const DRAWITEMSTRUCT *dis);
 
-#endif /* WINMON_02_UTILITIES_AND_COLLECTION_H */
+#endif /* EXOCET_02_UTILITIES_AND_COLLECTION_H */

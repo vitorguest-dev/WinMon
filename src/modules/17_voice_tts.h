@@ -1,5 +1,5 @@
-#ifndef WINMON_17_VOICE_TTS_H
-#define WINMON_17_VOICE_TTS_H
+#ifndef EXOCET_17_VOICE_TTS_H
+#define EXOCET_17_VOICE_TTS_H
 
 #define ID_VOICE_COMMS 1036
 
@@ -33,4 +33,4 @@ int TtsIsPttListening(void);
 int TtsHasActiveHudCaption(void);
 int TtsGetHudCaption(char *outBuf, size_t outSize, int *isListeningOut, int *isAlertOut);
 
-#endif /* WINMON_17_VOICE_TTS_H */
+#endif /* EXOCET_17_VOICE_TTS_H */

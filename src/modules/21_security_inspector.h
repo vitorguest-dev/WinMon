@@ -1,5 +1,5 @@
-#ifndef WINMON_21_SECURITY_INSPECTOR_H
-#define WINMON_21_SECURITY_INSPECTOR_H
+#ifndef EXOCET_21_SECURITY_INSPECTOR_H
+#define EXOCET_21_SECURITY_INSPECTOR_H
 
 #define ID_SECURITY_INSP     1023
 extern HWND hBtnSecurity;
@@ -10,4 +10,4 @@ void SecurityInspector_Tick(void);
 void SecurityInspector_Open(HWND hwndPai, int initialMode, DWORD inspectPid, const char *inspectExe);
 void SecurityInspector_Cleanup(void);
 
-#endif /* WINMON_21_SECURITY_INSPECTOR_H */
+#endif /* EXOCET_21_SECURITY_INSPECTOR_H */

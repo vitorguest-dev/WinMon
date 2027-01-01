@@ -1,5 +1,5 @@
-#ifndef WINMON_10_OVERLAY_H
-#define WINMON_10_OVERLAY_H
+#ifndef EXOCET_10_OVERLAY_H
+#define EXOCET_10_OVERLAY_H
 
 void InicializarPerfisOverlay(void);
 void GravarPerfisOverlay(void);
@@ -21,4 +21,4 @@ void AtivarAlertaOverlay(void);
 void AtualizarOverlay(void);
 void AtualizarMonitor();
 
-#endif /* WINMON_10_OVERLAY_H */
+#endif /* EXOCET_10_OVERLAY_H */

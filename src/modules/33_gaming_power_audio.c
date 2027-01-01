@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 #include <evntrace.h>
 #include <evntcons.h>
 #include <batclass.h>
@@ -38,7 +38,7 @@ static const GUID kGuidDxgiProvider =
 static const GUID kGuidD3d9Provider =
     {0x783aca0a, 0x790e, 0x4d7f, {0x84, 0x51, 0xaa, 0x85, 0x05, 0x11, 0xc6, 0xb9}};
 
-#define GP_ETW_SESSION_NAME "WinMonDxgiFpsSession"
+#define GP_ETW_SESSION_NAME "ExocetDxgiFpsSession"
 
 static CRITICAL_SECTION g_gpLock;
 static int g_gpLockReady = 0;
@@ -109,7 +109,7 @@ static void WINAPI GpEtwEventCallback(PEVENT_RECORD ev)
             GetWindowThreadProcessId(fg, &fgPid);
         if (fgPid > 4 && ev->EventHeader.ProcessId != fgPid)
         {
-            /* Allow if foreground has no frames yet and this isn't WinMon itself */
+            /* Allow if foreground has no frames yet and this isn't EXOCET itself */
             if (ev->EventHeader.ProcessId == GetCurrentProcessId())
                 return;
             if (g_fpsFocusPid == fgPid && (GetTickCount64() - g_fpsLastFrameTick) < 1500ULL)
@@ -231,7 +231,7 @@ static DWORD WINAPI GpFpsEtwThread(LPVOID param)
         g_fpsSnap.elevatedOk = 0;
         if (st == ERROR_ACCESS_DENIED)
             strncpy_s(g_fpsSnap.status, sizeof(g_fpsSnap.status),
-                      "Access Denied - Run WinMon as Administrator for ETW DXGI FPS capture", _TRUNCATE);
+                      "Access Denied - Run EXOCET as Administrator for ETW DXGI FPS capture", _TRUNCATE);
         else
             snprintf(g_fpsSnap.status, sizeof(g_fpsSnap.status),
                      "ETW StartTrace failed (error %lu)", (unsigned long)st);
@@ -836,12 +836,12 @@ static void GpExportFpsCsv(HWND hwnd)
     int i, n;
 
     GetLocalTime(&st);
-    snprintf(fname, sizeof(fname), "winmon_frametime_%04d%02d%02d_%02d%02d%02d.csv",
+    snprintf(fname, sizeof(fname), "exocet_frametime_%04d%02d%02d_%02d%02d%02d.csv",
              st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     CaminhoDados(fname, path, sizeof(path));
     if (fopen_s(&fp, path, "w") != 0 || !fp)
     {
-        MessageBoxA(hwnd, "Could not export frame-time CSV.", "WinMon", MB_OK | MB_ICONERROR);
+        MessageBoxA(hwnd, "Could not export frame-time CSV.", "EXOCET", MB_OK | MB_ICONERROR);
         return;
     }
 
@@ -861,7 +861,7 @@ static void GpExportFpsCsv(HWND hwnd)
     {
         char msg[MAX_PATH + 64];
         snprintf(msg, sizeof(msg), "Exported %d frame-time samples to:\n%s", n, path);
-        MessageBoxA(hwnd, msg, "WinMon Gaming Lab", MB_OK | MB_ICONINFORMATION);
+        MessageBoxA(hwnd, msg, "EXOCET Gaming Lab", MB_OK | MB_ICONINFORMATION);
     }
 }
 
@@ -1284,7 +1284,7 @@ static LRESULT CALLBACK GamingPowerWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARA
             RECT tr = {20, 12, rc.right - 20, 42};
             SelectObject(dc, g_fontHeading ? g_fontHeading : (HFONT)GetStockObject(DEFAULT_GUI_FONT));
             SetTextColor(dc, g_ui.textPrimary);
-            DrawTextA(dc, "WinMon Gaming, Power & Audio Lab", -1, &tr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+            DrawTextA(dc, "EXOCET Gaming, Power & Audio Lab", -1, &tr, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
         }
 
         if (g_gpTab == GP_TAB_FPS)
@@ -1378,7 +1378,7 @@ void GamingPower_Open(HWND hwndParent, int initialTab)
         wc.lpfnWndProc = GamingPowerWndProc;
         wc.hInstance = GetModuleHandle(NULL);
         wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-        wc.lpszClassName = "WinMonGamingPowerLabClass";
+        wc.lpszClassName = "ExocetGamingPowerLabClass";
         if (RegisterClassA(&wc))
             clsReg = 1;
     }
@@ -1395,8 +1395,8 @@ void GamingPower_Open(HWND hwndParent, int initialTab)
     }
 
     g_hGpWnd = CreateWindowExA(
-        0, "WinMonGamingPowerLabClass",
-        "WinMon - Gaming, Power & Audio Lab (Ctrl+Y)",
+        0, "ExocetGamingPowerLabClass",
+        "EXOCET - Gaming, Power & Audio Lab (Ctrl+Y)",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 880, 600,
         hwndParent, NULL, GetModuleHandle(NULL), NULL);

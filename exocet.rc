@@ -1,4 +1,4 @@
 /* Embute o icone da aplicacao e o manifesto UAC no executavel.
  * ID 101 = icone principal; RT_MANIFEST (24) com ID 1 = manifesto de aplicacao. */
-101 ICON "winmon.ico"
-1 24 "winmon.manifest"
+101 ICON "exocet.ico"
+1 24 "exocet.manifest"

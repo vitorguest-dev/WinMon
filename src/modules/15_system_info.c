@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* 15 system info: aba "Sistema" (SO, BIOS, placa-mae, CPU, modulos de RAM e GPU).
  *

@@ -1,5 +1,5 @@
-#ifndef WINMON_20_GEO_RADAR_FIREWALL_H
-#define WINMON_20_GEO_RADAR_FIREWALL_H
+#ifndef EXOCET_20_GEO_RADAR_FIREWALL_H
+#define EXOCET_20_GEO_RADAR_FIREWALL_H
 
 #ifndef IDC_CX_GEO_TOGGLE
 #define IDC_CX_GEO_TOGGLE   6055
@@ -25,4 +25,4 @@ void GeoRadar_Layout(int cx, int cy, int cw, int ch, int barH, int xBtn);
 void GeoRadar_PaletteAction(int action);
 void GeoRadar_Cleanup(void);
 
-#endif /* WINMON_20_GEO_RADAR_FIREWALL_H */
+#endif /* EXOCET_20_GEO_RADAR_FIREWALL_H */

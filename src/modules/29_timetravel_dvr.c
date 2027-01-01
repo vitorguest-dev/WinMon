@@ -1,18 +1,18 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* ========================================================================= */
 /* 29_timetravel_dvr.c                                                       */
-/*   WinMon: Time-Travel DVR & Black-Box Flight Recorder (Ctrl+T)            */
+/*   EXOCET: Time-Travel DVR & Black-Box Flight Recorder (Ctrl+T)            */
 /*   - Always-on 3600-frame ring buffer (1 full hour at 1s interval)         */
 /*   - Interactive GDI 4-lane timeline scrubber + playback (1x/2x/5x/10x)    */
 /*   - Anomaly & manual bookmark jump navigation                             */
 /*   - Side-by-side Frame A vs Frame B forensic delta diff                   */
-/*   - Export/Import .wmdvr CSV & self-contained HTML Incident Bundle        */
+/*   - Export/Import .ecdvr CSV & self-contained HTML Incident Bundle        */
 /* ========================================================================= */
 
 #define DVR_MAX_FRAMES   3600
 #define DVR_TOP_PROCS    4
-#define DVR_WND_CLASS    "WinMonTimeTravelDvrClass"
+#define DVR_WND_CLASS    "ExocetTimeTravelDvrClass"
 #define DVR_TIMER_PLAY   9201
 
 #define IDC_DVR_REC      9210
@@ -272,13 +272,13 @@ void Dvr_Tick(void)
 }
 
 /* ------------------------------------------------------------------------- */
-/* Export / Import .wmdvr CSV & HTML Incident Report                         */
+/* Export / Import .ecdvr CSV & HTML Incident Report                         */
 /* ------------------------------------------------------------------------- */
 
 static void DvrExportCsv(HWND hwnd)
 {
     OPENFILENAMEA ofn;
-    char path[MAX_PATH] = "winmon_flight_recorder.wmdvr.csv";
+    char path[MAX_PATH] = "exocet_flight_recorder.ecdvr.csv";
     FILE *fp = NULL;
     int i;
 
@@ -293,7 +293,7 @@ static void DvrExportCsv(HWND hwnd)
     ofn.hwndOwner = hwnd;
     ofn.lpstrFile = path;
     ofn.nMaxFile = sizeof(path);
-    ofn.lpstrFilter = "WinMon DVR CSV (*.csv)\0*.csv\0All Files (*.*)\0*.*\0";
+    ofn.lpstrFilter = "EXOCET DVR CSV (*.csv)\0*.csv\0All Files (*.*)\0*.*\0";
     ofn.lpstrDefExt = "csv";
     ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST;
     if (!GetSaveFileNameA(&ofn))
@@ -337,7 +337,7 @@ static void DvrLoadCsv(HWND hwnd)
     ofn.hwndOwner = hwnd;
     ofn.lpstrFile = path;
     ofn.nMaxFile = sizeof(path);
-    ofn.lpstrFilter = "WinMon DVR CSV (*.csv)\0*.csv\0All Files (*.*)\0*.*\0";
+    ofn.lpstrFilter = "EXOCET DVR CSV (*.csv)\0*.csv\0All Files (*.*)\0*.*\0";
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
     if (!GetOpenFileNameA(&ofn))
         return;
@@ -458,7 +458,7 @@ static void DvrExportHtmlReport(HWND hwnd)
         if (n < 1) n = 1;
         fprintf(fp,
             "<!DOCTYPE html><html><head><meta charset='utf-8'>"
-            "<title>WinMon DVR Incident Report</title>"
+            "<title>EXOCET DVR Incident Report</title>"
             "<style>body{font-family:'Segoe UI',sans-serif;background:#0f141c;color:#e2e8f0;margin:28px;}"
             "h1{color:#60a5fa;margin-bottom:4px;} .sub{color:#94a3b8;margin-bottom:20px;}"
             ".cards{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:22px;}"
@@ -468,7 +468,7 @@ static void DvrExportHtmlReport(HWND hwnd)
             "th,td{padding:8px 10px;border-bottom:1px solid #263040;text-align:left;font-size:13px;}"
             "th{background:#1f2937;color:#93c5fd;} .anom{color:#f87171;font-weight:600;} .bm{color:#38bdf8;font-weight:600;}"
             "</style></head><body>"
-            "<h1>WinMon Time-Travel DVR Incident Bundle</h1>"
+            "<h1>EXOCET Time-Travel DVR Incident Bundle</h1>"
             "<div class='sub'>Frames #%d to #%d (%d samples) &bull; Generated %04d-%02d-%02d %02d:%02d:%02d</div>"
             "<div class='cards'>"
             "<div class='card'><div class='lbl'>Avg / Peak CPU</div><div class='val'>%.1f%% / %.1f%%</div></div>"
@@ -1097,7 +1097,7 @@ void Dvr_Open(HWND hwndParent)
         RegisterClassA(&wc);
     }
     g_hDvrWnd = CreateWindowExA(0, DVR_WND_CLASS,
-                                "WinMon Time-Travel DVR & Black-Box Flight Recorder",
+                                "EXOCET Time-Travel DVR & Black-Box Flight Recorder",
                                 WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_VISIBLE,
                                 CW_USEDEFAULT, CW_USEDEFAULT, 1020, 620,
                                 hwndParent, NULL, GetModuleHandleA(NULL), NULL);

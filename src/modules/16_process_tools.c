@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* 16 process tools: menu de contexto da aba Processos.
  *
@@ -178,7 +178,7 @@ static const char *PtNomePrioridade(DWORD c)
 /* Afinidade de CPU                                                          */
 /* ------------------------------------------------------------------------- */
 
-#define PT_AFF_CLASSE "WinMonAfinidadeDlg"
+#define PT_AFF_CLASSE "ExocetAfinidadeDlg"
 #define IDC_AFF_CHK_BASE 7100
 #define IDC_AFF_TODOS 7170
 
@@ -258,7 +258,7 @@ static LRESULT CALLBACK PtAfinidadeProc(HWND h, UINT m, WPARAM w, LPARAM l)
                     mask |= PT_BIT(g_ptAff.cpu[i]);
             if (!mask)
             {
-                MessageBoxA(h, "Select at least one CPU.", "WinMon",
+                MessageBoxA(h, "Select at least one CPU.", "EXOCET",
                             MB_OK | MB_ICONINFORMATION);
                 return 0;
             }
@@ -301,7 +301,7 @@ static void ProcDialogoAfinidade(HWND owner, DWORD pid, const char *nome)
         MessageBoxA(owner,
                     "Could not read affinity for this process "
                     "(protected or already terminated).",
-                    "WinMon", MB_OK | MB_ICONWARNING);
+                    "EXOCET", MB_OK | MB_ICONWARNING);
         return;
     }
     CloseHandle(h);
@@ -370,7 +370,7 @@ static void ProcDialogoAfinidade(HWND owner, DWORD pid, const char *nome)
             MessageBoxA(owner,
                         "Windows denied changing CPU affinity "
                         "(protected process or another user).",
-                        "WinMon", MB_OK | MB_ICONWARNING);
+                        "EXOCET", MB_OK | MB_ICONWARNING);
         if (h)
             CloseHandle(h);
     }
@@ -540,7 +540,7 @@ static void PtConstruirDetalhes(const ProcessoInfo *p, char *out, size_t cap)
         PtAnexar(out, cap, "Command line:\r\n(unavailable - protected or terminated process)\r\n");
 }
 
-#define PT_TXT_CLASSE "WinMonTextoDlg"
+#define PT_TXT_CLASSE "ExocetTextoDlg"
 #define IDC_TXT_EDIT 7200
 #define IDC_TXT_COPIAR 7201
 
@@ -708,7 +708,7 @@ void MenuContextoProcesso(HWND hwnd, const ProcessoInfo *src)
             MessageBoxA(hwnd,
                         "Windows denied changing priority "
                         "(protected process or another user).",
-                        "WinMon", MB_OK | MB_ICONWARNING);
+                        "EXOCET", MB_OK | MB_ICONWARNING);
         return;
     }
 
@@ -722,7 +722,7 @@ void MenuContextoProcesso(HWND hwnd, const ProcessoInfo *src)
 
             if (!h || !TerminateProcess(h, 0))
                 MessageBoxA(hwnd, "Windows denied terminating this process.",
-                            "WinMon", MB_OK | MB_ICONWARNING);
+                            "EXOCET", MB_OK | MB_ICONWARNING);
             if (h)
                 CloseHandle(h);
         }
@@ -741,7 +741,7 @@ void MenuContextoProcesso(HWND hwnd, const ProcessoInfo *src)
             CopiarTextoClipboard(hwnd, buf);
         else
             MessageBoxA(hwnd, "Command line unavailable (protected or terminated process).",
-                        "WinMon", MB_OK | MB_ICONINFORMATION);
+                        "EXOCET", MB_OK | MB_ICONINFORMATION);
         break;
     case 3:
         if (ProcCaminho(p.pid, buf, sizeof(buf)))

@@ -1,8 +1,8 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 /* ========================================================================= */
 /* 37_pc_xray.c                                                              */
-/*   WinMon PC X-Ray - Animated Live Hardware Blueprint (Ctrl+X)             */
+/*   EXOCET PC X-Ray - Animated Live Hardware Blueprint (Ctrl+X)             */
 /*   - Per-core CPU thermal/load heatmap die + GHz & temperature             */
 /*   - GPU card with dual animated spinning fans + 3D/Copy/Enc/Dec + VRAM    */
 /*   - 4-DIMM RAM array with live GB fill                                    */
@@ -11,7 +11,7 @@
 /*   - Animated glowing motherboard bus traces connecting all components     */
 /* ========================================================================= */
 
-#define XRAY_WND_CLASS   "WinMonPcXrayClass"
+#define XRAY_WND_CLASS   "ExocetPcXrayClass"
 #define XRAY_TIMER_ANIM  9701
 #define XRAY_PI          3.14159265358979323846
 
@@ -598,7 +598,7 @@ void PcXray_Open(HWND hwndParent)
         wc.lpszClassName = XRAY_WND_CLASS;
         RegisterClassA(&wc);
     }
-    g_hXrayWnd = CreateWindowExA(0, XRAY_WND_CLASS, "WinMon - PC X-Ray Blueprint (Ctrl+X)",
+    g_hXrayWnd = CreateWindowExA(0, XRAY_WND_CLASS, "EXOCET - PC X-Ray Blueprint (Ctrl+X)",
                                  WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 980, 620,
                                  hwndParent, NULL, hi, NULL);
     if (g_hXrayWnd)

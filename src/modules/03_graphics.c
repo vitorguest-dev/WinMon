@@ -1,4 +1,4 @@
-#include "../winmon.h"
+#include "../exocet.h"
 
 
 typedef enum GraphUnitKind
@@ -151,12 +151,12 @@ static void GraphExportVisibleCSV(HWND hwnd, GraphType type)
     if (count <= 0) return;
 
     GetLocalTime(&st);
-    snprintf(fname, sizeof(fname), "winmon_%s_%04u%02u%02u_%02u%02u%02u.csv",
+    snprintf(fname, sizeof(fname), "exocet_%s_%04u%02u%02u_%02u%02u%02u.csv",
              tag, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     CaminhoDados(fname, path, sizeof(path));
     if (fopen_s(&f, path, "w") != 0 || !f)
     {
-        MessageBoxA(hwnd, "Could not export chart CSV.", "WinMon", MB_OK | MB_ICONERROR);
+        MessageBoxA(hwnd, "Could not export chart CSV.", "EXOCET", MB_OK | MB_ICONERROR);
         return;
     }
 
@@ -228,7 +228,7 @@ static void GraphExportVisibleCSV(HWND hwnd, GraphType type)
     }
     fclose(f);
     snprintf(msg, sizeof(msg), "Visible chart window (%d samples) exported to:\n%s", count, path);
-    MessageBoxA(hwnd, msg, "WinMon - Export CSV", MB_OK | MB_ICONINFORMATION);
+    MessageBoxA(hwnd, msg, "EXOCET - Export CSV", MB_OK | MB_ICONINFORMATION);
 }
 
 static void GraphCopyStatsClipboard(HWND hwnd, GraphType type)
@@ -253,10 +253,10 @@ static void GraphCopyStatsClipboard(HWND hwnd, GraphType type)
     }
     GraphComputeStatsEx(src, start, count, &mn, &avg, &p95, &mx, NULL, &valid);
     snprintf(buf, sizeof(buf),
-             "WinMon %s (%d samples): Min %.2f | Avg %.2f | P95 %.2f | Peak %.2f",
+             "EXOCET %s (%d samples): Min %.2f | Avg %.2f | P95 %.2f | Peak %.2f",
              label, valid, mn * scale, avg * scale, p95 * scale, mx * scale);
     CopiarTextoClipboard(hwnd, buf);
-    EnviarBalloon("WinMon Charts", "Chart statistics copied to clipboard.");
+    EnviarBalloon("EXOCET Charts", "Chart statistics copied to clipboard.");
 }
 
 static int GraphSeriesVisible(GraphType type, int seriesIdx)
@@ -4684,7 +4684,7 @@ void AbrirDetalheProcesso(DWORD pid, const char *nome)
     if (hProcessDetail && IsWindow(hProcessDetail))
     {
         char titulo[320];
-        snprintf(titulo, sizeof(titulo), "WinMon - %s (PID %lu)",
+        snprintf(titulo, sizeof(titulo), "EXOCET - %s (PID %lu)",
                  g_processDetailName[0] ? g_processDetailName : "Process",
                  (unsigned long)pid);
         SetWindowTextA(hProcessDetail, titulo);
@@ -4697,14 +4697,14 @@ void AbrirDetalheProcesso(DWORD pid, const char *nome)
     ZeroMemory(&wc, sizeof(wc));
     wc.lpfnWndProc = ProcessDetailProc;
     wc.hInstance = GetModuleHandle(NULL);
-    wc.lpszClassName = "WinMonProcessDetailClass";
+    wc.lpszClassName = "ExocetProcessDetailClass";
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
     wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
     RegisterClassA(&wc);
 
     {
         char titulo[320];
-        snprintf(titulo, sizeof(titulo), "WinMon - %s (PID %lu)",
+        snprintf(titulo, sizeof(titulo), "EXOCET - %s (PID %lu)",
                  g_processDetailName[0] ? g_processDetailName : "Process",
                  (unsigned long)pid);
         hProcessDetail = CreateWindowExA(
