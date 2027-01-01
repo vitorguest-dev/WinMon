@@ -527,68 +527,120 @@ void AtualizarDefinicoesVisibilidade(void)
         ShowWindow(hBtnSettingsCredits, (abaAtual == 9) ? SW_SHOW : SW_HIDE);
         InvalidateRect(hBtnSettingsCredits, NULL, FALSE);
     }
+    if (hBtnSettingsExit)
+    {
+        ShowWindow(hBtnSettingsExit, (abaAtual == 9) ? SW_SHOW : SW_HIDE);
+        InvalidateRect(hBtnSettingsExit, NULL, FALSE);
+    }
+    if (hSettingsFeaturesTitle)
+    {
+        ShowWindow(hSettingsFeaturesTitle, (abaAtual == 9) ? SW_SHOW : SW_HIDE);
+        InvalidateRect(hSettingsFeaturesTitle, NULL, TRUE);
+    }
+    if (hSettingsFeaturesEdit)
+    {
+        ShowWindow(hSettingsFeaturesEdit, (abaAtual == 9) ? SW_SHOW : SW_HIDE);
+        InvalidateRect(hSettingsFeaturesEdit, NULL, TRUE);
+    }
 }
 
 void RedimensionarDefinicoes(const RECT *content)
 {
     int i, j;
     int y;
-    int x = content->left + 24;
-    int w = content->right - content->left - 48;
+    int x = content->left + 20;
+    int totalW = content->right - content->left - 40;
+    int twoCol;
+    int leftW;
+    int topY = content->top + 52;
 
-    if (w > 780)
-        w = 780;
-    if (w < 240)
-        w = 240;
+    if (totalW < 260)
+        totalW = 260;
+
+    twoCol = (totalW >= 760);
+    if (twoCol)
+    {
+        leftW = (totalW - 20) * 54 / 100;
+        if (leftW < 450) leftW = 450;
+        if (leftW > 560) leftW = 560;
+    }
+    else
+    {
+        leftW = totalW;
+    }
 
     if (hSettingsTitle)
-        MoveWindow(hSettingsTitle, x, content->top + 14, w - 120, 30, TRUE);
+        MoveWindow(hSettingsTitle, x, content->top + 14, totalW - 230 > 120 ? totalW - 230 : 120, 30, TRUE);
     if (hBtnSettingsCredits)
-        MoveWindow(hBtnSettingsCredits, x + w - 110, content->top + 14, 110, 28, TRUE);
+        MoveWindow(hBtnSettingsCredits, x + totalW - 218, content->top + 14, 96, 28, TRUE);
+    if (hBtnSettingsExit)
+        MoveWindow(hBtnSettingsExit, x + totalW - 114, content->top + 14, 114, 28, TRUE);
 
-    y = content->top + 52;
+    y = topY;
     for (i = 0; i < SETTINGS_SECTIONS; i++)
     {
         if (hSettingsHeaders[i])
-            MoveWindow(hSettingsHeaders[i], x, y, w, 34, TRUE);
-        y += 40;
+            MoveWindow(hSettingsHeaders[i], x, y, leftW, 30, TRUE);
+        y += 34;
 
         if (g_settingsOpen[i])
         {
             if (i == 1)
             {
                 /* Quick theme preset pills row */
-                int tw = (w - 32 - 24) / 4;
+                int tw = (leftW - 32 - 24) / 4;
                 if (tw < 84) tw = 84;
                 if (tw > 140) tw = 140;
                 for (j = 0; j < 4; j++)
                 {
                     if (hSettingsThemeBtns[j])
-                        MoveWindow(hSettingsThemeBtns[j], x + 16 + j * (tw + 8), y, tw, 28, TRUE);
+                        MoveWindow(hSettingsThemeBtns[j], x + 16 + j * (tw + 8), y, tw, 26, TRUE);
                 }
-                y += 34;
+                y += 32;
             }
 
             {
                 int cnt = SettingsSectionActionCount(i);
                 int bx = x + 16;
-                int bw = 210;
+                int bw = 204;
                 for (j = 0; j < cnt; j++)
                 {
-                    if (bx + bw > x + w - 8 && bx > x + 16)
+                    if (bx + bw > x + leftW - 8 && bx > x + 16)
                     {
                         bx = x + 16;
-                        y += 34;
+                        y += 30;
                     }
                     if (hSettingsActions[i][j])
-                        MoveWindow(hSettingsActions[i][j], bx, y, bw, 28, TRUE);
+                        MoveWindow(hSettingsActions[i][j], bx, y, bw, 26, TRUE);
                     bx += bw + 8;
                 }
-                y += 38;
+                y += 32;
             }
         }
-        y += 6;
+        y += 4;
     }
+
+    if (twoCol)
+    {
+        int rightX = x + leftW + 20;
+        int rightW = totalW - leftW - 20;
+        int panelH = content->bottom - topY - 16;
+        if (panelH < 120) panelH = 120;
+        if (hSettingsFeaturesTitle)
+            MoveWindow(hSettingsFeaturesTitle, rightX, topY, rightW, 24, TRUE);
+        if (hSettingsFeaturesEdit)
+            MoveWindow(hSettingsFeaturesEdit, rightX, topY + 28, rightW, panelH - 28, TRUE);
+    }
+    else
+    {
+        int remH = content->bottom - y - 16;
+        if (remH < 140) remH = 140;
+        if (hSettingsFeaturesTitle)
+            MoveWindow(hSettingsFeaturesTitle, x, y + 6, leftW, 24, TRUE);
+        if (hSettingsFeaturesEdit)
+            MoveWindow(hSettingsFeaturesEdit, x, y + 34, leftW, remH - 34, TRUE);
+    }
+
     AtualizarDefinicoesVisibilidade();
 }
 
@@ -632,9 +684,76 @@ void CriarPainelDefinicoes(HWND hwndPai)
     hBtnSettingsCredits = CreateWindowExA(
         0, "BUTTON", "Credits",
         WS_CHILD | BS_PUSHBUTTON | BS_OWNERDRAW,
-        0, 0, 110, 28, hwndPai,
+        0, 0, 96, 28, hwndPai,
         (HMENU)(UINT_PTR)IDC_SETTINGS_CREDITS, hInst, NULL);
     UiEnableHoverButton(hBtnSettingsCredits);
+
+    hBtnSettingsExit = CreateWindowExA(
+        0, "BUTTON", "Exit EXOCET",
+        WS_CHILD | BS_PUSHBUTTON | BS_OWNERDRAW,
+        0, 0, 114, 28, hwndPai,
+        (HMENU)(UINT_PTR)IDC_SETTINGS_EXIT, hInst, NULL);
+    UiEnableHoverButton(hBtnSettingsExit);
+
+    hSettingsFeaturesTitle = CreateWindowExA(
+        0, "STATIC", "EXOCET Features & Capabilities",
+        WS_CHILD | SS_LEFT | SS_CENTERIMAGE,
+        0, 0, 300, 24, hwndPai,
+        (HMENU)(UINT_PTR)IDC_SETTINGS_FEATURES_TITLE, hInst, NULL);
+    if (hSettingsFeaturesTitle && g_fontSubheading)
+        SendMessage(hSettingsFeaturesTitle, WM_SETFONT, (WPARAM)g_fontSubheading, TRUE);
+
+    hSettingsFeaturesEdit = CreateWindowExA(
+        0, "EDIT",
+        "EXOCET - EXtended Operational Control and Evaluation Tool\r\n"
+        "Native C11 / Win32 Workstation (zero external dependencies)\r\n"
+        "========================================================\r\n\r\n"
+        "CORE TABS (16 Views)\r\n"
+        "- Overview: 6 live KPI cards, sparklines, Health Score pill & Quick Suite Dock\r\n"
+        "- CPU / Memory / Temp / Disk / Network / GPU: interactive double-buffered charts\r\n"
+        "  (Smooth curves, MA, P95 & Peak callout, Freeze, Zoom/Pan, Shift+Drag measure,\r\n"
+        "  right-click PNG/CSV export & clipboard stats)\r\n"
+        "- Processes: filter, sort, group, tree view, TCP Net & Disk R/W, Deep Inspector\r\n"
+        "- Connections: TCP/UDP monitor, async rDNS, 3D Geo-Radar Globe & 2D Map,\r\n"
+        "  IP/ASN/VPN intel, multi-hop traceroute, 1-click Windows Firewall block/unblock\r\n"
+        "- Local Network: ARP LAN discovery (OUI), Traceroute & DNS resolver\r\n"
+        "- Services / Battery / Fans / System: Windows services, power/wear, WMI sensors\r\n"
+        "- Topology: interactive system/service/network graph (.mmd / .dot export)\r\n\r\n"
+        "WORKSTATIONS & SUITES (Shortcuts)\r\n"
+        "- Command Palette & Health Engine [Ctrl+P]: fuzzy launcher, Welford Z-score\r\n"
+        "  anomaly detection & memory leak detector\r\n"
+        "- NetPro Suite [Ctrl+N]: MTR, Raw Packet Sniffer (.pcap), Wi-Fi Spectrum,\r\n"
+        "  DNS Pro, HTTP/TLS Waterfall, Bufferbloat/iPerf, ARP Guard, Recon & Subnetter\r\n"
+        "- AutoPilot [Ctrl+G]: rule engine, Smart ProBalance, RAM optimizer, Power Plans\r\n"
+        "  (Safe Mode ON by default)\r\n"
+        "- SysLab Forensics [Ctrl+F]: Health report, Startup Manager, Event Log/Crash\r\n"
+        "  forensics, Disk Space Treemap & CPU/RAM/Disk Benchmark Lab\r\n"
+        "- Latency Monitor [Ctrl+J]: QPC micro-stutter & OS scheduler jitter monitor\r\n"
+        "- Time-Travel DVR [Ctrl+T]: 1-hour 4-lane flight recorder & frame delta diff\r\n"
+        "- Windows Internals Control Center [Ctrl+U]: Drivers, Tasks, USB/PnP & Security\r\n"
+        "- Workload Profiles & Bottleneck Lab [Ctrl+B]: auto profiles & 5-axis radar\r\n"
+        "- File Watcher & Storage Cleanup [Ctrl+H]: live folder watcher & safe cleanup\r\n"
+        "- Gaming, Power & Audio Lab [Ctrl+Y]: ETW FPS/Frame-Time, Wattmeter, Audio VU,\r\n"
+        "  Mouse Polling Rate (Hz)\r\n"
+        "- Forensics Pro [Ctrl+I]: ETW DNS logger, Baseline Drift, BSOD Minidump & Handles\r\n"
+        "- Window Manager [Ctrl+W]: Snap, Auto-Tile, Always-on-Top [Ctrl+Shift+T], Solo\r\n"
+        "- PC X-Ray Blueprint [Ctrl+X]: animated live hardware PCB cockpit\r\n"
+        "- Process Constellation [Ctrl+Q]: interactive 2D resource-to-process graph\r\n"
+        "- Local Telemetry Copilot [Ctrl+Z]: private Ollama assistant + offline engine\r\n"
+        "- Security & Privacy Inspector: Cam/Mic radar, Authenticode, SHA-256 & locks\r\n"
+        "- Remote Dashboard: HTTP/SSE mobile UI + QR code, Prometheus & Webhooks\r\n\r\n"
+        "EXTRAS & PRODUCTIVITY\r\n"
+        "- Pop-Out Tabs [Ctrl+M or right-click tab]: detach tabs into floating windows\r\n"
+        "- HUD Overlay [Ctrl+Shift+O] & Compact Mini-Mode [Ctrl+K]\r\n"
+        "- Voice Assistant (TTS) [Ctrl+R], 8 Themes, Portable Mode (portable.txt)\r\n"
+        "- Headless CLI: --version, --help, --health, --audit <file.html>\r\n\r\n"
+        "NOTE: Closing the window (X) minimizes to System Tray. Use 'Exit EXOCET'\r\n"
+        "above (or Tray -> Exit) to fully terminate EXOCET.exe.",
+        WS_CHILD | WS_VSCROLL | WS_BORDER | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
+        0, 0, 300, 300, hwndPai,
+        (HMENU)(UINT_PTR)IDC_SETTINGS_FEATURES_EDIT, hInst, NULL);
+    if (hSettingsFeaturesEdit && (g_fontSmall || g_fontBody))
+        SendMessage(hSettingsFeaturesEdit, WM_SETFONT, (WPARAM)(g_fontSmall ? g_fontSmall : g_fontBody), TRUE);
 
     for (i = 0; i < 4; i++)
     {

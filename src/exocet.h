@@ -346,6 +346,9 @@ extern HWND hLabelProcCount;
 #define IDC_SETTINGS_HDR_DADOS 8005
 #define IDC_SETTINGS_HELP 8021
 #define IDC_SETTINGS_CREDITS 8022
+#define IDC_SETTINGS_EXIT 8023
+#define IDC_SETTINGS_FEATURES_TITLE 8024
+#define IDC_SETTINGS_FEATURES_EDIT 8025
 #define IDC_SETTINGS_ALERT 8011
 #define IDC_SETTINGS_APAR 8012
 #define IDC_SETTINGS_OV_CFG 8013
@@ -365,6 +368,9 @@ extern HWND hLabelProcCount;
 #define IDC_SERVICES_FILTER     6105
 extern HWND hSettingsTitle;
 extern HWND hBtnSettingsCredits;
+extern HWND hBtnSettingsExit;
+extern HWND hSettingsFeaturesTitle;
+extern HWND hSettingsFeaturesEdit;
 extern HWND hSettingsHeaders[SETTINGS_SECTIONS];
 extern HWND hSettingsActions[SETTINGS_SECTIONS][4];
 extern int g_settingsOpen[SETTINGS_SECTIONS];

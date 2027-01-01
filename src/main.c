@@ -93,6 +93,9 @@ HWND hLabelProcCount = NULL;
 
 HWND hSettingsTitle = NULL;
 HWND hBtnSettingsCredits = NULL;
+HWND hBtnSettingsExit = NULL;
+HWND hSettingsFeaturesTitle = NULL;
+HWND hSettingsFeaturesEdit = NULL;
 HWND hSettingsHeaders[SETTINGS_SECTIONS] = {NULL};
 HWND hSettingsActions[SETTINGS_SECTIONS][4] = {{NULL}};
 int g_settingsOpen[SETTINGS_SECTIONS] = {1, 1, 1, 1, 1, 1};

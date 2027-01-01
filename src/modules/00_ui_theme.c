@@ -760,6 +760,12 @@ void UiDrawToolbarButton(const DRAWITEMSTRUCT *dis, int isAccent)
         border = g_ui.border;
         fg = g_ui.textMuted;
     }
+    else if (isAccent == 2)
+    {
+        bg = pressed ? g_ui.alertText : (hovered ? g_ui.alertText : g_ui.alertBg);
+        border = g_ui.alertText;
+        fg = (hovered || pressed) ? RGB(255, 255, 255) : g_ui.alertText;
+    }
     else if (isAccent)
     {
         bg = pressed ? g_ui.accentHover : (hovered ? g_ui.accentHover : g_ui.accent);

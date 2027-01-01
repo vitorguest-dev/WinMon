@@ -270,7 +270,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             SetTextColor(dc, ctl == hAppTitle ? g_ui.textPrimary : g_ui.textMuted);
             return (LRESULT)(g_brSidebar ? g_brSidebar : GetStockObject(NULL_BRUSH));
         }
-        if (ctl == hEditEnergia || ctl == hEditVentoinhas || ctl == hEditSistema)
+        if (ctl == hEditEnergia || ctl == hEditVentoinhas || ctl == hEditSistema ||
+            ctl == hSettingsFeaturesEdit)
         {
             SetBkColor(dc, g_ui.bgInput);
             SetTextColor(dc, g_ui.textPrimary);
@@ -371,12 +372,14 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             }
             if ((dis->CtlID >= IDC_SETTINGS_ALERT && dis->CtlID <= IDC_SETTINGS_ALERT_HISTORY) ||
                 (dis->CtlID >= IDC_SETTINGS_VOZ_TOGGLE && dis->CtlID <= IDC_SETTINGS_VOZ_NEXT) ||
-                dis->CtlID == ID_SETTINGS_HELP || dis->CtlID == IDC_SETTINGS_CREDITS)
+                dis->CtlID == ID_SETTINGS_HELP || dis->CtlID == IDC_SETTINGS_CREDITS ||
+                dis->CtlID == IDC_SETTINGS_EXIT)
             {
-                int isAccent = (dis->CtlID == IDC_SETTINGS_OV_TOGGLE && overlayAtivo) ||
-                               (dis->CtlID == IDC_SETTINGS_LOG && logAtivo) ||
-                               (dis->CtlID == IDC_SETTINGS_VOZ_TOGGLE && TtsEstaAtivo()) ||
-                               (dis->CtlID == IDC_SETTINGS_CREDITS);
+                int isAccent = (dis->CtlID == IDC_SETTINGS_EXIT) ? 2
+                               : ((dis->CtlID == IDC_SETTINGS_OV_TOGGLE && overlayAtivo) ||
+                                  (dis->CtlID == IDC_SETTINGS_LOG && logAtivo) ||
+                                  (dis->CtlID == IDC_SETTINGS_VOZ_TOGGLE && TtsEstaAtivo()) ||
+                                  (dis->CtlID == IDC_SETTINGS_CREDITS));
                 UiDrawToolbarButton(dis, isAccent);
                 return TRUE;
             }
@@ -880,6 +883,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
         if (LOWORD(wParam) == IDC_SETTINGS_CREDITS)
         {
             MostrarDialogoCreditos(hwnd);
+            return 0;
+        }
+        if (LOWORD(wParam) == IDC_SETTINGS_EXIT)
+        {
+            DestroyWindow(hwnd);
             return 0;
         }
         if (LOWORD(wParam) == IDC_SETTINGS_COMPACT)

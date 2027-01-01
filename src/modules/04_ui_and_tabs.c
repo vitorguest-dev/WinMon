@@ -114,7 +114,10 @@ void AplicarEstiloJanelaPrincipal(void)
     Popout_ApplyThemeAll();
     Topology_ApplyTheme();
     if (hGeoRadarPanel) InvalidateRect(hGeoRadarPanel, NULL, FALSE);
-    if (hBtnSettingsCredits) InvalidateRect(hBtnSettingsCredits, NULL, FALSE);
+    if (hBtnSettingsCredits)    InvalidateRect(hBtnSettingsCredits, NULL, FALSE);
+    if (hBtnSettingsExit)       InvalidateRect(hBtnSettingsExit, NULL, FALSE);
+    if (hSettingsFeaturesTitle) InvalidateRect(hSettingsFeaturesTitle, NULL, TRUE);
+    if (hSettingsFeaturesEdit)  InvalidateRect(hSettingsFeaturesEdit, NULL, TRUE);
 
     if (hGraphCPU)       InvalidateRect(hGraphCPU, NULL, FALSE);
     if (hGraphRAM)       InvalidateRect(hGraphRAM, NULL, FALSE);
