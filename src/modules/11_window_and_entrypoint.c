@@ -2349,12 +2349,16 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
     while (GetMessageA(&msg, NULL, 0, 0))
     {
+        if (RadialWheel_PreTranslateMessage(&msg, hwnd))
+            continue;
         if (!TranslateAcceleratorA(hwnd, hAccel, &msg))
         {
             TranslateMessage(&msg);
             DispatchMessageA(&msg);
         }
     }
+
+    RadialWheel_Shutdown();
 
     if (hAccel)
         DestroyAcceleratorTable(hAccel);

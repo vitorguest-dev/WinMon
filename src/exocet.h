@@ -586,5 +586,6 @@ extern HWND hOverlayToast;
 #include "modules/39_local_copilot.h"
 #include "modules/40_topology.h"
 #include "modules/41_launcher.h"
+#include "modules/42_radial_wheel.h"
 
 #endif /* EXOCET_MAIN_H */
