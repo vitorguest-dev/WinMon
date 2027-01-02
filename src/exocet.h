@@ -367,7 +367,6 @@ extern HWND hLabelProcCount;
 #define IDC_SERVICES_DETAILS    6104
 #define IDC_SERVICES_FILTER     6105
 extern HWND hSettingsTitle;
-extern HWND hBtnSettingsCredits;
 extern HWND hBtnSettingsExit;
 extern HWND hSettingsFeaturesTitle;
 extern HWND hSettingsFeaturesEdit;
@@ -586,5 +585,6 @@ extern HWND hOverlayToast;
 #include "modules/38_constellation.h"
 #include "modules/39_local_copilot.h"
 #include "modules/40_topology.h"
+#include "modules/41_launcher.h"
 
 #endif /* EXOCET_MAIN_H */

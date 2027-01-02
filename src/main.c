@@ -92,7 +92,6 @@ HWND hLabelProcCount = NULL;
 
 
 HWND hSettingsTitle = NULL;
-HWND hBtnSettingsCredits = NULL;
 HWND hBtnSettingsExit = NULL;
 HWND hSettingsFeaturesTitle = NULL;
 HWND hSettingsFeaturesEdit = NULL;

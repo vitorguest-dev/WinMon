@@ -1,4 +1,6 @@
-/* Embute o icone da aplicacao e o manifesto UAC no executavel.
- * ID 101 = icone principal; RT_MANIFEST (24) com ID 1 = manifesto de aplicacao. */
+/* Embute o icone da aplicacao, o manifesto UAC e o banner do launcher no executavel.
+ * ID 101 = icone principal; RT_MANIFEST (24) com ID 1 = manifesto de aplicacao;
+ * ID 201 = banner PNG do launcher (RCDATA). */
 101 ICON "exocet.ico"
 1 24 "exocet.manifest"
+201 RCDATA "assets/exocet-banner.png"

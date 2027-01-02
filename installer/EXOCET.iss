@@ -3,7 +3,7 @@
 ;   iscc installer\EXOCET.iss
 
 #define MyAppName "EXOCET"
-#define MyAppVersion "10.8.0"
+#define MyAppVersion "12.2.0"
 #define MyAppPublisher "EXOCET Project"
 #define MyAppExeName "EXOCET.exe"
 

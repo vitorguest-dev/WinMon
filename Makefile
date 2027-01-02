@@ -15,7 +15,7 @@ OBJECTS = $(patsubst src/%.c,$(OBJDIR)/%.o,$(SOURCES))
 .PHONY: all clean
 all: $(TARGET)
 
-$(RESOBJ): exocet.rc exocet.manifest exocet.ico
+$(RESOBJ): exocet.rc exocet.manifest exocet.ico assets/exocet-banner.png
 	mkdir -p build
 	$(WINDRES) exocet.rc -O coff -o $@
 

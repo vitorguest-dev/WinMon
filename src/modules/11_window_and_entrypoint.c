@@ -372,14 +372,13 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg,
             }
             if ((dis->CtlID >= IDC_SETTINGS_ALERT && dis->CtlID <= IDC_SETTINGS_ALERT_HISTORY) ||
                 (dis->CtlID >= IDC_SETTINGS_VOZ_TOGGLE && dis->CtlID <= IDC_SETTINGS_VOZ_NEXT) ||
-                dis->CtlID == ID_SETTINGS_HELP || dis->CtlID == IDC_SETTINGS_CREDITS ||
+                dis->CtlID == ID_SETTINGS_HELP ||
                 dis->CtlID == IDC_SETTINGS_EXIT)
             {
                 int isAccent = (dis->CtlID == IDC_SETTINGS_EXIT) ? 2
                                : ((dis->CtlID == IDC_SETTINGS_OV_TOGGLE && overlayAtivo) ||
                                   (dis->CtlID == IDC_SETTINGS_LOG && logAtivo) ||
-                                  (dis->CtlID == IDC_SETTINGS_VOZ_TOGGLE && TtsEstaAtivo()) ||
-                                  (dis->CtlID == IDC_SETTINGS_CREDITS));
+                                  (dis->CtlID == IDC_SETTINGS_VOZ_TOGGLE && TtsEstaAtivo()));
                 UiDrawToolbarButton(dis, isAccent);
                 return TRUE;
             }
@@ -2229,6 +2228,15 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         SetProcessDPIAware();
     }
 
+    ExocetLaunchResult launchRes = ExocetShowLauncher(hInstance, lpCmdLine, flagOverlay, &hInstanceMutex);
+    if (!launchRes.shouldStart)
+    {
+        UiDestroyResources();
+        if (hInstanceMutex)
+            CloseHandle(hInstanceMutex);
+        return 0;
+    }
+
     {
         WNDCLASSA compactClass;
         ZeroMemory(&compactClass, sizeof(compactClass));
@@ -2301,11 +2309,41 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
     hAccel = CreateAcceleratorTableA(accels, (int)(sizeof(accels) / sizeof(accels[0])));
 
-    ShowWindow(hwnd, nCmdShow);
-    UpdateWindow(hwnd);
+    if (launchRes.mode == LAUNCH_MODE_TRAY)
+    {
+        ShowWindow(hwnd, SW_HIDE);
+        if (!trayIconAtivo)
+        {
+            Shell_NotifyIconA(NIM_ADD, &nid);
+            trayIconAtivo = 1;
+            AtualizarTooltipTray();
+        }
+    }
+    else
+    {
+        ShowWindow(hwnd, nCmdShow);
+        UpdateWindow(hwnd);
+    }
 
-    if (flagOverlay)
+    if (launchRes.mode == LAUNCH_MODE_OVERLAY || launchRes.mode == LAUNCH_MODE_OVERLAY_CSV || flagOverlay)
         CriarOverlay();
+
+    if (launchRes.mode == LAUNCH_MODE_COMPACT)
+        ToggleCompactMode();
+
+    if (launchRes.mode == LAUNCH_MODE_CSV_LOG || launchRes.mode == LAUNCH_MODE_OVERLAY_CSV)
+        IniciarLogCSV();
+
+    if (launchRes.mode == LAUNCH_MODE_TAB_PROCESSES)
+    {
+        TabCtrl_SetCurSel(hTab, 7);
+        MostrarAba(7);
+    }
+    else if (launchRes.mode == LAUNCH_MODE_TAB_CONNECTIONS)
+    {
+        TabCtrl_SetCurSel(hTab, 8);
+        MostrarAba(8);
+    }
 
     ZeroMemory(&msg, sizeof(msg));
 
